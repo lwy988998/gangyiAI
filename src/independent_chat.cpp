@@ -15,6 +15,7 @@
 #include <sstream>
 // 【逐行批注】 引入头文件 <stdexcept>，为后续实现提供类型或接口声明。
 #include <stdexcept>
+#include <set>
 
 // 【逐行批注】 声明或进入命名空间：namespace gangyi {。
 namespace gangyi {
@@ -239,19 +240,37 @@ Json independentChatClear(Database& db, const AgentAccess& access, const Json& b
     // 【逐行批注】 计算右侧结果并写入 auto lessonId，更新当前运行状态。
     const auto lessonId = requestText(body, "lessonId", 200);
     // 【逐行批注】 调用 lessonForChat 完成本行所需操作：lessonForChat(db, lessonId);。
-    lessonForChat(db, lessonId);
+    const auto lesson = lessonForChat(db, lessonId);
     // 【逐行批注】 计算右侧结果并写入 auto session，更新当前运行状态。
-    const auto session = ensureSession(db, lessonId);
-    // 【逐行批注】 判断条件 (!session.activeTaskId.empty()) {，成立时执行对应分支。
-    if (!session.activeTaskId.empty()) {
-        // 【逐行批注】 开始可能抛出异常的保护代码块。
-        try { agentControl(db, access, {{"command", "cancel"}, {"taskId", session.activeTaskId}}); } catch (...) {}
-    // 【逐行批注】 结束当前代码块。
-    }
-    // 【逐行批注】 判断条件 (!db.clearIndependentChat(lessonId)) throw std::runtime_error("聊…，成立时执行对应分支。
-    if (!db.clearIndependentChat(lessonId)) throw std::runtime_error("聊天清空失败");
-    // 【逐行批注】 结束当前函数并返回结果：return {{"lessonId", lessonId}, {"messages", Json::array()}, {"webEna…。
-    return {{"lessonId", lessonId}, {"messages", Json::array()}, {"webEnabled", session.webEnabled}};
+    Json result;
+    db.savepoint([&] {
+        const auto session = ensureSession(db, lessonId);
+        std::set<std::string> invalidated;
+        if (!session.activeTaskId.empty()) invalidated.insert(session.activeTaskId);
+        auto rows = db.listClassroomActivities("");
+        const auto courseId = lesson.value("courseId", "");
+        if (!courseId.empty()) {
+            const auto courseRows = db.listClassroomActivities(courseId);
+            rows.insert(rows.end(), courseRows.begin(), courseRows.end());
+        }
+        // 先前已经取消的请求也可能仍在返回，清空必须一并收回它们的写入资格。
+        for (const auto& row : rows) {
+            if (row.kind != "agent-task") continue;
+            const auto task = Json::parse(row.payload, nullptr, false);
+            if (!task.is_object() || task.value("scopeId", "") != access.scopeId) continue;
+            const auto event = task.value("event", Json::object());
+            if (!event.is_object() || event.value("type", "") != "independent_chat" ||
+                event.value("lessonId", "") != lessonId) continue;
+            const auto status = task.value("status", "");
+            if (status != "ready" && status != "waiting_student") invalidated.insert(row.id);
+        }
+        for (const auto& taskId : invalidated)
+            agentControl(db, access, {{"command", "cancel"}, {"taskId", taskId}, {"discardOutput", true}});
+        // 取消旧执行轮次与删除正文处于同一事务，新窗口的发送不能插入两者之间。
+        if (!db.clearIndependentChat(lessonId)) throw std::runtime_error("聊天清空失败");
+        result = {{"lessonId", lessonId}, {"messages", Json::array()}, {"webEnabled", session.webEnabled}};
+    });
+    return result;
 // 【逐行批注】 结束当前代码块。
 }
 

@@ -627,6 +627,7 @@ void runIndependentChatChecks(const std::string& path) {
 #include "exact_calculation_agent_checks.hpp"
 #include "learning_mastery_agent_checks.hpp"
 #include "teaching_preferences_agent_checks.hpp"
+#include "agent_retry_ownership_checks.hpp"
 // 【逐行批注】 定义函数 main，执行该函数声明的职责。
 int main(int argc, char** argv) {
 // 【逐行批注】 处理条件编译指令：#ifdef _WIN32。
@@ -643,6 +644,15 @@ int main(int argc, char** argv) {
     setenv("GANGYI_AI_RETRY_BASE_MS", "1", 1);
 // 【逐行批注】 处理条件编译指令：#endif。
 #endif
+    if (argc == 2 && std::string(argv[1]) == "--retry-ownership-only") {
+        const auto root = std::filesystem::temp_directory_path() /
+            ("gangyi-retry-ownership-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(root);
+        runRetryOwnershipChecks(root);
+        std::filesystem::remove_all(root);
+        std::cout << "原任务重试后的旧错误和旧正文均不能覆盖新一轮；真实模型请求为零。\n";
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--readonly-failure-only") {
         const auto root = std::filesystem::temp_directory_path() /
             ("gangyi-readonly-failure-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -1962,6 +1972,7 @@ int main(int argc, char** argv) {
     // 【逐行批注】 调用 runAgentEfficiencyChecks 完成本行所需操作：runAgentEfficiencyChecks(root / "efficiency.db");。
     runAgentEfficiencyChecks(root / "efficiency.db");
     runReadOnlyFailureBudgetChecks(root / "readonly-failure-budget.db");
+    runRetryOwnershipChecks(root);
     runDraftRoundChecks(root / "draft-round.db");
     runDuplicateEvaluationChecks(root / "duplicate-evaluation.db");
     runComponentActivityChecks();

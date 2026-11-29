@@ -22,8 +22,25 @@ jobs:
       - name: 安装 MinGW 和 Inno Setup
         shell: pwsh
         run: |
-          choco install mingw --version=13.2.0 -y --no-progress
-          choco install innosetup --version=6.7.1 -y --no-progress
+          function Install-CiPackage([string]$PackageName, [string]$PackageVersion) {
+            for ($packageAttempt = 1; $packageAttempt -le 3; $packageAttempt++) {
+              $packageExitCode = 1
+              try {
+                choco install $PackageName "--version=$PackageVersion" -y --no-progress
+                $packageExitCode = $LASTEXITCODE
+              } catch {
+                Write-Host "$PackageName 下载或安装中断：$_"
+              }
+              if ($packageExitCode -eq 0) { return }
+              if ($packageAttempt -lt 3) {
+                Write-Host "$PackageName 第 $packageAttempt 次安装未成功，稍后重试依赖下载。"
+                Start-Sleep -Seconds (3 * $packageAttempt)
+              }
+            }
+            throw "$PackageName 在3次尝试后仍安装失败，停止本次构建。"
+          }
+          Install-CiPackage -PackageName mingw -PackageVersion '13.2.0'
+          Install-CiPackage -PackageName innosetup -PackageVersion '6.7.1'
           $compiler = Get-ChildItem C:\ProgramData\mingw64,C:\ProgramData\chocolatey\lib\mingw `
             -Filter g++.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $compiler) { throw '未找到 MinGW g++' }

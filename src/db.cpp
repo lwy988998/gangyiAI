@@ -879,7 +879,7 @@ bool Database::clearIndependentChat(const std::string& lessonId) {
     // 【逐行批注】 计算右侧结果并写入 bool saved，更新当前运行状态。
     bool saved = false;
     // 【逐行批注】 调用 transaction 完成本行所需操作：transaction([&] {。
-    transaction([&] {
+    savepoint([&] {
         // 【逐行批注】 声明对象 messages，并通过构造函数初始化其状态。
         Stmt messages(db_, "DELETE FROM IndependentChatMessage WHERE lessonId=?");
         // 【逐行批注】 调用 text、done 完成本行所需操作：text(messages, 1, lessonId); done(messages);。

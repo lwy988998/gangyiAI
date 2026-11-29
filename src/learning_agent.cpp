@@ -690,9 +690,10 @@ void persistTaskTiming(Database& db, Json& task, bool visible = false) {
     // 【逐行批注】 计算右侧结果并写入 auto expected，更新当前运行状态。
     const auto expected = withoutTiming(task);
     // 【逐行批注】 执行当前声明或表达式：db.transaction([&] {。
-    db.transaction([&] {
+    db.savepoint([&] {
         // 【逐行批注】 计算右侧结果并写入 current，更新当前运行状态。
         auto current = taskFor(db, accessFor(task), id);
+        if (current.value("controlVersion", 0) != task.value("controlVersion", 0)) return;
         // 【逐行批注】 判断条件 (withoutTiming(current) != expected) throw std::runtime_error("A…，成立时执行对应分支。
         if (withoutTiming(current) != expected) throw std::runtime_error("AI 任务状态已经变化");
         // 【逐行批注】 按循环规则重复处理：for (const auto& field : timing.items()) current[field.key()] = field.valu…。
@@ -1372,7 +1373,7 @@ Json agentSubmit(Database& db, const AgentAccess& access, Json event, AgentSubmi
             // 【逐行批注】 执行当前声明或表达式：{"courseId", independentChat ? "" : (courseId.empty() && !access.courseIds.empty() ?…。
             {"courseId", independentChat ? "" : (!scopedStudy && courseId.empty() && !access.courseIds.empty() ? access.courseIds.front() : courseId)},
             // 【逐行批注】 执行当前声明或表达式：{"requestId", event["requestId"]}, {"event", event}, {"status", "pending"}, {"versio…。
-            {"requestId", event["requestId"]}, {"event", event}, {"status", "pending"}, {"version", 1}, {"seq", 0},
+            {"requestId", event["requestId"]}, {"event", event}, {"status", "pending"}, {"version", 1}, {"controlVersion", 0}, {"seq", 0},
             // 【逐行批注】 执行当前声明或表达式：{"teachingProtocolVersion", 3},。
             {"teachingProtocolVersion", 3},
             // 【逐行批注】 调用 array、object 完成本行所需操作：{"events", Json::array()}, {"results", Json::array()}, {"completedAct…。
@@ -1749,7 +1750,7 @@ Json agentControl(Database& db, const AgentAccess& access, const Json& body) {
     // 【逐行批注】 执行当前声明或表达式：Json task;。
     Json task;
     // 【逐行批注】 执行当前声明或表达式：db.transaction([&] {。
-    db.transaction([&] {
+    db.savepoint([&] {
         // 【逐行批注】 计算右侧结果并写入 scope，更新当前运行状态。
         auto scope = parsed(db.profileMeta(scopeKey(access)));
         // 【逐行批注】 计算右侧结果并写入 auto id，更新当前运行状态。
@@ -1769,7 +1770,11 @@ Json agentControl(Database& db, const AgentAccess& access, const Json& body) {
         // 【逐行批注】 判断条件 (command == "pause") { if (task["status"] != "ready" && task["st…，成立时执行对应分支。
         if (command == "pause") { if (task["status"] != "ready" && task["status"] != "waiting_student") { task["status"] = "paused"; task["pauseReason"] = "user"; } scope["paused"] = true; }
         // 【逐行批注】 判断条件 (command == "cancel") { task["status"] = "cancelled"; scope["pau…，成立时执行对应分支。
-        if (command == "cancel") { task["status"] = "cancelled"; scope["paused"] = false; }
+        if (command == "cancel") {
+            task["status"] = "cancelled"; scope["paused"] = false;
+            // 清空会话主动丢弃输出；普通停止仍允许保留已经到达的部分正文。
+            if (body.value("discardOutput", false)) task["controlVersion"] = task.value("controlVersion", 0) + 1;
+        }
         // 【逐行批注】 判断条件 (command == "resume" || command == "retry") {，成立时执行对应分支。
         if (command == "resume" || command == "retry") {
             // 【逐行批注】 判断条件 (command == "retry") {，成立时执行对应分支。
@@ -1809,6 +1814,8 @@ Json agentControl(Database& db, const AgentAccess& access, const Json& body) {
             task.erase("failureCount"); task.erase("failureKind");
             // 【逐行批注】 执行当前声明或表达式：task.erase("failure");。
             task.erase("failure");
+            // 控制版本只在恢复执行时推进；教学动作自己的版本变化不属于新的执行轮次。
+            task["controlVersion"] = task.value("controlVersion", 0) + 1;
             // 【逐行批注】 计算右侧结果并写入 task["learningVersion"]，更新当前运行状态。
             task["learningVersion"] = db.learningRevision();
         // 【逐行批注】 结束当前代码块。
@@ -2075,6 +2082,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
     if (!row) return;
     // 【逐行批注】 计算右侧结果并写入 Json task，更新当前运行状态。
     Json task = parsed(row->payload); auto access = accessFor(task);
+    const auto executionControlVersion = task.value("controlVersion", 0);
     // 【逐行批注】 判断条件 (terminal(task.value("status", "")) || task["status"] == "paused…，成立时执行对应分支。
     if (terminal(task.value("status", "")) || task["status"] == "paused") return;
     // 【逐行批注】 调用 taskRunning 完成本行所需操作：AIActivity::taskRunning(taskId);。
@@ -2174,7 +2182,9 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
         // 【逐行批注】 开始可能抛出异常的保护代码块。
         try {
             // 【逐行批注】 计算右侧结果并写入 task，更新当前运行状态。
-            task = taskFor(db, access, taskId);
+            const auto latest = taskFor(db, access, taskId);
+            if (latest.value("controlVersion", 0) != executionControlVersion) return;
+            task = latest;
             // 【逐行批注】 判断条件 (task["status"] != "running") return;，成立时执行对应分支。
             if (task["status"] != "running") return;
             // 【逐行批注】 判断条件 (AIActivity::paused()) {，成立时执行对应分支。
@@ -2586,11 +2596,15 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
             // 【逐行批注】 计算右侧结果并写入 int requestRevision，更新当前运行状态。
             const int requestRevision = db.learningRevision();
             // 【逐行批注】 计算右侧结果并写入 options.cancelled，更新当前运行状态。
-            options.cancelled = [this, &db, &access, &taskId, requestRevision, revisionSensitive] {
+            options.cancelled = [this, &db, &access, &taskId, requestRevision, revisionSensitive, executionControlVersion] {
                 // 【逐行批注】 判断条件 (stopped_ || (revisionSensitive && db.learningRevision() != requ…，成立时执行对应分支。
                 if (stopped_ || (revisionSensitive && db.learningRevision() != requestRevision)) return true;
                 // 【逐行批注】 开始可能抛出异常的保护代码块。
-                try { return taskFor(db, access, taskId).value("status", "") != "running"; }
+                try {
+                    const auto current = taskFor(db, access, taskId);
+                    return current.value("status", "") != "running" ||
+                        current.value("controlVersion", 0) != executionControlVersion;
+                }
                 // 【逐行批注】 捕获并处理异常：catch (...) { return true; }。
                 catch (...) { return true; }
             // 【逐行批注】 执行当前声明或表达式：};。
@@ -2686,7 +2700,9 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 // 【逐行批注】 判断条件 (!stopped_) {，成立时执行对应分支。
                 if (!stopped_) {
                     // 【逐行批注】 计算右侧结果并写入 task，更新当前运行状态。
-                    task = taskFor(db, access, taskId);
+                    const auto latest = taskFor(db, access, taskId);
+                    if (latest.value("controlVersion", 0) != executionControlVersion) return;
+                    task = latest;
                     // 【逐行批注】 判断条件 (task.value("status", "") == "running") ownedUpdate(db, task, []…，成立时执行对应分支。
                     if (task.value("status", "") == "running") ownedUpdate(db, task, [](Json& current) {
                         // 【逐行批注】 计算右侧结果并写入 current["status"]，更新当前运行状态。
@@ -3210,7 +3226,10 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
         // 【逐行批注】 执行当前声明或表达式：} catch (const std::exception& error) {。
         } catch (const std::exception& error) {
             // 【逐行批注】 计算右侧结果并写入 task，更新当前运行状态。
-            task = taskFor(db, access, taskId);
+            const auto latest = taskFor(db, access, taskId);
+            // 旧请求晚到的异常不能借重新读取状态，取得重试后新一轮的写入资格。
+            if (latest.value("controlVersion", 0) != executionControlVersion) return;
+            task = latest;
             // 【逐行批注】 判断条件 (task.value("status", "") != "running" || stopped_) return;，成立时执行对应分支。
             if (task.value("status", "") != "running" || stopped_) return;
             // 【逐行批注】 判断条件 (AIActivity::stopping()) {，成立时执行对应分支。
@@ -3539,6 +3558,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
 void LearningAgent::processIndependentChat(Database& db, Json& task) {
     // 【逐行批注】 计算右侧结果并写入 auto taskId，更新当前运行状态。
     const auto taskId = task.at("id").get<std::string>();
+    const auto executionControlVersion = task.value("controlVersion", 0);
     // 【逐行批注】 计算右侧结果并写入 auto lessonId，更新当前运行状态。
     const auto lessonId = task.at("event").value("lessonId", "");
     // 【逐行批注】 计算右侧结果并写入 auto requestId，更新当前运行状态。
@@ -3642,7 +3662,7 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
         // 【逐行批注】 计算右侧结果并写入 decision.responseFormat，更新当前运行状态。
         decision.responseFormat = "json_object";
         // 【逐行批注】 计算右侧结果并写入 decision.cancelled，更新当前运行状态。
-        decision.cancelled = [this, &db, &taskId] {
+        decision.cancelled = [this, &db, &taskId, executionControlVersion] {
             // 【逐行批注】 判断条件 (stopped_ || AIActivity::paused()) return true;，成立时执行对应分支。
             if (stopped_ || AIActivity::paused()) return true;
             // 【逐行批注】 计算右侧结果并写入 auto row，更新当前运行状态。
@@ -3652,7 +3672,8 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
             // 【逐行批注】 计算右侧结果并写入 auto value，更新当前运行状态。
             const auto value = parsed(row->payload);
             // 【逐行批注】 结束当前函数并返回结果：return value.value("status", "") != "running";。
-            return value.value("status", "") != "running";
+            return value.value("status", "") != "running" ||
+                value.value("controlVersion", 0) != executionControlVersion;
         // 【逐行批注】 执行当前声明或表达式：};。
         };
         // 【逐行批注】 计算右侧结果并写入 Json recent，更新当前运行状态。
@@ -3697,6 +3718,7 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
         // 【逐行批注】 结束当前代码块。
         }
         // 【逐行批注】 判断条件 (needsSearch) {，成立时执行对应分支。
+        if (decision.cancelled()) return;
         if (needsSearch) {
             // 【逐行批注】 计算右侧结果并写入 searchQuery，更新当前运行状态。
             searchQuery = query;
@@ -3744,7 +3766,7 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
     // 【逐行批注】 计算右侧结果并写入 options.searchQuery，更新当前运行状态。
     options.searchQuery = searchQuery;
     // 【逐行批注】 计算右侧结果并写入 options.cancelled，更新当前运行状态。
-    options.cancelled = [this, &db, &taskId] {
+    options.cancelled = [this, &db, &taskId, executionControlVersion] {
         // 【逐行批注】 判断条件 (stopped_ || AIActivity::paused()) return true;，成立时执行对应分支。
         if (stopped_ || AIActivity::paused()) return true;
         // 【逐行批注】 计算右侧结果并写入 auto row，更新当前运行状态。
@@ -3754,7 +3776,8 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
         // 【逐行批注】 计算右侧结果并写入 auto value，更新当前运行状态。
         const auto value = parsed(row->payload);
         // 【逐行批注】 结束当前函数并返回结果：return value.value("status", "") != "running";。
-        return value.value("status", "") != "running";
+        return value.value("status", "") != "running" ||
+            value.value("controlVersion", 0) != executionControlVersion;
     // 【逐行批注】 执行当前声明或表达式：};。
     };
 
@@ -3791,24 +3814,26 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
         // 【逐行批注】 执行当前声明或表达式：});。
         });
         // 【逐行批注】 判断条件 (response.content.empty() || response.model.empty() || response.…，成立时执行对应分支。
+        if (options.cancelled()) throw AIClientError("cancelled", "独立聊天已停止或被新一轮接替");
         if (response.content.empty() || response.model.empty() || response.finishReason == "length")
             // 【逐行批注】 检测到错误情形时抛出异常：throw AIClientError("invalid_response", "AI 回复不完整，请重试");。
             throw AIClientError("invalid_response", "AI 回复不完整，请重试");
         // 【逐行批注】 计算右侧结果并写入 answer，更新当前运行状态。
         answer = response.content;
         // 【逐行批注】 执行当前声明或表达式：db.upsertIndependentChatMessage({assistantId, lessonId, requestId, "assistant", answ…。
-        db.upsertIndependentChatMessage({assistantId, lessonId, requestId, "assistant", answer, "ready",
-            // 【逐行批注】 调用 Json、stamp 完成本行所需操作：Json(response.sources).dump(), response.model, "", createdAt, stamp()…。
-            Json(response.sources).dump(), response.model, "", createdAt, stamp()});
-        // 【逐行批注】 执行当前声明或表达式：session->activeTaskId.clear();。
-        session->activeTaskId.clear();
-        // 【逐行批注】 调用 stamp 完成本行所需操作：session->updatedAt = stamp();。
-        session->updatedAt = stamp();
-        // 【逐行批注】 执行当前声明或表达式：db.saveIndependentChatSession(*session);。
-        db.saveIndependentChatSession(*session);
-        // 【逐行批注】 调用 ownedUpdate 完成本行所需操作：ownedUpdate(db, task, [](Json& current) {。
-        ownedUpdate(db, task, [](Json& current) {
-            // 【逐行批注】 计算右侧结果并写入 current["status"]，更新当前运行状态。
+        ownedUpdate(db, task, [&](Json& current) {
+            // 会话正文、活动任务和任务终态共用同一所有权事务，重试不能插入其间。
+            db.upsertIndependentChatMessage({assistantId, lessonId, requestId, "assistant", answer, "ready",
+                // 【逐行批注】 调用 Json、stamp 完成本行所需操作：Json(response.sources).dump(), response.model, "", createdAt, stamp()…。
+                Json(response.sources).dump(), response.model, "", createdAt, stamp()});
+            // 【逐行批注】 执行当前声明或表达式：session->activeTaskId.clear();。
+            session->activeTaskId.clear();
+            // 【逐行批注】 调用 stamp 完成本行所需操作：session->updatedAt = stamp();。
+            session->updatedAt = stamp();
+            // 【逐行批注】 执行当前声明或表达式：db.saveIndependentChatSession(*session);。
+            db.saveIndependentChatSession(*session);
+            // 【逐行批注】 调用 ownedUpdate 完成本行所需操作：ownedUpdate(db, task, [](Json& current) {。
+                // 【逐行批注】 计算右侧结果并写入 current["status"]，更新当前运行状态。
             current["status"] = "ready";
             // 【逐行批注】 计算右侧结果并写入 current["message"]，更新当前运行状态。
             current["message"] = "回复已保存。";
@@ -3829,7 +3854,8 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
         // 【逐行批注】 计算右侧结果并写入 auto row，更新当前运行状态。
         const auto row = db.getClassroomActivity(taskId);
         // 【逐行批注】 计算右侧结果并写入 auto current，更新当前运行状态。
-        const auto current = row ? parsed(row->payload) : Json::object();
+        auto current = row ? parsed(row->payload) : Json::object();
+        if (current.empty() || current.value("controlVersion", 0) != executionControlVersion) return;
         // 【逐行批注】 计算右侧结果并写入 auto status，更新当前运行状态。
         const auto status = current.value("status", "");
         // 【逐行批注】 计算右侧结果并写入 auto message，更新当前运行状态。
@@ -3839,18 +3865,18 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
             // 【逐行批注】 调用 string 完成本行所需操作：std::string("独立聊天未完成：") + error.what();。
             std::string("独立聊天未完成：") + error.what();
         // 【逐行批注】 判断条件 (!answer.empty()) {，成立时执行对应分支。
-        if (!answer.empty()) {
-            // 【逐行批注】 执行当前声明或表达式：db.upsertIndependentChatMessage({assistantId, lessonId, requestId, "assistant", answ…。
-            db.upsertIndependentChatMessage({assistantId, lessonId, requestId, "assistant", answer,
-                // 【逐行批注】 执行当前声明或表达式：status == "cancelled" ? "cancelled" : status == "paused" ? "paused" : "failed",。
-                status == "cancelled" ? "cancelled" : status == "paused" ? "paused" : "failed",
-                // 【逐行批注】 调用 stamp 完成本行所需操作："[]", "", message, createdAt, stamp()});。
-                "[]", "", message, createdAt, stamp()});
-        // 【逐行批注】 结束当前代码块。
-        }
-        // 【逐行批注】 调用 ownedUpdate 完成本行所需操作：ownedUpdate(db, task, [&](Json& currentTask) {。
-        ownedUpdate(db, task, [&](Json& currentTask) {
-            // 【逐行批注】 判断条件 (currentTask.value("status", "") == "running") currentTask["stat…，成立时执行对应分支。
+        ownedUpdate(db, current, [&](Json& currentTask) {
+            if (!answer.empty()) {
+                // 【逐行批注】 执行当前声明或表达式：db.upsertIndependentChatMessage({assistantId, lessonId, requestId, "assistant", answ…。
+                db.upsertIndependentChatMessage({assistantId, lessonId, requestId, "assistant", answer,
+                    // 【逐行批注】 执行当前声明或表达式：status == "cancelled" ? "cancelled" : status == "paused" ? "paused" : "failed",。
+                    status == "cancelled" ? "cancelled" : status == "paused" ? "paused" : "failed",
+                    // 【逐行批注】 调用 stamp 完成本行所需操作："[]", "", message, createdAt, stamp()});。
+                    "[]", "", message, createdAt, stamp()});
+            // 【逐行批注】 结束当前代码块。
+            }
+            // 【逐行批注】 调用 ownedUpdate 完成本行所需操作：ownedUpdate(db, task, [&](Json& currentTask) {。
+                // 【逐行批注】 判断条件 (currentTask.value("status", "") == "running") currentTask["stat…，成立时执行对应分支。
             if (currentTask.value("status", "") == "running") currentTask["status"] = "failed";
             // 【逐行批注】 计算右侧结果并写入 currentTask["error"]，更新当前运行状态。
             currentTask["error"] = message;
@@ -3862,6 +3888,7 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
                 {"message", message}, {"failure", currentTask["failure"]}});
         // 【逐行批注】 执行当前声明或表达式：});。
         });
+        task = current;
     // 【逐行批注】 结束当前代码块。
     }
 // 【逐行批注】 结束当前代码块。
@@ -3870,17 +3897,20 @@ void LearningAgent::processIndependentChat(Database& db, Json& task) {
 // 试卷讲解使用同一条流式任务通道，但把原题、识别结果和学生消息限制在当前试卷档案内。
 void LearningAgent::processExamExplanation(Database& db, Json& task) {
     const auto taskId = task.at("id").get<std::string>();
+    const auto executionControlVersion = task.value("controlVersion", 0);
     const auto event = task.at("event");
     const auto examId = event.value("examId", "");
     const auto action = event.value("action", "chat");
     const auto requestId = event.value("requestId", "");
     if (examId.empty()) throw std::invalid_argument("试卷讲解会话标识缺失");
 
-    const auto cancelled = [this, &db, &taskId, &examId, &requestId, &action] {
+    const auto cancelled = [this, &db, &taskId, &examId, &requestId, &action, executionControlVersion] {
         if (stopped_ || AIActivity::paused()) return true;
         const auto row = db.getClassroomActivity(taskId);
         if (!row) return true;
-        if (parsed(row->payload).value("status", "") != "running") return true;
+        const auto current = parsed(row->payload);
+        if (current.value("status", "") != "running" ||
+            current.value("controlVersion", 0) != executionControlVersion) return true;
         if (action != "search" && !requestId.empty()) {
             try {
                 const auto session = examExplanationView(db, examId);
@@ -3987,6 +4017,10 @@ void LearningAgent::processExamExplanation(Database& db, Json& task) {
             if (response.content.empty()) throw StructuredReplyError("试卷回复正文为空");
             if (cancelled()) throw std::runtime_error("试卷请求已停止或被接替");
             db.transaction([&] {
+                const auto current = taskFor(db, accessFor(task), taskId);
+                if (current.value("status", "") != "running" ||
+                    current.value("controlVersion", 0) != executionControlVersion)
+                    throw std::runtime_error("试卷请求已停止或被新一轮接替");
                 if (action != "recognize") {
                     const auto latest = examExplanationPrompt(db, examId, action, event.value("text", ""), taskId, pageOffset, pageLimit);
                     if (latest.value("questions", Json::array()) != prompt.value("questions", Json::array()) ||
@@ -4054,7 +4088,8 @@ void LearningAgent::processExamExplanation(Database& db, Json& task) {
             recordEvent(current, {{"type", "ready"}, {"message", "试卷讲解内容已保存。"}});
         });
     } catch (const std::exception& error) {
-        if (action != "search") try { examExplanationFailTask(db, examId, requestId); } catch (...) {}
+        auto current = taskFor(db, accessFor(task), taskId);
+        if (current.value("controlVersion", 0) != executionControlVersion) return;
         const auto* provider = dynamic_cast<const AIClientError*>(&error);
         const bool formatFailure = dynamic_cast<const StructuredReplyError*>(&error) != nullptr ||
             (provider && recoverableResponse(provider->errorType));
@@ -4062,12 +4097,14 @@ void LearningAgent::processExamExplanation(Database& db, Json& task) {
             ? (action == "recognize" ? "当前试卷页识别格式有误，已保存的页可继续使用。"
                                      : "试卷讲解回复格式有误，已保留原问题和已有讲解。")
             : error.what();
-        ownedUpdate(db, task, [&](Json& current) {
+        ownedUpdate(db, current, [&](Json& current) {
+            if (action != "search") examExplanationFailTask(db, examId, requestId);
             if (current.value("status", "") == "running") current["status"] = "failed";
             current["error"] = message;
             current["failure"] = {{"kind", formatFailure ? "structure" : provider ? provider->errorType : "exam_explanation"}, {"message", message}, {"retryable", true}};
             recordEvent(current, {{"type", "failed"}, {"message", message}});
         });
+        task = current;
     }
 }
 
