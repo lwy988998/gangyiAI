@@ -329,7 +329,7 @@
     };
   }
 
-  function followLatest(scroll) {
+  function followLatest(scroll, options = {}) {
     const documentScroll = scroll === document.scrollingElement;
     const parent = documentScroll ? document.body : scroll.parentElement;
     if (!parent) return {destroy() {}};
@@ -352,9 +352,11 @@
     const target = documentScroll ? window : scroll;
     target.addEventListener('scroll', onScroll, {passive:true});
     control.addEventListener('click', showLatest);
-    const observer = new MutationObserver(() => { if (following) showLatest(); else update(); });
+    // 课件等显式导航视图由自身决定位置，不能被内容或尺寸变化拉回页尾。
+    const followUpdate = () => { if (following && options.shouldFollow?.() !== false) showLatest(); else update(); };
+    const observer = new MutationObserver(followUpdate);
     observer.observe(documentScroll ? document.body : scroll, {childList:true, subtree:true, characterData:true});
-    const resize = new ResizeObserver(() => { if (following) showLatest(); else update(); });
+    const resize = new ResizeObserver(followUpdate);
     resize.observe(scroll);
     window.addEventListener('pagehide', () => { observer.disconnect(); resize.disconnect(); }, {once:true});
     return {showLatest, destroy() { observer.disconnect(); resize.disconnect(); target.removeEventListener('scroll', onScroll); control.remove(); }};

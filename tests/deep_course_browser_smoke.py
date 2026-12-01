@@ -985,8 +985,8 @@ def run(output):
             tab.goto(f'http://127.0.0.1:{server.server_port}/deep?lessonId=long-fixture-lesson')
             # 【逐行批注】 计算右侧结果并赋给 tab.add_style_tag(url，更新脚本状态。
             tab.add_style_tag(url='/clarity.css')
-            # 【逐行批注】 执行当前 Python 语句：tab.locator('.dc-lecture-section').wait_for()。
-            tab.locator('.dc-lecture-section').wait_for()
+            # 长页同时含讲义与小结分节，明确等待讲义原节，避免多元素歧义。
+            tab.locator('.dc-lecture-section[data-section-id="lecture-one"]').wait_for()
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert not tab.locator('#dc-slide-navigation').is_visible()。
             assert not tab.locator('#dc-slide-navigation').is_visible()
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-tab-slides').click()。
@@ -1038,7 +1038,8 @@ def run(output):
                 # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('.dc-slide h2').inner_text() == '用定义说明'。
                 assert tab.locator('.dc-slide h2').inner_text() == '用定义说明'
                 # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.evaluate("document.activeElement.id === 'dc-slide-next' && document.…。
-                assert tab.evaluate("document.activeElement.id === 'dc-slide-next' && document.getElementById('dc-reading').scrollTop === 0")
+                paging_position = tab.evaluate("({focus:document.activeElement.id,scrollTop:document.getElementById('dc-reading').scrollTop})")
+                assert paging_position['focus'] == 'dc-slide-next' and paging_position['scrollTop'] == 0, paging_position
                 # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-slide-next').click()。
                 tab.locator('#dc-slide-next').click()
                 # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-slide-count').inner_text() == '3 / 3' and tab.locator('…。

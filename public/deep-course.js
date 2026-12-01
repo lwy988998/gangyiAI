@@ -2557,7 +2557,7 @@
   // 【逐行批注】 计算右侧结果并更新 refresh().then(()，改变页面或请求状态。
   refresh().then(()=>{
     // 【逐行批注】 计算右侧结果并更新 currentView，改变页面或请求状态。
-    currentView=restore('view')==='slides'?'slides':'lecture';currentSlide=Math.max(0,finite(restore('slide')));mount.dataset.directoryOpen=restore('directory-open')==='0'?'false':'true';renderReading(false);api.followLatest(document.getElementById('dc-reading'));
+    currentView=restore('view')==='slides'?'slides':'lecture';currentSlide=Math.max(0,finite(restore('slide')));mount.dataset.directoryOpen=restore('directory-open')==='0'?'false':'true';renderReading(false);api.followLatest(document.getElementById('dc-reading'), {shouldFollow: () => currentView !== 'slides'});
     // 【逐行批注】 执行当前前端表达式：if(fullscreenMode){。
     if(fullscreenMode){
       // 【逐行批注】 计算右侧结果并更新 lastFullscreenCompact，改变页面或请求状态。

@@ -1,5 +1,11 @@
 /* 深度课堂沿用澄明配色：正文、课程目录与答疑各自滚动。 */
 .il-sets { color: var(--dc-text, #21324b); }
+/* 公共工具栏尚未加载时，窄屏备用页头也不能让操作按钮挤压课名和正文。 */
+@media(max-width:700px){
+  .deep-course-shell .dc-head{flex-wrap:wrap}
+  .deep-course-shell .dc-head>div:first-child{flex:1 1 100%;min-width:0}
+  .deep-course-shell .dc-head-actions{flex-wrap:wrap;max-width:100%;min-width:0}
+}
 .il-instruction, .il-note, .il-sets-description { margin: 8px 0 16px; overflow-wrap: anywhere; }
 .il-note, .il-sets-description { color: var(--dc-muted, #5e6d82); font-size: 13px; }
 .il-sets-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(180px, 1fr); gap: 24px; align-items: start; }
