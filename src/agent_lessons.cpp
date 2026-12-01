@@ -553,7 +553,18 @@ Json lessonTaskEvents(Database& db, const Json& task) {
     return result;
 }
 
-Json displayedMessages(Database& db, const Json& task) {
+Json displayedMessages(Database& db, const Json& task, bool includeCorrected = false) {
+    const auto events = lessonTaskEvents(db, task);
+    std::map<int, Json> revisions;
+    std::set<int> correctedSteps;
+    // 对话使用更正后的正文；原始曝光仍保留，供作答受助证据审计使用。
+    for (const auto& event : events) {
+        if (event.value("type", "") != "stream_status" || event.value("state", "") != "confirmed") continue;
+        for (const auto& step : event.value("correctedSteps", Json::array()))
+            if (step.is_number_integer()) correctedSteps.insert(step.get<int>());
+        const auto changed = event.value("revisions", Json::object());
+        if (changed.contains("message")) revisions[event.value("step", 0)] = changed.at("message");
+    }
     // 【逐行批注】 计算右侧结果并写入 auto raw，更新当前运行状态。
     const auto raw = db.profileMeta("agent-exposure:" + task.at("id").get<std::string>());
     // 【逐行批注】 计算右侧结果并写入 auto exposure，更新当前运行状态。
@@ -569,7 +580,7 @@ Json displayedMessages(Database& db, const Json& task) {
     // 【逐行批注】 执行当前声明或表达式：std::map<int, bool> fullyDisplayed;。
     std::map<int, bool> fullyDisplayed;
     // 【逐行批注】 按循环规则重复处理：for (const auto& event : lessonTaskEvents(db, task))。
-    for (const auto& event : lessonTaskEvents(db, task))
+    for (const auto& event : events)
         // 【逐行批注】 判断条件 (event.value("type", "") == "delta" && event.value("field", "") …，成立时执行对应分支。
         if (event.value("type", "") == "delta" && event.value("field", "") == "message") {
             // 【逐行批注】 计算右侧结果并写入 int step，更新当前运行状态。
@@ -594,13 +605,16 @@ Json displayedMessages(Database& db, const Json& task) {
     // 【逐行批注】 计算右侧结果并写入 Json result，更新当前运行状态。
     Json result = Json::array(); const auto validSteps = task.value("validSteps", Json::array());
     // 【逐行批注】 按循环规则重复处理：for (const auto& [step, value] : messages) if (!value.empty())。
-    for (const auto& [step, value] : messages) if (!value.empty())
+    for (const auto& [step, value] : messages) if (!value.empty()) {
+        if (!includeCorrected && correctedSteps.count(step)) continue;
         // 【逐行批注】 执行当前声明或表达式：result.push_back({{"role", "assistant"}, {"text", value}, {"step", step}, {"at", tas…。
         result.push_back({{"role", "assistant"}, {"text", value}, {"step", step}, {"at", task.at("updatedAt")},
             // 【逐行批注】 执行当前声明或表达式：{"displayComplete", fullyDisplayed[step]},。
             {"displayComplete", fullyDisplayed[step]},
             // 【逐行批注】 调用 find 完成本行所需操作：{"partial", std::find(validSteps.begin(), validSteps.end(), step) == …。
             {"partial", std::find(validSteps.begin(), validSteps.end(), step) == validSteps.end()}});
+        if (revisions.count(step)) result.back()["revisions"] = revisions.at(step);
+    }
     // 【逐行批注】 结束当前函数并返回结果：return result;。
     return result;
 // 【逐行批注】 结束当前代码块。
@@ -1720,7 +1734,7 @@ void agentRecordLearnerEvent(Database& db, const AgentAccess& access, const Json
                 // 【逐行批注】 调用 object 完成本行所需操作：task.value("event", Json::object()).value("lessonId", "") == lesson.a…。
                 task.value("event", Json::object()).value("lessonId", "") == lesson.at("id"))
                 // 【逐行批注】 按循环规则重复处理：for (const auto& item : displayedMessages(db, task)) {。
-                for (const auto& item : displayedMessages(db, task)) {
+                for (const auto& item : displayedMessages(db, task, true)) {
                     // 【逐行批注】 计算右侧结果并写入 auto metadata，更新当前运行状态。
                     const auto metadata = task.value("teachingHelp", Json::object()).value(std::to_string(item.value("step", 0)), Json::object());
                     // 【逐行批注】 计算右侧结果并写入 bool partial，更新当前运行状态。

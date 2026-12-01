@@ -1207,7 +1207,16 @@ def main(executable, output):
                 assert completed['status'] == 'waiting_student'
                 assert round_state['status'] == 'completed' and round_state['feedbackCount'] == round_state['questionCount'] == 2
                 assert DeepFixture.saw_feedback_stage_prompt and DeepFixture.saw_early_finish_error
-                assert '不应显示的提前' not in json.dumps(completed, ensure_ascii=False)
+                # 原始流式事件保留审计；正常对话只读更正后的正文，旧文案放入更正记录。
+                assert '不应显示的提前' not in completed.get('message', '')
+                corrected_lesson = api(lesson_url)['lesson']
+                corrected_dialog = corrected_lesson.get('teachingDialog', [])
+                for section in corrected_lesson['sections']:
+                    corrected_dialog += section.get('dialog', [])
+                assert all('不应显示的提前' not in item.get('text', '') for item in corrected_dialog)
+                assert any('不应显示的提前结束' in item.get('revisions', []) for item in corrected_dialog)
+                assert any(event.get('type') == 'stream_status' and event.get('correctedSteps')
+                           for event in completed['events'])
                 assert not tab.get_by_text('这道题不应在反馈前保存。', exact=True).count()
                 tab.reload()
                 round_node.wait_for()
@@ -1249,7 +1258,11 @@ def main(executable, output):
                 assert revised['teachingRound']['supersedesRoundId'] == previous['roundId']
                 assert revised['teachingRound']['questionCount'] == 3 and revised['teachingRound']['feedbackCount'] == 0
                 assert revised['evaluations'] == before_revision['evaluations']
-                assert current_question.count() == 1 and len(blocked_submissions) == 1
+                # 标题可先作为流式草稿出现；等待实际任务完成及正式作答表单就绪。
+                wait(revised['teachingTaskId'])
+                current_question.wait_for()
+                assert current_question.count() == 1 and len(blocked_submissions) == 1, {
+                    'questionForms': current_question.count(), 'blockedSubmissions': len(blocked_submissions)}
                 try:
                     api('/api/learning-agent/events', dict(blocked_submissions[0], requestId='stale-round-revision'))
                 except HTTPError as error:
