@@ -22,8 +22,25 @@ jobs:
       - name: 安装 MinGW 和 Inno Setup
         shell: pwsh
         run: |
-          choco install mingw --version=13.2.0 -y --no-progress
-          choco install innosetup --version=6.7.1 -y --no-progress
+          function Install-CiPackage([string]$PackageName, [string]$PackageVersion) {
+            for ($packageAttempt = 1; $packageAttempt -le 3; $packageAttempt++) {
+              $packageExitCode = 1
+              try {
+                choco install $PackageName "--version=$PackageVersion" -y --no-progress
+                $packageExitCode = $LASTEXITCODE
+              } catch {
+                Write-Host "$PackageName 下载或安装中断：$_"
+              }
+              if ($packageExitCode -eq 0) { return }
+              if ($packageAttempt -lt 3) {
+                Write-Host "$PackageName 第 $packageAttempt 次安装未成功，稍后重试依赖下载。"
+                Start-Sleep -Seconds (3 * $packageAttempt)
+              }
+            }
+            throw "$PackageName 在3次尝试后仍安装失败，停止本次构建。"
+          }
+          Install-CiPackage -PackageName mingw -PackageVersion '13.2.0'
+          Install-CiPackage -PackageName innosetup -PackageVersion '6.7.1'
           $compiler = Get-ChildItem C:\ProgramData\mingw64,C:\ProgramData\chocolatey\lib\mingw `
             -Filter g++.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $compiler) { throw '未找到 MinGW g++' }
@@ -61,6 +78,10 @@ jobs:
         run: |
           python tests/learning_agent_api_smoke.py dist/windows/gangyiAI.exe
           if ($LASTEXITCODE -ne 0) { throw '统一主控接口验收失败' }
+          python -B -X utf8 tests/plan_response_recovery_smoke.py dist/windows/gangyiAI.exe
+          if ($LASTEXITCODE -ne 0) { throw '课程规划回复恢复验收失败' }
+          python -B -X utf8 tests/exam_recognition_recovery_smoke.py dist/windows/gangyiAI.exe
+          if ($LASTEXITCODE -ne 0) { throw '试卷识别和讲解回复恢复验收失败' }
           python tests/learning_agent_browser_smoke.py dist/windows/gangyiAI.exe
           if ($LASTEXITCODE -ne 0) { throw '统一主控课堂与备课页面验收失败' }
           python -X utf8 tests/teaching_requests_browser_smoke.py dist/windows/gangyiAI.exe
@@ -81,8 +102,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '全项目澄明界面与课堂可用区域验收失败' }
           python -X utf8 tests/deep_course_browser_smoke.py verification/deep-course-ui
           if ($LASTEXITCODE -ne 0) { throw '深度课堂呈现与交互协议验收失败' }
-          python -X utf8 tests/deep_course_integration_smoke.py dist/windows/gangyiAI.exe verification/deep-course-integration
+          python -X utf8 tests/deep_course_integration_smoke.py dist/windows/gangyiAI.exe verification/deep-course-integration --teaching-round
           if ($LASTEXITCODE -ne 0) { throw 'C++深度课堂建课、进入与作答闭环验收失败' }
+          python -B -X utf8 tests/component_draft_recovery_smoke.py dist/windows/gangyiAI.exe verification/component-draft-recovery
+          if ($LASTEXITCODE -ne 0) { throw '组件草稿断线、回执和冲突恢复失败' }
+          python -B -X utf8 tests/component_drafts_all_types_smoke.py dist/windows/gangyiAI.exe verification/component-drafts-all-types
+          if ($LASTEXITCODE -ne 0) { throw '各类组件未提交草稿恢复失败' }
+          python -B -X utf8 tests/triangle_classroom_smoke.py dist/windows/gangyiAI.exe verification/triangle-classroom
+          if ($LASTEXITCODE -ne 0) { throw '三角形课堂操作与轨迹回归失败' }
+          python -B -X utf8 tests/wave_classroom_smoke.py dist/windows/gangyiAI.exe verification/wave-classroom
+          if ($LASTEXITCODE -ne 0) { throw '波动课堂播放、恢复与轨迹回归失败' }
+          python -B -X utf8 tests/periodic_classroom_smoke.py dist/windows/gangyiAI.exe verification/periodic-classroom
+          if ($LASTEXITCODE -ne 0) { throw '元素课堂选择、来源、恢复与轨迹回归失败' }
           python tests/startup_browser_smoke.py
           if ($LASTEXITCODE -ne 0) { throw '启动动画与首页过渡验收失败' }
       - name: 验收安装包和免安装版
