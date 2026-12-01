@@ -39,6 +39,8 @@
 #include <algorithm>
 // 【逐行批注】 引入头文件 <chrono>，为后续实现提供类型或接口声明。
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 // 【逐行批注】 引入头文件 <cmath>，为后续实现提供类型或接口声明。
 #include <cmath>
 // 【逐行批注】 引入头文件 <ctime>，为后续实现提供类型或接口声明。
@@ -60,6 +62,37 @@
 
 // 【逐行批注】 声明或进入命名空间：namespace gangyi {。
 namespace gangyi {
+
+namespace {
+struct AgentUpdateSignal {
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::uint64_t revision = 0;
+};
+AgentUpdateSignal& agentUpdateSignal() {
+    static AgentUpdateSignal signal;
+    return signal;
+}
+void notifyAgentUpdate() {
+    auto& signal = agentUpdateSignal();
+    { std::lock_guard<std::mutex> lock(signal.mutex); ++signal.revision; }
+    signal.changed.notify_all();
+}
+}
+
+std::uint64_t agentUpdateRevision() {
+    auto& signal = agentUpdateSignal();
+    std::lock_guard<std::mutex> lock(signal.mutex);
+    return signal.revision;
+}
+
+void agentWaitForUpdate(std::uint64_t observedRevision, int timeoutMs) {
+    auto& signal = agentUpdateSignal();
+    std::unique_lock<std::mutex> lock(signal.mutex);
+    signal.changed.wait_for(lock, std::chrono::milliseconds(std::max(0, timeoutMs)),
+        [&] { return signal.revision != observedRevision; });
+}
+
 // 【逐行批注】 声明或进入命名空间：namespace {。
 namespace {
 // 【逐行批注】 计算右侧结果并写入 using Json，更新当前运行状态。
@@ -729,6 +762,8 @@ void ownedUpdate(Database& db, Json& task, const std::function<void(Json&)>& act
     });
     // 【逐行批注】 调用 persistTaskTiming 完成本行所需操作：persistTaskTiming(db, task, visible);。
     persistTaskTiming(db, task, visible);
+    // 此时任务和轨迹已提交，订阅者被唤醒后才能读到对应片段。
+    notifyAgentUpdate();
 // 【逐行批注】 结束当前代码块。
 }
 // 【逐行批注】 定义函数 publicTask，执行该函数声明的职责。
@@ -1409,6 +1444,7 @@ Json agentSubmit(Database& db, const AgentAccess& access, Json event, AgentSubmi
     // 【逐行批注】 执行当前声明或表达式：});。
     });
     // 【逐行批注】 结束当前函数并返回结果：return publicTask(task);。
+    notifyAgentUpdate();
     return publicTask(task);
 // 【逐行批注】 结束当前代码块。
 }
@@ -1833,6 +1869,7 @@ Json agentControl(Database& db, const AgentAccess& access, const Json& body) {
     // 【逐行批注】 调用 persistTaskTiming 完成本行所需操作：persistTaskTiming(db, task);。
     persistTaskTiming(db, task);
     // 【逐行批注】 结束当前函数并返回结果：return publicTask(task);。
+    notifyAgentUpdate();
     return publicTask(task);
 // 【逐行批注】 结束当前代码块。
 }
@@ -2641,7 +2678,6 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
             const bool typedTeaching = task.value("teachingProtocolVersion", 1) >= 2 &&
                 !task.at("event").value("lessonId", "").empty() && !resolvingInput;
             const auto requestClock = std::chrono::steady_clock::now();
-            auto lastFlush = requestClock;
             bool firstChunk = true;
             long long modelChunkAt = 0;
             std::map<std::string, AgentStreamDelta> buffered;
@@ -2661,7 +2697,6 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                     }
                 });
                 buffered.clear();
-                lastFlush = std::chrono::steady_clock::now();
             };
             AgentPublicStream stream([&](const AgentStreamDelta& delta) {
                 if (resolvingInput) return;
@@ -2681,11 +2716,9 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                     });
                 }
                 stream.push(chunk);
-                // 首片立即提交，后续按一帧左右的间隔合并，避免逐字数据库事务拖慢接收。
-                if (task.value("publicStreamStep", -1) != task.value("calls", 0) ||
-                    std::chrono::steady_clock::now() - lastFlush >= std::chrono::milliseconds(24)) {
-                    flushPublic();
-                }
+                // 一次提供方分片合并为一次提交；不能等待下一片触发时间阈值，否则尾片会被积压。
+                // 到达时间取本片真实接收时刻，不能用后续分片时刻掩盖等待。
+                flushPublic();
                 return !options.cancelled();
             });
             flushPublic();

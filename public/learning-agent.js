@@ -365,6 +365,7 @@
   function watch(taskId, handlers = {}) {
     // 【逐行批注】 声明前端变量 sequence，保存本行计算出的数据或对象。
     let sequence = handlers.afterSeq || 0, socket, timer, socketTimer, stopped = false, polling = false;
+    let socketConnected = false, currentStatus = "pending";
     // 【逐行批注】 声明前端变量 events，保存本行计算出的数据或对象。
     const events = new Set();
     const stream = createStreamState(taskId);
@@ -399,6 +400,7 @@
     const state = task => {
       // 【逐行批注】 判断条件 (stopped) return;，成立时执行对应逻辑。
       if (stopped) return;
+      currentStatus = task.status;
       // 【逐行批注】 按循环规则遍历或重复处理：for (const event of task.events || []) receive(event);。
       for (const event of task.events || []) receive(event, true);
       // 【逐行批注】 执行当前前端表达式：handlers.onState?.(task);。
@@ -430,7 +432,11 @@
       try { state(await request(`/api/learning-agent?taskId=${encodeURIComponent(taskId)}&afterSeq=${sequence}`)); }
       // 【逐行批注】 执行当前前端表达式：catch (error) { if(!stopped)handlers.onConnectionError?.(error.message); }。
       catch (error) { if(!stopped)handlers.onConnectionError?.(error.message); }
-      finally { polling = false; schedulePoll(1200); }
+      finally {
+        polling = false;
+        // 活跃输出的后备通道短间隔追踪；实时连接可用后停止后备请求。
+        if (!socketConnected) schedulePoll(['pending', 'running'].includes(currentStatus) ? 40 : 400);
+      }
     // 【逐行批注】 结束当前前端代码块。
     }
     // 【逐行批注】 计算右侧结果并更新 request(`/api/learning-agent?taskId，改变页面或请求状态。
@@ -443,15 +449,20 @@
       socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/learning-agent`);
       // 【逐行批注】 计算右侧结果并更新 socketTimer，改变页面或请求状态。
       socketTimer = setTimeout(() => {
-        // 【逐行批注】 判断条件 (stopped || socket?.readyState === WebSocket.OPEN) return;，成立时执行对应逻辑。
-        if (stopped || socket?.readyState === WebSocket.OPEN) return;
+        // 建连超时只回收连接，不阻断已运行的后备读取。
+        if (stopped || socketConnected) return;
         // 【逐行批注】 执行当前前端表达式：socket?.close();。
         socket?.close();
-        schedulePoll(400);
+        schedulePoll(0);
       // 【逐行批注】 执行当前前端表达式：}, 15000);。
       }, 15000);
       // 【逐行批注】 为页面事件绑定处理逻辑：socket.addEventListener('open', () => { clearTimeout(socketTimer); if(stopped){socke…。
-      socket.addEventListener('open', () => { clearTimeout(socketTimer); if(stopped){socket.close();return} socket.send(JSON.stringify({ taskId, afterSeq: sequence })); });
+      socket.addEventListener('open', () => {
+        clearTimeout(socketTimer);
+        if(stopped){socket.close();return}
+        socketConnected = true; clearTimeout(timer); timer = null;
+        socket.send(JSON.stringify({ taskId, afterSeq: sequence }));
+      });
       // 【逐行批注】 为页面事件绑定处理逻辑：socket.addEventListener('message', message => {。
       socket.addEventListener('message', message => {
         // 【逐行批注】 执行当前前端表达式：if(stopped)return;。
@@ -466,9 +477,11 @@
         } catch (_) { handlers.onConnectionError?.('实时连接暂时中断，已保存的内容仍可恢复。'); }
       // 【逐行批注】 执行当前前端表达式：});。
       });
-      socket.addEventListener('close', () => schedulePoll(400));
+      socket.addEventListener('close', () => { socketConnected = false; clearTimeout(socketTimer); schedulePoll(0); });
       // 【逐行批注】 为页面事件绑定处理逻辑：socket.addEventListener('error', () => socket.close());。
       socket.addEventListener('error', () => socket.close());
+      // 建连期间就读取新片段，不能因握手挂起而让已收到的首段停住十五秒。
+      schedulePoll(0);
     // 【逐行批注】 计算右侧结果并更新 }).catch(error，改变页面或请求状态。
     }).catch(error => { if(stopped)return; handlers.onConnectionError?.(error.message); schedulePoll(1200); });
     // 【逐行批注】 结束当前函数并返回结果：return () => { stopped = true; clearTimeout(timer); clearTimeout(sock…。
