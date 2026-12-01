@@ -18,7 +18,7 @@ def sha256(path):
 def source_snapshot():
     paths = {ROOT / name for name in ('CMakeLists.txt', 'tests/teaching_eval_driver.cpp',
              'scripts/build_teaching_eval.ps1', 'scripts/tutor_build_identity.py',
-             'scripts/tutor_experiment.py', 'scripts/evaluation_guard.py',
+             'scripts/tutor_experiment.py', 'scripts/tutor_free_goal.py', 'scripts/evaluation_guard.py',
              'scripts/teaching_eval_provider.py', 'scripts/tutor_benchmark.py', 'scripts/ai_money_budget.py')}
     paths.add(ROOT / 'scripts/tutor_component_scenes.py')
     for name in ('include', 'src', 'prompts', 'cmake'):
