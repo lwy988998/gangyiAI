@@ -133,6 +133,32 @@ int main() {
     fenced.push("```json\n{\"message\":\"围栏中的实时文字");
     assert(rendered["message"] == "围栏中的实时文字");
 
+    // 长正文逐片增量解析后，跨片转义、UTF-8 和后续私密字段仍必须保持隔离。
+    const std::string longMessage = std::string(131072, 'x') + "\n中文🚀\\引号\"结束";
+    const auto longRaw = Json({{"message", longMessage}, {"private", "不得公开的答案"}}).dump();
+    for (const std::size_t width : {1, 7, 32, 257}) {
+        std::string visible;
+        gangyi::AgentPublicStream incremental([&](const auto& delta) {
+            assert(delta.field == "message");
+            visible += delta.text;
+        });
+        for (std::size_t offset = 0; offset < longRaw.size(); offset += width) {
+            incremental.push(longRaw.substr(offset, width));
+            assert(longMessage.compare(0, visible.size(), visible) == 0);
+        }
+        assert(visible == longMessage);
+        assert(incremental.fields().at(0).text == longMessage);
+        assert(incremental.content() == longRaw);
+    }
+    rendered.clear();
+    gangyi::AgentPublicStream escaped([&](const auto& delta) { rendered[delta.field] += delta.text; });
+    escaped.push("{\"message\":\"开头\\");
+    escaped.push("n换行\\uD83D");
+    escaped.push("\\uDE80");
+    escaped.push("继续文字");
+    escaped.push("\",\"private\":\"不得公开\"}");
+    assert(rendered.size() == 1 && rendered["message"] == "开头\n换行🚀继续文字");
+
     std::cout << "公开分片、Unicode 与答案隔离测试通过\n";
 // 【逐行批注】 结束当前代码块。
 }
