@@ -8,6 +8,15 @@ using Json = nlohmann::json;
 int main(int argc, char** argv) {
     assert(argc == 2);
     Json fixture; std::ifstream(argv[1]) >> fixture;
+    for (const auto& bad : fixture.at("invalidClimateConfigs")) {
+        bool denied = false; try { gangyi::checkedLabConfig(bad); } catch (...) { denied = true; } assert(denied);
+    }
+    for (const auto& item : fixture.at("cases")) if (item.at("config").value("datasetId", "") == "course_station") {
+        for (const auto& patch : Json::array({Json{{"stationName","伪造站点"}},Json{{"temperaturesC",{1,2}}},Json{{"sourceUrl","https://example.org/fake"}},Json{{"year",1999}},Json{{"temperatureC",999}},Json{{"contentVersion",2}}})) {
+            auto state = item.at("state"); state.update(patch);
+            bool denied = false; try { gangyi::checkedLabObservation(item.at("config"), state, 1); } catch (...) { denied = true; } assert(denied);
+        }
+    }
     assert(gangyi::isInteractiveLab("ecology_lab"));
     assert(gangyi::checkedLabConfig(Json{{"type","ecology_lab"}}).at("levels") == 3);
     for (const auto& bad : fixture.at("invalidHistoryConfigs")) {
