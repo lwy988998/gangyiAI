@@ -184,6 +184,8 @@ $curlCa = Get-ChildItem -LiteralPath (Join-Path $thirdParty 'curl') -Filter 'cur
 if ($curlCa) { $cmakeArgs += "-DCMAKE_TLS_CAINFO=$($curlCa.FullName.Replace('\', '/'))" }
 # 【逐行批注】 判断条件 (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'third_party\…，成立时执行对应流程。
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'third_party\pdfium-8100\bin\pdfium.dll'))) { & (Join-Path $PSScriptRoot 'setup_library_dependencies.ps1') }
+# 现有缓存同样必须核对头文件、导入库、DLL和通知，不能仅检查文件存在。
+& (Join-Path $PSScriptRoot 'verify_pdfium_dependency.ps1') -DependencyRoot (Join-Path $repoRoot 'third_party\pdfium-8100')
 # 【逐行批注】 执行命令并将结果保存到 $myAIPreviewMode。
 $myAIPreviewMode = if ($Preview) { "ON" } else { "OFF" }
 # 【逐行批注】 执行命令并将结果保存到 $cmakeArgs +。

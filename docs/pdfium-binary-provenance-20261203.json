@@ -1,0 +1,40 @@
+{
+  "component": "PDFium",
+  "version": "157.0.8100.0",
+  "binaryArchive": "pdfium-win-x64.tgz",
+  "binaryArchiveSha256": "51621bcc1d9be9ea448f4b84b0516862b928e3968d3fca899af1a6d6e2848d6d",
+  "installedDllSha256": "ae913f407e8d3f5cdbf08a9869564d647b13e132e01eb376c0a5a33b7a227a45",
+  "installedDllMatchesSignedArchive": true,
+  "upstreamRepository": "https://github.com/bblanchon/pdfium-binaries",
+  "builderCommit": "5b4d6b2ede1c1b0e17f5dc7b996c42d68d534ca8",
+  "verifiedSignerWorkflow": "bblanchon/pdfium-binaries/.github/workflows/build-all.yml",
+  "expectedPredicateType": "https://slsa.dev/provenance/v1",
+  "verificationToolVersion": "gh version 2.97.0 (2026-07-31)",
+  "attestationAssetId": 634898627,
+  "attestationSha256": "2a1895a363aa7006e406190f93bd6b036c5f52bdf09d4664f93e4e5632fd1fcf",
+  "cryptographicVerificationPassed": true,
+  "denySelfHostedRunners": true,
+  "verifiedIdentity": {
+    "subjectAlternativeName": {
+      "subjectAlternativeName": "",
+      "regexp": "^https://github\\.com/bblanchon/pdfium-binaries/\\.github/workflows/build-all\\.yml"
+    },
+    "issuer": {
+      "issuer": "",
+      "regexp": ".*"
+    },
+    "runnerEnvironment": "github-hosted"
+  },
+  "verifiedTimestamps": [
+    {
+      "type": "Tlog",
+      "uri": "https://rekor.sigstore.dev",
+      "timestamp": "2026-10-13T04:24:55+08:00"
+    }
+  ],
+  "exactPdfiumSourceCommit": null,
+  "sourceCommitMappingComplete": false,
+  "allDependencyFreezeComplete": false,
+  "binaryReproduced": false,
+  "scope": "证明所用归档由指定builder工作流签名；证明不包含PDFium内部源码提交，不能填作精确源映射"
+}
