@@ -385,6 +385,9 @@ class DeepFixture(fixture.FixtureAI):
                                      'left':[3,1],'right':[0,2]})
                     if getattr(type(self), 'periodic_lab', False):
                         labs.append({'id':'periodic-lab','type':'periodic_lab','title':'元素与原子','selectedZ':11,'comparisonZ':17})
+                    if getattr(type(self), 'ecology_lab', False):
+                        labs.append({'id':'ecology-lab','type':'ecology_lab','title':'生态能量教学假设',
+                                     'levels':3,'producerEnergy':10000,'transferPercents':[10,20]})
                     if getattr(type(self), 'wave_lab', False):
                         labs.append({'id':'wave-lab','type':'wave_lab','title':'波形与质点',
                                      'amplitudeM':1,'waveSpeedMps':2,'periodSeconds':2,'timeSeconds':0,'probeXM':1})

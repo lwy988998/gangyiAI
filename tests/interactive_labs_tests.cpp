@@ -8,6 +8,8 @@ using Json = nlohmann::json;
 int main(int argc, char** argv) {
     assert(argc == 2);
     Json fixture; std::ifstream(argv[1]) >> fixture;
+    assert(gangyi::isInteractiveLab("ecology_lab"));
+    assert(gangyi::checkedLabConfig(Json{{"type","ecology_lab"}}).at("levels") == 3);
     for (const auto& bad : fixture.at("invalidHistoryConfigs")) {
         bool denied = false; try { gangyi::checkedLabConfig(bad); } catch (...) { denied = true; } assert(denied);
     }

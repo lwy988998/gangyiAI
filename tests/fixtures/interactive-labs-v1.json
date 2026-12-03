@@ -3334,6 +3334,36 @@
         "chronological": true,
         "scoringEligible": false
       }
+    },
+    {
+      "name": "生态单链能量教学假设",
+      "config": {
+        "type": "ecology_lab",
+        "levels": 3
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "producerEnergy": 10000,
+        "transferPercents": [
+          10,
+          20
+        ]
+      },
+      "expected": {
+        "energies": [
+          10000,
+          1000,
+          200
+        ],
+        "notTransferred": [
+          9000,
+          800
+        ],
+        "dataKind": "illustrative_not_observed",
+        "scoringEligible": false,
+        "energyUnit": "kJ/(m²·年)"
+      }
     }
   ],
   "invalidHistoryConfigs": [

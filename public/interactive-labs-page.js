@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const examples={
+    ecology:{title:'比较营养级能量',question:'保持同一面积和年度，改变逐级效率，比较末级生产能量。效率是教学假设，不是固定定律。',config:{type:'ecology_lab',levels:3,producerEnergy:10000,transferPercents:[10,20]}},
     periodic:{title:'从元素位置到原子组成',question:'比较 Na 与 Cl 的周期和族，再把当前元素改为 K、比较元素改为 Na，观察两者的联系。展开电子层示意，注意中性原子的电子数。',config:{type:'periodic_lab'}},
     wave:{title:'波形向前，质点怎样运动',question:'播放并观察 P 点。暂停后改变周期，保持波速不变，比较波长；再改变振幅，波速会变化吗？',config:{type:'wave_lab'}},
     triangle:{title:'移动顶点，观察三角形怎样变化',question:'从直角三角形开始，移动 C 点比较边长、角度与面积；再让三个点共线，观察哪些结论不再适用。',config:{type:'triangle_lab'}},
