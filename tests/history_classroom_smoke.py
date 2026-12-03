@@ -1,10 +1,12 @@
 """真实课堂HTTP验证课程时间轴、活动读取及隔离服务重启恢复；只使用模拟模型。"""
 import copy
+from contextlib import closing
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import subprocess
+import sqlite3
 import sys
 import time
 from urllib.error import HTTPError
@@ -12,11 +14,12 @@ from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
 from deep_course_integration_smoke import DeepFixture
+from browser_api_wait import wait_for_api
 
 def main(executable, output):
     output.mkdir(parents=True, exist_ok=False)
     DeepFixture.include_labs = True; DeepFixture.history_course_events = True; fixture.FixtureAI = DeepFixture
-    errors = []; restarted = None; restart_log = None
+    errors = []; network = []; restarted = None; restart_log = None
     with fixture.start_session(executable) as (info, api, process), sync_playwright() as runner:
         def wait(task):
             deadline = time.monotonic() + 90
@@ -27,12 +30,24 @@ def main(executable, output):
                     return value
                 time.sleep(.08)
             raise TimeoutError(task)
+        def wait_draft(expected):
+            def matches(value):
+                state = value.get('componentDrafts', {}).get('history-lab', {}).get('state', {})
+                return all(state.get(key) == value for key, value in expected.items())
+            return wait_for_api(page, api, path, matches)
         try:
             course = wait(api('/api/generate-plan', dict(goal='课程事件排序协议验证', mode='deep', requestId='history-plan'))['id'])['course']['id']
             task = api('/api/deep-course/start', dict(courseId=course, phaseIndex=1, topicIndex=1, requestId='history-start'))['task']['id']
             lesson = wait(task)['lesson']['id']; query = urlencode(dict(lessonId=lesson)); path = '/api/deep-course?' + query
             before = api(path); browser = fixture.launch_test_browser(runner)
             context = browser.new_context(viewport=dict(width=1280, height=900)); page = context.new_page()
+            def record(response):
+                if '/api/deep-course/component-draft' in response.url:
+                    try:
+                        network.append(dict(status=response.status, packet=response.request.post_data_json, result=response.json()))
+                    except Exception as error:
+                        network.append(dict(status=response.status, error=str(error)))
+            page.on('response', record)
             page.on('pageerror', lambda error: errors.append(str(error)))
             ready = "document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.goto(info['base'] + '/deep-course?' + query); page.wait_for_function(ready)
@@ -54,6 +69,7 @@ def main(executable, output):
             wait(response.json()['id'])
             call = next(item for item in reversed(DeepFixture.calls) if isinstance(item, dict) and item.get('event', {}).get('mediaState', {}).get('history-lab'))
             observed = call['event']['mediaState']['history-lab']
+            assert '尚未自动核验' in call['event']['text']
             expected_order = ['gamma', 'alpha', 'delta', 'beta']
             assert observed['order'] == expected_order and observed['chronological'] is True
             assert observed['sourceUrl'] == 'https://example.org/d' and observed['factVerification'] == 'course_provided_not_verified'
@@ -69,14 +85,17 @@ def main(executable, output):
             except HTTPError as error:
                 assert error.code in (400, 409), error.code
             assert len(DeepFixture.calls) == calls
-            page.wait_for_function("""async path=>{const data=await (await fetch(path)).json();return JSON.stringify(data.componentDrafts?.['history-lab']?.state?.order)===JSON.stringify(['gamma','alpha','delta','beta']);}""", arg=path)
+            wait_draft(dict(order=expected_order))
             assert api(path)['lesson']['evaluations'] == before['lesson']['evaluations']
             # 提交后再作一次未提交操作，恢复必须来自草稿，不能用已提交活动掩盖丢失。
             lab.get_by_role('button', name='协议夹具事件甲', exact=True).click()
-            page.wait_for_function("""async path=>{const data=await (await fetch(path)).json();return data.componentDrafts?.['history-lab']?.state?.selectedEvent==='alpha';}""", arg=path)
+            wait_draft(dict(order=expected_order, selectedEvent='alpha'))
             browser_before = page.evaluate('async path=>(await fetch(path)).json()', path)
             (output / 'browser-before-restart.json').write_text(json.dumps(browser_before, ensure_ascii=False, indent=2), encoding='utf-8')
             (output / 'before-restart.json').write_text(json.dumps(api(path), ensure_ascii=False, indent=2), encoding='utf-8')
+            with closing(sqlite3.connect(info['database'])) as db:
+                rows = [dict(id=row[0], payload=json.loads(row[1])) for row in db.execute("SELECT id,payload FROM ClassroomActivity WHERE kind='agent-component-draft'")]
+            (output / 'stored-drafts-before.json').write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding='utf-8')
             context.close()
             # 只终止本测试创建的隔离服务，在同一虚构数据库上重新启动。
             process.terminate(); process.wait(timeout=20)
@@ -107,11 +126,12 @@ def main(executable, output):
             assert lab.get_by_role('link', name='查看当前事件来源').get_attribute('href') == 'https://example.org/a'
             assert restored['componentDrafts']['history-lab']['state']['order'] == expected_order
             assert '符合日期先后' in lab.locator('.il-lab-result').inner_text()
-            page.screenshot(path=output / 'history-restarted-390.png', full_page=True)
+            lab.screenshot(path=output / 'history-restarted-390.png')
             assert api(path)['lesson']['evaluations'] == before['lesson']['evaluations']
             assert not errors, errors
             context.close(); browser.close()
         finally:
+            (output / 'draft-network.json').write_text(json.dumps(network, ensure_ascii=False, indent=2), encoding='utf-8')
             if restarted and restarted.poll() is None:
                 restarted.terminate(); restarted.wait(timeout=20)
             if restart_log: restart_log.close()

@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright
 
 import classroom_v560_fixture as fixture
 from deep_course_integration_smoke import DeepFixture
+from browser_api_wait import wait_for_api
 
 
 def verify_visuals(page, output):
@@ -118,9 +119,7 @@ def main():
                      if isinstance(item, dict) and item.get('traceRead', {}).get('componentId') == 'wave-lab')
         assert trace['events'] and trace['events'][0]['observation']['scoringEligible'] is False
         assert api(path)['lesson']['evaluations'] == original['lesson']['evaluations']
-        page.wait_for_function("""async path=>{
-          const value=await (await fetch(path)).json();return value.componentDrafts?.['wave-lab']?.state?.periodSeconds===2.5;
-        }""", arg=path)
+        wait_for_api(page, api, path, lambda data: data.get('componentDrafts', {}).get('wave-lab', {}).get('state', {}).get('periodSeconds') == 2.5)
         context.close()
         context = browser.new_context(viewport={'width': 1280, 'height': 900})
         page = context.new_page(); page.on('pageerror', lambda error: errors.append(str(error)))
