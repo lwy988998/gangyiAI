@@ -11,3 +11,5 @@
 评估标准：依据真实输入、工具回执与人工复核，不用模型自评代替独立评测。
 
 选区标注：原文词句分析可用annotation_lab的mode:selection，由学生选择范围和填写reason。原文仍须来自当前课时真实材料；程序按Unicode码点位置重取引文，标注理由是学生解释，不能当成已验证结论或自动成绩。
+
+课程历史事件：history_lab默认apollo11只适用于Apollo11资料。其他课程已有明确日期和材料出处时，可用datasetId:course_events，events配置2至12个事件，每个包含唯一id、label、真实日历日期date（YYYY-MM-DD）及sourceUrl（HTTPS来源链接）；order列出全部事件id，selectedEvent指定当前事件。不为填满组件虚构日期或来源，公元前、仅知年份或时间不确定时使用带来源文字说明，不强制编成完整年月日。来源链接不等于已自动核验史实；同日事件并列，排序正确不表示理解因果、人物动机或掌握课程。

@@ -169,29 +169,107 @@
           "const": 1
         },
         "datasetId": {
-          "const": "apollo11"
+          "enum": [
+            "apollo11",
+            "course_events"
+          ]
         },
         "order": {
           "type": "array",
-          "minItems": 3,
-          "maxItems": 3,
+          "minItems": 2,
+          "maxItems": 12,
           "uniqueItems": true,
           "items": {
-            "enum": [
-              "launch",
-              "landing",
-              "return"
-            ]
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
           }
         },
         "selectedEvent": {
-          "enum": [
-            "launch",
-            "landing",
-            "return"
-          ]
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+        },
+        "events": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "date",
+              "sourceUrl"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 480
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              "sourceUrl": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https://"
+              }
+            }
+          }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "datasetId"
+            ],
+            "properties": {
+              "datasetId": {
+                "const": "course_events"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "events"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "events"
+              ]
+            },
+            "properties": {
+              "order": {
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "enum": [
+                    "launch",
+                    "landing",
+                    "return"
+                  ]
+                }
+              },
+              "selectedEvent": {
+                "enum": [
+                  "launch",
+                  "landing",
+                  "return"
+                ]
+              }
+            }
+          }
+        }
+      ]
     },
     {
       "type": "object",
@@ -612,10 +690,16 @@
     },
     {
       "type": "object",
-      "required": ["type"],
+      "required": [
+        "type"
+      ],
       "properties": {
-        "type": {"const": "triangle_lab"},
-        "schemaVersion": {"const": 1},
+        "type": {
+          "const": "triangle_lab"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
         "points": {
           "type": "array",
           "minItems": 3,
@@ -624,35 +708,105 @@
             "type": "array",
             "minItems": 2,
             "maxItems": 2,
-            "items": {"type": "number", "minimum": -10, "maximum": 10, "multipleOf": 0.5}
+            "items": {
+              "type": "number",
+              "minimum": -10,
+              "maximum": 10,
+              "multipleOf": 0.5
+            }
           },
-          "default": [[0, 0], [4, 0], [0, 3]]
+          "default": [
+            [
+              0,
+              0
+            ],
+            [
+              4,
+              0
+            ],
+            [
+              0,
+              3
+            ]
+          ]
         }
       }
     },
     {
       "type": "object",
-      "required": ["type"],
+      "required": [
+        "type"
+      ],
       "properties": {
-        "type": {"const": "wave_lab"},
-        "schemaVersion": {"const": 1},
-        "amplitudeM": {"type": "number", "minimum": 0, "maximum": 2, "multipleOf": 0.5},
-        "waveSpeedMps": {"type": "integer", "minimum": 1, "maximum": 5},
-        "periodSeconds": {"type": "number", "minimum": 1, "maximum": 4, "multipleOf": 0.5},
-        "timeSeconds": {"type": "number", "minimum": 0, "maximum": 8, "multipleOf": 0.25},
-        "probeXM": {"type": "number", "minimum": 0, "maximum": 12, "multipleOf": 0.5}
+        "type": {
+          "const": "wave_lab"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "amplitudeM": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "multipleOf": 0.5
+        },
+        "waveSpeedMps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "periodSeconds": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 4,
+          "multipleOf": 0.5
+        },
+        "timeSeconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8,
+          "multipleOf": 0.25
+        },
+        "probeXM": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 12,
+          "multipleOf": 0.5
+        }
       }
     },
     {
       "type": "object",
-      "required": ["type"],
+      "required": [
+        "type"
+      ],
       "properties": {
-        "type": {"const": "periodic_lab"},
-        "schemaVersion": {"const": 1},
-        "datasetId": {"const": "pubchem-elements-20261128-v1"},
-        "selectedZ": {"type": "integer", "minimum": 1, "maximum": 118},
-        "comparisonZ": {"type": "integer", "minimum": 1, "maximum": 118},
-        "highlight": {"enum": ["none", "period", "group"]}
+        "type": {
+          "const": "periodic_lab"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "datasetId": {
+          "const": "pubchem-elements-20261128-v1"
+        },
+        "selectedZ": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 118
+        },
+        "comparisonZ": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 118
+        },
+        "highlight": {
+          "enum": [
+            "none",
+            "period",
+            "group"
+          ]
+        }
       }
     }
   ]

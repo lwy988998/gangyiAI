@@ -50,6 +50,55 @@ inline const nlohmann::json& historyFacts() {
     return facts;
 }
 
+inline bool historyDateValid(const std::string& date) {
+    if (date.size() != 10 || date[4] != '-' || date[7] != '-') return false;
+    for (std::size_t i = 0; i < date.size(); ++i)
+        if (i != 4 && i != 7 && (date[i] < '0' || date[i] > '9')) return false;
+    const int year = std::stoi(date.substr(0, 4)), month = std::stoi(date.substr(5, 2)), day = std::stoi(date.substr(8, 2));
+    if (year < 1 || month < 1 || month > 12) return false;
+    const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    return day >= 1 && day <= days[month - 1] + (month == 2 && leap ? 1 : 0);
+}
+
+inline bool historySourceUrlValid(const std::string& url) {
+    if (url.size() > 2048 || url.compare(0, 8, "https://") != 0) return false;
+    for (const unsigned char c : url) if (c <= 32 || c >= 127 || c == '\\') return false;
+    const auto host = url.substr(8, url.find_first_of("/?#", 8) - 8);
+    const auto alphanumeric = [](unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); };
+    if (host.empty() || host.find('.') == std::string::npos || !alphanumeric(host.front()) || !alphanumeric(host.back())) return false;
+    return std::all_of(host.begin(), host.end(), [&](unsigned char c) { return alphanumeric(c) || c == '.' || c == '-'; });
+}
+
+inline nlohmann::json historyDatasetFacts(const nlohmann::json& config) {
+    using Json = nlohmann::json;
+    const auto dataset = config.value("datasetId", "apollo11");
+    if (dataset == "apollo11") {
+        if (config.contains("events")) throw std::invalid_argument("课程事件须显式使用course_events资料集");
+        auto facts = historyFacts();
+        for (auto& item : facts.items()) item.value()["sourceUrl"] = "https://www.nasa.gov/mission/apollo-11/";
+        return facts;
+    }
+    if (dataset != "course_events") throw std::invalid_argument("历史资料集尚未注册");
+    const auto& events = config.at("events");
+    if (!events.is_array() || events.size() < 2 || events.size() > 12) throw std::invalid_argument("课程时间轴需要2至12个事件");
+    Json facts = Json::object();
+    for (const auto& event : events) {
+        if (!event.is_object() || event.size() != 4) throw std::invalid_argument("历史事件须包含id、label、date、sourceUrl");
+        for (const auto& key : {"id", "label", "date", "sourceUrl"})
+            if (!event.contains(key) || !event.at(key).is_string()) throw std::invalid_argument("历史事件字段须为文字");
+        const auto id = event.at("id").get<std::string>(), label = event.at("label").get<std::string>();
+        if (id.empty() || id.size() > 40 || !std::all_of(id.begin(), id.end(), [](unsigned char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+        }) || facts.contains(id)) throw std::invalid_argument("历史事件标识重复或无效");
+        if (label.empty() || label.size() > 480 || label.find_first_not_of(" \t\r\n") == std::string::npos ||
+            !historyDateValid(event.at("date")) || !historySourceUrlValid(event.at("sourceUrl")))
+            throw std::invalid_argument("历史事件标题、日期或来源链接无效；日期须为公元年月日，来源须为HTTPS链接");
+        facts[id] = {{"label", label}, {"date", event.at("date")}, {"sourceUrl", event.at("sourceUrl")}};
+    }
+    return facts;
+}
+
 inline nlohmann::json subjectFragments(const nlohmann::json& value) {
     if (!value.is_array() || value.size() < 2 || value.size() > 16) throw std::invalid_argument("文本互动需要2至16个片段");
     std::size_t total = 0;
@@ -127,14 +176,20 @@ inline nlohmann::json checkedSubjectConfig(const nlohmann::json& source) {
         if (std::find(parts.begin(), parts.end(), part) == parts.end()) throw std::invalid_argument("此细胞示意中没有该结构");
         result["cellType"] = cellType; result["selectedPart"] = part;
     } else if (type == "history_lab") {
-        if (source.value("datasetId", "apollo11") != "apollo11") throw std::invalid_argument("历史资料集尚未核对");
-        result["datasetId"] = "apollo11";
-        const auto order = source.value("order", Json::array({"landing", "return", "launch"}));
-        if (!order.is_array() || order.size() != 3) throw std::invalid_argument("事件顺序须包含三个已核对事件");
+        const auto facts = historyDatasetFacts(source);
+        result["datasetId"] = source.value("datasetId", "apollo11");
+        const bool custom = result.at("datasetId") == "course_events";
+        Json defaults = Json::array({"landing", "return", "launch"});
+        if (custom) {
+            result["events"] = source.at("events"); defaults = Json::array();
+            for (const auto& event : source.at("events")) defaults.push_back(event.at("id"));
+        }
+        const auto order = source.value("order", defaults);
+        if (!order.is_array() || order.size() != facts.size()) throw std::invalid_argument("事件顺序须包含当前资料的全部事件");
         std::set<std::string> seen;
-        for (const auto& id : order) if (!id.is_string() || !historyFacts().contains(id.get<std::string>()) || !seen.insert(id.get<std::string>()).second)
+        for (const auto& id : order) if (!id.is_string() || !facts.contains(id.get<std::string>()) || !seen.insert(id.get<std::string>()).second)
             throw std::invalid_argument("历史事件重复或未知");
-        const auto selected = source.value("selectedEvent", "landing");
+        const auto selected = source.value("selectedEvent", custom ? defaults.at(0).get<std::string>() : "landing");
         if (!seen.count(selected)) throw std::invalid_argument("所选事件不在当前资料中");
         result["order"] = order; result["selectedEvent"] = selected;
     } else if (type == "climate_lab") {
@@ -209,10 +264,13 @@ inline nlohmann::json checkedSubjectObservation(const nlohmann::json& source, co
         result["availableParts"] = cellParts(checked.at("cellType"));
     } else if (type == "history_lab") {
         Json dates = Json::array();
-        for (const auto& id : checked.at("order")) dates.push_back(historyFacts().at(id.get<std::string>()).at("date"));
-        result["dates"] = dates; result["chronological"] = dates[0] < dates[1] && dates[1] < dates[2];
-        result["selectedFact"] = historyFacts().at(checked.at("selectedEvent").get<std::string>());
-        result["sourceUrl"] = "https://www.nasa.gov/mission/apollo-11/";
+        const auto facts = historyDatasetFacts(checked);
+        for (const auto& id : checked.at("order")) dates.push_back(facts.at(id.get<std::string>()).at("date"));
+        result["dates"] = dates; result["chronological"] = std::is_sorted(dates.begin(), dates.end());
+        result["selectedFact"] = facts.at(checked.at("selectedEvent").get<std::string>());
+        result["sourceUrl"] = result.at("selectedFact").at("sourceUrl");
+        if (checked.at("datasetId") == "apollo11") result["selectedFact"].erase("sourceUrl");
+        result["factVerification"] = checked.at("datasetId") == "course_events" ? "course_provided_not_verified" : "curated_source";
     } else if (type == "climate_lab") {
         static const int temperatures[] = {2,4,8,14,19,23,26,25,21,15,9,4};
         static const int rainfall[] = {30,35,50,75,110,150,180,160,100,65,40,25};

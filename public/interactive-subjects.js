@@ -20,6 +20,33 @@
     landing:{label:'登月舱着陆月面',date:'1969-07-20'},
     return:{label:'指令舱返回地球溅落',date:'1969-07-24'}
   };
+  function historyDateValid(date) {
+    if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;
+    const [year,month,day]=date.split('-').map(Number),leap=year%4===0&&(year%100!==0||year%400===0);
+    return year>=1&&month>=1&&month<=12&&day>=1&&day<=[31,28+(leap?1:0),31,30,31,30,31,31,30,31,30,31][month-1];
+  }
+  function historySourceUrlValid(url) {
+    if(typeof url!=='string'||url.length>2048||!url.startsWith('https://')||/[^\x21-\x7e]|\\/.test(url))return false;
+    const host=url.slice(8).split(/[/?#]/,1)[0];
+    return host.includes('.')&&/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(host);
+  }
+  function historyDatasetFacts(config) {
+    const dataset=Object.hasOwn(config,'datasetId')?config.datasetId:'apollo11';
+    if(dataset==='apollo11') {
+      if(Object.hasOwn(config,'events'))throw new Error('课程事件须显式使用course_events资料集。');
+      return Object.fromEntries(Object.entries(events).map(([id,event])=>[id,{...event,sourceUrl:'https://www.nasa.gov/mission/apollo-11/'}]));
+    }
+    if(dataset!=='course_events')throw new Error('历史资料集尚未注册。');
+    if(!Array.isArray(config.events)||config.events.length<2||config.events.length>12)throw new Error('课程时间轴需要2至12个事件。');
+    const facts=Object.create(null);
+    for(const event of config.events) {
+      if(!event||typeof event!=='object'||Object.keys(event).length!==4||!['id','label','date','sourceUrl'].every(key=>typeof event[key]==='string')||
+        !/^[A-Za-z0-9_-]{1,40}$/.test(event.id)||Object.hasOwn(facts,event.id)||!event.label.trim()||new TextEncoder().encode(event.label).length>480||
+        !historyDateValid(event.date)||!historySourceUrlValid(event.sourceUrl))throw new Error('历史事件标识、标题、日期或HTTPS来源无效。');
+      facts[event.id]={label:event.label,date:event.date,sourceUrl:event.sourceUrl};
+    }
+    return facts;
+  }
   // 自编教学数据，不能据此推断某个真实地区的气候类型。
   const temperatures = [2,4,8,14,19,23,26,25,21,15,9,4];
   const rainfall = [30,35,50,75,110,150,180,160,100,65,40,25];
@@ -75,11 +102,12 @@
       config.cellType=source.cellType??'plant';config.selectedPart=source.selectedPart??'nucleus';
       if(!['plant','animal'].includes(config.cellType)||!parts(config.cellType).includes(config.selectedPart)) throw new Error('当前细胞示意中没有这个结构。');
     } else if(type==='history_lab') {
-      config.datasetId=source.datasetId??'apollo11';
-      if(config.datasetId!=='apollo11') throw new Error('历史资料集尚未核对。');
-      const order=source.order??['landing','return','launch'];
-      if(!Array.isArray(order)||order.length!==3||new Set(order).size!==3||order.some(id=>!Object.hasOwn(events,id))) throw new Error('历史事件重复或未知。');
-      config.order=[...order];config.selectedEvent=source.selectedEvent??'landing';
+      config.datasetId=Object.hasOwn(source,'datasetId')?source.datasetId:'apollo11';
+      const facts=historyDatasetFacts(source),custom=config.datasetId==='course_events';
+      if(custom)config.events=structuredClone(source.events);
+      const defaults=custom?source.events.map(event=>event.id):['landing','return','launch'],order=Object.hasOwn(source,'order')?source.order:defaults;
+      if(!Array.isArray(order)||order.length!==defaults.length||new Set(order).size!==defaults.length||order.some(id=>typeof id!=='string'||!Object.hasOwn(facts,id))) throw new Error('历史事件重复或未知。');
+      config.order=[...order];config.selectedEvent=Object.hasOwn(source,'selectedEvent')?source.selectedEvent:(custom?defaults[0]:'landing');
       if(!order.includes(config.selectedEvent)) throw new Error('所选事件不在资料中。');
     } else if(type==='climate_lab') {
       config.datasetId=source.datasetId??'illustrative_north';
@@ -128,8 +156,11 @@
     if(type==='cell_lab') {
       result.part=[...facts[state.selectedPart]];result.availableParts=parts(state.cellType);
     } else if(type==='history_lab') {
-      result.dates=state.order.map(id=>events[id].date);result.chronological=result.dates.every((date,i)=>i===0||date>result.dates[i-1]);
-      result.selectedFact={...events[state.selectedEvent]};result.sourceUrl='https://www.nasa.gov/mission/apollo-11/';
+      const facts=historyDatasetFacts(config);
+      result.dates=state.order.map(id=>facts[id].date);result.chronological=result.dates.every((date,i)=>i===0||date>=result.dates[i-1]);
+      result.selectedFact={...facts[state.selectedEvent]};result.sourceUrl=result.selectedFact.sourceUrl;
+      if(config.datasetId==='apollo11')delete result.selectedFact.sourceUrl;
+      result.factVerification=config.datasetId==='course_events'?'course_provided_not_verified':'curated_source';
     } else if(type==='climate_lab') {
       const index=state.month-1, compare=state.compareMonth-1;
       result.temperatureC=temperatures[index];result.precipitationMm=rainfall[index];
@@ -202,9 +233,9 @@
       listen(cellSvg,'click',event=>{const id=event.target.closest('[data-part]')?.dataset.part;if(parts(state.cellType).includes(id)){state.selectedPart=id;changed();}});
     } else if(type==='history_lab') {
       historyRows=new Map();const list=node('ol','','il-history-list');diagram.append(list);
-      for(const [id,event] of Object.entries(events)) {
+      for(const [id,event] of Object.entries(historyDatasetFacts(config))) {
         const row=node('li'),name=button(event.label,()=>{state.selectedEvent=id;changed();},row),date=node('time',event.date);date.dateTime=event.date;
-        const move=delta=>{const index=state.order.indexOf(id),target=index+delta;if(target<0||target>=3)return;[state.order[index],state.order[target]]=[state.order[target],state.order[index]];changed();
+        const move=delta=>{const index=state.order.indexOf(id),target=index+delta;if(target<0||target>=state.order.length)return;[state.order[index],state.order[target]]=[state.order[target],state.order[index]];changed();
           // 到达边界后方向按钮会禁用，把焦点交给同一事件，避免落回页面BODY。
           const control=delta<0?up:down;(control.disabled?name:control).focus();};
         const up=button('提前',()=>move(-1),row),down=button('推后',()=>move(1),row);
@@ -267,7 +298,11 @@
       sentence_lab:'本组件记录你的句法分析，不自动判定唯一正确结构，不提供听力或发音评价。',
       algorithm_lab:config.algorithm==='binary_search'?'在升序数组中每次比较一个中点，再缩小查找区间。重复值返回本次命中的索引，找到或区间为空时结束。':'只重放固定的升序冒泡排序；每步比较一对相邻项。不执行任意代码，数组长度最多8项，完成排序不等于已掌握算法。'};
     frame.append(node('p',boundaries[type],'il-note'));
-    if(type==='cell_lab'||type==='history_lab') {
+    let historySourceLink;
+    if(type==='history_lab'&&config.datasetId==='course_events') {
+      frame.append(node('p','课程提供的事件与来源链接尚未自动核验；这里只按配置日期核对顺序，同日事件不区分先后。','il-note'));
+      historySourceLink=node('a','查看当前事件来源');historySourceLink.target='_blank';historySourceLink.rel='noopener noreferrer';frame.append(historySourceLink);
+    } else if(type==='cell_lab'||type==='history_lab') {
       const source=node('p','','il-note'),link=node('a',type==='cell_lab'?'结构依据：OpenStax Biology 2e 4.3':'日期依据：NASA Apollo 11');
       link.href=type==='cell_lab'?'https://openstax.org/books/biology-2e/pages/4-3-eukaryotic-cells':'https://www.nasa.gov/mission/apollo-11/';
       link.target='_blank';link.rel='noopener noreferrer';source.append(link);frame.append(source);
@@ -291,7 +326,8 @@
         shape('mitochondrion','ellipse',{cx:330,cy:202,rx:32,ry:15});
         readout.textContent=`${result.part[0]}：${result.part[1]}`;
       } else if(type==='history_lab') {
-        state.order.forEach((id,index)=>{const row=historyRows.get(id);row.list.append(row.row);row.name.setAttribute('aria-pressed',String(state.selectedEvent===id));row.up.disabled=index===0;row.down.disabled=index===2;});
+        state.order.forEach((id,index)=>{const row=historyRows.get(id);row.list.append(row.row);row.name.setAttribute('aria-pressed',String(state.selectedEvent===id));row.up.disabled=index===0;row.down.disabled=index===state.order.length-1;});
+        if(historySourceLink)historySourceLink.href=result.sourceUrl;
         readout.textContent=`${result.selectedFact.label}：${result.selectedFact.date}。${result.chronological?'当前顺序符合日期先后。':'当前顺序与日期先后不一致，可以继续调整。'}`;
       } else if(type==='climate_lab') {
         climateSvg.replaceChildren();const text=(x,y,value)=>{const element=svg('text',{x,y});element.textContent=value;climateSvg.append(element);};

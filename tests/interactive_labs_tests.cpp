@@ -8,6 +8,17 @@ using Json = nlohmann::json;
 int main(int argc, char** argv) {
     assert(argc == 2);
     Json fixture; std::ifstream(argv[1]) >> fixture;
+    for (const auto& bad : fixture.at("invalidHistoryConfigs")) {
+        bool denied = false; try { gangyi::checkedLabConfig(bad); } catch (...) { denied = true; } assert(denied);
+    }
+    for (const auto& item : fixture.at("cases")) if (item.at("config").value("datasetId", "") == "course_events") {
+        for (const auto& forged : Json::array({Json{{"events", item.at("config").at("events")}}, Json{{"score",100}},
+                Json{{"chronological",true}}, Json{{"sourceUrl","https://example.org/fake"}}, Json{{"contentVersion",2}},
+                Json{{"order",{"alpha","alpha","beta","delta"}}}, Json{{"selectedEvent","unknown"}}})) {
+            auto state = item.at("state"); state.update(forged);
+            bool denied = false; try { gangyi::checkedLabObservation(item.at("config"), state, 1); } catch (...) { denied = true; } assert(denied);
+        }
+    }
     for (const auto& item : fixture.at("cases")) {
         const auto result = gangyi::checkedLabObservation(item.at("config"), item.at("state"), 1);
         for (const auto& expected : item.at("expected").items()) {

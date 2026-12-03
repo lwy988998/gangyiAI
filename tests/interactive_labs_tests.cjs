@@ -4,6 +4,17 @@ const assert = require('node:assert/strict');
 const labs = require('../public/interactive-labs.js');
 const fixtures = require('./fixtures/interactive-labs-v1.json');
 
+test('课程时间轴拒绝非法日历、伪造来源与客户端替换资料，保留版本身份',()=>{
+  for(const config of fixtures.invalidHistoryConfigs)assert.throws(()=>labs.validate(config));
+  const item=fixtures.cases.find(item=>item.config.datasetId==='course_events');
+  for(const extra of [{events:item.config.events},{score:100},{chronological:true},{sourceUrl:'https://example.org/fake'}])
+    assert.throws(()=>labs.calculate(item.config,{...item.state,...extra},1));
+  assert.throws(()=>labs.calculate(item.config,{...item.state,contentVersion:2},1));
+  assert.throws(()=>labs.calculate(item.config,{...item.state,order:['alpha','alpha','beta','delta']},1));
+  assert.throws(()=>labs.calculate(item.config,{...item.state,selectedEvent:'unknown'},1));
+  const before=JSON.stringify(item.config);labs.calculate(item.config,item.state,1);assert.equal(JSON.stringify(item.config),before);
+});
+
 test('三角形顶点驱动几何量，退化、错误版本和伪造结果均有明确边界', () => {
   const config={type:'triangle_lab'},state={schemaVersion:1,contentVersion:1,points:[[0,0],[4,0],[0,3]]};
   const right=labs.calculate(config,state,1);
