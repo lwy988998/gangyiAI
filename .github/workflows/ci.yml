@@ -7,12 +7,18 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      linux_api_diagnostic:
+        description: '仅诊断 Linux Sanitizer 主控接口，不重复 Windows 验收'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   windows:
+    if: ${{ !inputs.linux_api_diagnostic }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -116,6 +122,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '元素课堂选择、来源、恢复与轨迹回归失败' }
           python tests/startup_browser_smoke.py
           if ($LASTEXITCODE -ne 0) { throw '启动动画与首页过渡验收失败' }
+      - name: 验证流式连续性及公开草稿恢复
+        shell: pwsh
+        run: |
+          python -B -X utf8 tests/stream_cadence_smoke.py dist/windows/gangyiAI.exe verification/stream-cadence
+          if ($LASTEXITCODE -ne 0) { throw '实时、后备、握手挂起或尾片投递连续性回归失败' }
+          python -B -X utf8 tests/public_stream_browser_smoke.py dist/windows/gangyiAI.exe verification/public-stream
+          if ($LASTEXITCODE -ne 0) { throw '公开草稿首片、刷新恢复、阅读位置或自动更正回归失败' }
       - name: 验收安装包和免安装版
         shell: pwsh
         run: |
@@ -151,25 +164,45 @@ jobs:
       - name: 安装连续对话验收依赖
         run: python -m pip install websockets==15.0.1
       - name: 编译 Linux 服务
+        if: ${{ !inputs.linux_api_diagnostic }}
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
           -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Werror"
           && cmake --build build --parallel 2
       - name: 运行 Linux 单元测试
+        if: ${{ !inputs.linux_api_diagnostic }}
         run: ctest --test-dir build --output-on-failure
       - name: 验收 Linux 运行时接口
+        if: ${{ !inputs.linux_api_diagnostic }}
         run: python3 scripts/test_linux_runtime.py ./build/gangyiAI
       - name: 编译并运行 Sanitizer 测试
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1
+          GANGYI_API_SMOKE_TRACE: '1'
+          GANGYI_API_SMOKE_LOG_DIR: ${{ github.workspace }}/verification/linux-api-diagnostic
         run: |
           cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
             -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
-          cmake --build build-sanitize --parallel 2
-          ctest --test-dir build-sanitize --output-on-failure
+          if [ '${{ inputs.linux_api_diagnostic }}' = 'true' ]; then
+            cmake --build build-sanitize --target gangyiAI --parallel 2
+            ctest --test-dir build-sanitize -R '^learning-agent-api$' --verbose --output-on-failure
+          else
+            cmake --build build-sanitize --parallel 2
+            ctest --test-dir build-sanitize --output-on-failure
+          fi
+      - name: 保存 Linux 接口诊断日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-api-diagnostic
+          path: |
+            verification/linux-api-diagnostic/
+            build-sanitize/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
       - name: 健康检查与优雅关闭
+        if: ${{ !inputs.linux_api_diagnostic }}
         shell: bash
         run: |
           set -euo pipefail

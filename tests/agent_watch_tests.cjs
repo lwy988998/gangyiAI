@@ -29,14 +29,14 @@ function fixture(nextTask){
     return nextTask && result.requests === 2 ? Promise.resolve({ok:true,json:async()=>nextTask}) : pending;
   },WebSocket:Socket,AbortController,
     // 【逐行批注】 计算右侧结果并更新 setTimeout:()，改变页面或请求状态。
-    setTimeout:callback=>{const id=++timerId;activeTimers.set(id,callback);result.timers=activeTimers.size;return id},
+    setTimeout:(callback,delay=0)=>{const id=++timerId;activeTimers.set(id,{callback,delay});result.timers=activeTimers.size;return id},
     // 【逐行批注】 计算右侧结果并更新 clearTimeout:id，改变页面或请求状态。
     clearTimeout:id=>{activeTimers.delete(id);result.timers=activeTimers.size},location:{protocol:'http:',host:'fixture.invalid'}});
   // 【逐行批注】 声明前端变量 close，保存本行计算出的数据或对象。
   const close=window.GangyiAgent.watch('fixture-task',{onState(){result.states++},onEvent(){result.events++;return true},onConnectionError(){result.errors++}});
   // 【逐行批注】 结束当前函数并返回结果：return {resolve,reject,result,close};。
   const fireNextTimer=()=>{
-    const [id,callback]=activeTimers.entries().next().value;
+    const [id,{callback}]=[...activeTimers.entries()].sort((left,right)=>left[1].delay-right[1].delay)[0];
     activeTimers.delete(id);
     result.timers=activeTimers.size;
     callback();
@@ -174,6 +174,18 @@ async function main(){
     assert.equal(stream.values()[1].revisions[0],'需要修正的草稿');
     stream.receive({seq:5,type:'delta',field:'message',step:2,streamId:'message',text:'核对后的正文与来源',replace:true,provisional:false});
     assert.equal(stream.values()[1].text,'核对后的正文与来源','校验后的完整文字替换草稿');
+  }
+  {
+    const f=fixture({status:'waiting_student',events:[{seq:2,type:'ready'}]});
+    f.resolve({ok:true,json:async()=>({status:'running',events:[]})});
+    await drain();
+    const socket=f.result.sockets[0];assert.ok(socket);
+    // 握手既未打开也未报错时，仍应从后备通道取得后续内容和终态。
+    f.fireNextTimer();await drain();await drain();
+    assert.equal(f.result.states,2,'不能等握手超时才继续读取已保存输出');
+    assert.equal(f.result.events,1,'握手挂起时后续有效事件仍被投递');
+    assert.equal(f.result.timers,0,'后备通道收到终态后清理握手和轮询定时器');
+    assert.ok(socket.closed);f.close();
   }
   console.log('订阅取消、主动暂停与软件退出后的恢复时序通过。');
 // 【逐行批注】 结束当前前端代码块。

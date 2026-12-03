@@ -2,6 +2,7 @@
 """统一主控的隔离接口验收；模型协议夹具只验证真实 HTTP 调用与工具执行。"""
 # 【逐行批注】 导入后续逻辑需要的模块或符号：import json。
 import json
+import faulthandler
 # 【逐行批注】 导入后续逻辑需要的模块或符号：import os。
 import os
 # 【逐行批注】 导入后续逻辑需要的模块或符号：import socket。
@@ -262,6 +263,13 @@ class ProtocolAI(BaseHTTPRequestHandler):
 
 # 【逐行批注】 定义函数 main，封装可复用的处理步骤。
 def main(executable):
+    # 诊断只记录夹具任务与阶段，不输出请求正文或环境凭据。
+    trace = os.environ.get('GANGYI_API_SMOKE_TRACE') == '1'
+    if trace:
+        faulthandler.dump_traceback_later(60, repeat=True)
+    def progress(message):
+        if trace:
+            print(f'[主控接口验收 {time.monotonic():.3f}] {message}', flush=True)
     # 【逐行批注】 计算右侧结果并赋给 repo，更新脚本状态。
     repo = Path(__file__).resolve().parents[1]
     # 【逐行批注】 在受控上下文中执行资源操作：with tempfile.TemporaryDirectory(prefix='gangyi-agent-api-') as directory:。
@@ -281,7 +289,9 @@ def main(executable):
             # 【逐行批注】 计算右侧结果并赋给 LOCAL_CONTROL_TOKEN，更新脚本状态。
             LOCAL_CONTROL_TOKEN='fictional-control', GANGYI_LAUNCH_SESSION_ID='fixture-api-startup')
         # 【逐行批注】 计算右侧结果并赋给 log，更新脚本状态。
-        log = open(Path(directory) / 'service.log', 'w+', encoding='utf-8')
+        log_directory = Path(os.environ.get('GANGYI_API_SMOKE_LOG_DIR', directory))
+        log_directory.mkdir(parents=True, exist_ok=True)
+        log = open(log_directory / 'service.log', 'w+', encoding='utf-8')
         # 【逐行批注】 计算右侧结果并赋给 process，更新脚本状态。
         process = subprocess.Popen([str(Path(executable).resolve())], cwd=repo, env=env, stdout=log, stderr=log,
             # 【逐行批注】 计算右侧结果并赋给 creationflags，更新脚本状态。
@@ -308,6 +318,8 @@ def main(executable):
                 return json.load(error)
         # 【逐行批注】 定义函数 wait，封装可复用的处理步骤。
         def wait(task_id='', expected='ready'):
+            deadline = time.monotonic() + 180
+            progress(f'等待任务 {task_id or "当前任务"}，目标状态 {expected}')
             # 【逐行批注】 遍历数据并重复执行循环体：for _ in range(500):。
             for _ in range(500):
                 # 【逐行批注】 计算右侧结果并赋给 value，更新脚本状态。
@@ -316,9 +328,12 @@ def main(executable):
                 if value['status'] not in ('idle', 'pending', 'running'):
                     # 【逐行批注】 校验关键条件，测试失败时立即报错：assert value['status'] == expected, {key: value.get(key) for key in ('status', …。
                     assert value['status'] == expected, {key: value.get(key) for key in ('status', 'error', 'calls')}
+                    progress(f'任务已到达 {expected}')
                     # 【逐行批注】 结束当前函数并返回结果：return value。
                     return value
                 # 【逐行批注】 执行当前 Python 语句：time.sleep(.03)。
+                if time.monotonic() >= deadline:
+                    break
                 time.sleep(.03)
             # 【逐行批注】 在错误情形抛出异常：raise AssertionError('主控任务未结束')。
             raise AssertionError(('主控任务未结束', {key: value.get(key) for key in
@@ -329,6 +344,7 @@ def main(executable):
             nonlocal serial
             # 【逐行批注】 计算右侧结果并赋给 serial +，更新脚本状态。
             serial += 1
+            progress(f'提交第 {serial} 项：{event.get("type", "")} {event.get("tool", "")}')
             # 【逐行批注】 调用 str 完成当前脚本或测试步骤：event.setdefault('requestId', 'fixture-' + str(serial))。
             event.setdefault('requestId', 'fixture-' + str(serial))
             # 【逐行批注】 计算右侧结果并赋给 task，更新脚本状态。
@@ -899,6 +915,7 @@ def main(executable):
             print('主控 HTTP、多步自主规划、六类题型、先评价后讲解、追问不评分、一题画像、撤回、自由复习日期、对话恢复、缓存与三次失败停止通过（协议夹具）')
         # 【逐行批注】 执行当前 Python 语句：finally:。
         finally:
+            progress(f'开始清理，服务退出状态 {process.poll()}，模型请求数 {len(ProtocolAI.calls)}')
             # 【逐行批注】 判断条件 process.poll() is None:，成立时执行对应分支。
             if process.poll() is None:
                 # 【逐行批注】 开始可能抛出异常的保护代码块。
@@ -915,6 +932,8 @@ def main(executable):
                     process.terminate(); process.wait(timeout=15)
             # 【逐行批注】 执行当前 Python 语句：ai.shutdown(); ai.server_close(); log.close()。
             ai.shutdown(); ai.server_close(); log.close()
+            if trace:
+                faulthandler.cancel_dump_traceback_later()
 
 
 # 【逐行批注】 判断条件 __name__ == '__main__':，成立时执行对应分支。

@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 // 【逐行批注】 引入头文件 <atomic>，为后续实现提供类型或接口声明。
 #include <atomic>
+#include <cstdint>
 // 【逐行批注】 引入头文件 <functional>，为后续实现提供类型或接口声明。
 #include <functional>
 // 【逐行批注】 引入头文件 <map>，为后续实现提供类型或接口声明。
@@ -23,6 +24,11 @@
 namespace gangyi {
 // 【逐行批注】 计算右侧结果并写入 using AgentJson，更新当前运行状态。
 using AgentJson = nlohmann::json;
+
+// 任务提交后唤醒实时订阅；读取前捕获版本，避免读写交错时丢失通知。
+std::uint64_t agentUpdateRevision();
+void agentWaitForUpdate(std::uint64_t observedRevision, int timeoutMs);
+
 // 【逐行批注】 声明数据结构或类型 AgentAccess 及其成员接口。
 struct AgentAccess {
     // 【逐行批注】 执行当前声明或表达式：std::string scopeId;。

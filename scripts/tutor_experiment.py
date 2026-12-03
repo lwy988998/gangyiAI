@@ -16,6 +16,7 @@ import time
 from urllib.parse import urlsplit
 
 import tutor_benchmark as benchmark
+import tutor_free_goal as free_goal
 from tutor_build_identity import checked_build
 from evaluation_guard import read_budget, require_live_authorization, using_decision
 
@@ -95,7 +96,9 @@ def native_case(case):
 
 
 def prepare(dataset_path, driver, output, case_ids=None, limit_tokens=100000, limit_requests=30):
-    dataset = benchmark.load_json(dataset_path);coverage = benchmark.validate_dataset(dataset)
+    dataset = benchmark.load_json(dataset_path)
+    free_entry = dataset.get('kind') == free_goal.DATASET_KIND
+    coverage = free_goal.validate_dataset(dataset) if free_entry else benchmark.validate_dataset(dataset)
     if type(limit_tokens) is not int or not 0<limit_tokens<=9007199254740991 or type(limit_requests) is not int or not 0<limit_requests<=9007199254740991:
         raise ValueError('Token与HTTP上限必须为正整数。')
     driver = Path(driver).resolve()
@@ -105,7 +108,7 @@ def prepare(dataset_path, driver, output, case_ids=None, limit_tokens=100000, li
         by_id={case['id']:case for case in cases}
         if len(set(case_ids))!=len(case_ids) or set(case_ids)-set(by_id):raise ValueError('案例选择重复或不存在。')
         cases=[by_id[key] for key in case_ids]
-    converted=[native_case(case) for case in cases]
+    converted=[free_goal.native_case(case) if free_entry else native_case(case) for case in cases]
     if any(native.get('componentFixtures') for native in converted) or any('setExercise' in case for case in cases):
         from tutor_component_scenes import inspect_fixtures
         checked = inspect_fixtures(driver, cases, clean_environment())
@@ -117,12 +120,12 @@ def prepare(dataset_path, driver, output, case_ids=None, limit_tokens=100000, li
     for index,(case,native) in enumerate(zip(cases,converted)):
         relative=f'cases/{index:03d}.json';benchmark.write_json(folder/relative,native)
         records.append({'caseId':case['id'],'inputHash':benchmark.digest(case),'caseFile':relative,
-                        'caseSha256':file_hash(folder/relative),'expectedTurns':len(native['turns'])})
+                        'caseSha256':file_hash(folder/relative),'expectedTurns':len(native['turns']) + (1 if free_entry else 0)})
     budget={'limitTokens':limit_tokens,'usedTokens':0,'reservedTokens':0,'limitRequests':limit_requests,
             'httpRequests':0,'reservedRequests':0,'unknownUsageRequests':0}
     for name in ('budget-original.json','budget-current.json'):benchmark.write_json(folder/name,budget)
     benchmark.write_json(folder/'search-disabled.json',{'limit':0,'used':0,'allowed':False})
-    manifest={'schemaVersion':1,'kind':'native_tutor_experiment','datasetId':dataset['datasetId'],
+    manifest={'schemaVersion':1,'kind':free_goal.EXPERIMENT_KIND if free_entry else 'native_tutor_experiment','datasetId':dataset['datasetId'],
               'datasetHash':benchmark.digest(dataset),'datasetFileSha256':file_hash(folder/'dataset.json'),
               'driverPath':str(driver),'driverSha256':file_hash(driver),'driverSourceSha256':file_hash(ROOT/'tests/teaching_eval_driver.cpp'),
               'buildReceiptSha256':file_hash(str(driver)+'.build.json'),
@@ -140,7 +143,7 @@ def prepare(dataset_path, driver, output, case_ids=None, limit_tokens=100000, li
                 [{'path':str(driver),'sha256':manifest['driverSha256']},
                  {'path':str(driver)+'.build.json','sha256':manifest['buildReceiptSha256']}] +
                 [{'path':str(ROOT/name),'sha256':file_hash(ROOT/name)} for name in
-                  ['scripts/tutor_experiment.py','scripts/tutor_build_identity.py','scripts/evaluation_guard.py',
+                  ['scripts/tutor_experiment.py','scripts/tutor_free_goal.py','scripts/tutor_build_identity.py','scripts/evaluation_guard.py',
                    'scripts/teaching_eval_provider.py','scripts/tutor_benchmark.py','scripts/tutor_component_scenes.py','scripts/ai_money_budget.py']],
               'limitTokens':limit_tokens,'limitRequests':limit_requests,'knownUsedTokens':0,'unknownReservedTokens':0,
               'originalBudgetPath':str(folder/'budget-original.json'),'originalBudgetSha256':manifest['originalBudgetSha256'],
@@ -156,7 +159,7 @@ def checked_plan(folder, *, for_execution=True):
     # Windows 临时目录可能含短文件名别名；先统一根目录再核验子路径边界。
     folder=Path(folder).resolve()
     manifest=benchmark.load_json(folder/'manifest.json')
-    if type(manifest.get('schemaVersion')) is not int or manifest['schemaVersion']!=1 or manifest.get('kind')!='native_tutor_experiment':
+    if type(manifest.get('schemaVersion')) is not int or manifest['schemaVersion']!=1 or manifest.get('kind') not in {'native_tutor_experiment', free_goal.EXPERIMENT_KIND}:
         raise ValueError('实验清单版本无效。')
     if for_execution:
         checked_build(manifest['driverPath'])
@@ -166,7 +169,10 @@ def checked_plan(folder, *, for_execution=True):
             raise ValueError('构建凭据、执行器或原生入口已变化。')
     if file_hash(folder/'search-disabled.json')!=manifest['searchPolicySha256']:
         raise ValueError('搜索策略已变化。')
-    dataset=benchmark.load_json(folder/'dataset.json');benchmark.validate_dataset(dataset)
+    dataset=benchmark.load_json(folder/'dataset.json')
+    free_entry = manifest['kind'] == free_goal.EXPERIMENT_KIND
+    if free_entry:free_goal.validate_dataset(dataset)
+    else:benchmark.validate_dataset(dataset)
     if (file_hash(folder/'dataset.json')!=manifest['datasetFileSha256'] or benchmark.digest(dataset)!=manifest['datasetHash'] or
         dataset['datasetId']!=manifest['datasetId']):
         raise ValueError('实验材料、入口或源码已变化，请重新准备。')
@@ -181,11 +187,12 @@ def checked_plan(folder, *, for_execution=True):
         relative=Path(row['caseFile'])
         if relative.is_absolute() or '..' in relative.parts or not (folder/relative).resolve().is_relative_to(folder):raise ValueError('案例路径越界。')
         native = benchmark.load_json(folder/relative)
-        identity = {'caseId':row['caseId'], 'inputHash':row['inputHash'], 'binding':original['binding']}
+        identity = None if free_entry else {'caseId':row['caseId'], 'inputHash':row['inputHash'], 'binding':original['binding']}
+        expected_native = (free_goal.native_case(original) if free_entry else native_case(original)) if for_execution else None
         if (file_hash(folder/relative)!=row['caseSha256'] or native.get('id')!=row['caseId'] or
-            native.get('benchmarkIdentity')!=identity or
-            type(row['expectedTurns']) is not int or not 0 < row['expectedTurns']==len(native['turns']) or
-            (for_execution and native!=native_case(original))):
+            (not free_entry and native.get('benchmarkIdentity')!=identity) or
+            type(row['expectedTurns']) is not int or not 0 < row['expectedTurns']==len(native['turns']) + (1 if free_entry else 0) or
+            (for_execution and native!=expected_native)):
             raise ValueError('原生案例已变化。')
     if not seen:raise ValueError('案例清单为空。')
     return manifest
@@ -323,6 +330,8 @@ def validate_result(folder, record, case_dir, result, mode, *, for_execution=Tru
     if (result.get('caseId') != record['caseId'] or result.get('experimentCaseSha256') != benchmark.digest(native) or
         not log_matches):
         raise ValueError('原生结果身份无效。')
+    if native.get('entry') == 'free_goal':
+        return free_goal.validate_result(native, result, mode, record['expectedTurns'])
     turns = result.get('turns', [])
     if not turns or len(turns)>record['expectedTurns']:raise ValueError('结果轮数无效。')
     for index, turn in enumerate(turns):
@@ -437,6 +446,10 @@ def audit_response_log(path, prompt_audit, mode):
     with path.open(encoding='utf-8') as stream:
         for number, line in enumerate(stream, 1):
             item = benchmark.parse_json(line)
+            if isinstance(item, dict) and item.get('type') == 'prompt_audit':
+                if chunks or item.get('audit') not in prompt_audit:
+                    raise ValueError('请求前提示审计与实际提示不匹配，或插入了未结束的回复流。')
+                continue
             prompt_hash = item.get('promptSha256') if isinstance(item, dict) else None
             if prompt_hash not in prompt_hashes or (active_prompt is not None and prompt_hash != active_prompt):
                 raise ValueError('原始回复与实际请求提示不匹配。')

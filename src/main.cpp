@@ -1818,6 +1818,7 @@ int main() {
                 // 【逐行批注】 在条件成立期间循环处理：while (!state->cancelled) {。
                 while (!state->cancelled) {
                     // 【逐行批注】 计算右侧结果并写入 auto task，更新当前运行状态。
+                    const auto updateRevision = gangyi::agentUpdateRevision();
                     const auto task = localAgentView(db, taskId, sequence);
                     // 【逐行批注】 按循环规则重复处理：for (const auto& event : task.value("events", nlohmann::json::array())) if…。
                     for (const auto& event : task.value("events", nlohmann::json::array())) if (event.value("seq", 0) > sequence) {
@@ -1839,8 +1840,8 @@ int main() {
                     const auto status = task.value("status", "");
                     // 【逐行批注】 判断条件 (status != "pending" && status != "running") break;，成立时执行对应分支。
                     if (status != "pending" && status != "running") break;
-                    // 【逐行批注】 调用 sleep_for、milliseconds 完成本行所需操作：std::this_thread::sleep_for(std::chrono::milliseconds(100));。
-                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                    // 任务提交后立即唤醒，不再固定等满轮询间隔；超时保留异常路径和退出检查。
+                    gangyi::agentWaitForUpdate(updateRevision, 100);
                 // 【逐行批注】 结束当前代码块。
                 }
             // 【逐行批注】 调用 send 完成本行所需操作：} catch (const std::exception& error) { state->send({{"type", "failed…。
