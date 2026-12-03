@@ -1,5 +1,6 @@
 """课程时间轴的真实浏览器操作检查；使用明示协议夹具，不代表史实或教学质量验收。"""
 import functools
+import copy
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,6 +13,9 @@ def main(output):
     output.mkdir(parents=True, exist_ok=True)
     fixture = json.loads((repo / 'tests/fixtures/interactive-labs-v1.json').read_text(encoding='utf-8'))
     case = next(item for item in fixture['cases'] if item['config'].get('datasetId') == 'course_events')
+    years = copy.deepcopy(next(item for item in fixture['cases'] if item.get('expected', {}).get('chronology') == 'uncertain'))
+    years['config']['events'].insert(0, dict(id='bce', label='协议夹具公元前事件', date='-0500', sourceUrl='https://example.org/bce'))
+    years['state']['order'].insert(0, 'bce'); years['state']['selectedEvent'] = 'bce'
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -52,7 +56,14 @@ def main(output):
                 assert not errors, errors
                 page.screenshot(path=output / f'history-{width}.png', full_page=True)
                 page.evaluate('lab.destroy()'); assert host.locator('.il-subject').count() == 0
-                results.append(dict(width=width, eventCount=4, ordering=True, sourceSwitch=True, stateRemount=True, noOverflow=True, pageErrors=errors))
+                page.evaluate('''item=>{window.lab=GangyiInteractiveSubjects.mount(document.querySelector('#host'),item.config,{contentVersion:1,state:item.state});}''', years)
+                assert '公元前500年' in host.inner_text() and '2000年' in host.inner_text()
+                assert '不能判定' in host.locator('.il-lab-result').inner_text()
+                assert '符合日期先后' not in host.locator('.il-lab-result').inner_text()
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                page.screenshot(path=output / f'history-years-{width}.png', full_page=True)
+                page.evaluate('lab.destroy()')
+                results.append(dict(width=width, eventCount=4, ordering=True, sourceSwitch=True, stateRemount=True, bceYear=True, uncertainOrder=True, noOverflow=True, pageErrors=errors))
                 page.close()
             browser.close()
     finally:

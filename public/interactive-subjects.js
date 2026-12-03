@@ -21,9 +21,19 @@
     return:{label:'指令舱返回地球溅落',date:'1969-07-24'}
   };
   function historyDateValid(date) {
+    if(typeof date==='string'&&/^-?\d{4}$/.test(date))return Number(date)!==0;
     if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;
     const [year,month,day]=date.split('-').map(Number),leap=year%4===0&&(year%100!==0||year%400===0);
     return year>=1&&month>=1&&month<=12&&day>=1&&day<=[31,28+(leap?1:0),31,30,31,30,31,31,30,31,30,31][month-1];
+  }
+  function historyDateRange(date) {
+    if(date.length<10)return [Number(date)*372+1,Number(date)*372+372];
+    const [year,month,day]=date.split('-').map(Number),key=year*372+(month-1)*31+day;
+    return [key,key];
+  }
+  function historyDateLabel(date) {
+    if(date.startsWith('-'))return `公元前${-Number(date)}年`;
+    return date.length===4?`${Number(date)}年`:date;
   }
   function historySourceUrlValid(url) {
     if(typeof url!=='string'||url.length>2048||!url.startsWith('https://')||/[^\x21-\x7e]|\\/.test(url))return false;
@@ -157,7 +167,13 @@
       result.part=[...facts[state.selectedPart]];result.availableParts=parts(state.cellType);
     } else if(type==='history_lab') {
       const facts=historyDatasetFacts(config);
-      result.dates=state.order.map(id=>facts[id].date);result.chronological=result.dates.every((date,i)=>i===0||date>=result.dates[i-1]);
+      result.dates=state.order.map(id=>facts[id].date);result.chronology='consistent';
+      const ranges=result.dates.map(historyDateRange);
+      for(let i=0;i<ranges.length;i++)for(let j=i+1;j<ranges.length;j++) {
+        if(ranges[i][0]>ranges[j][1])result.chronology='inconsistent';
+        else if(ranges[i][1]>ranges[j][0]&&result.chronology!=='inconsistent')result.chronology='uncertain';
+      }
+      result.chronological=result.chronology==='uncertain'?null:result.chronology==='consistent';
       result.selectedFact={...facts[state.selectedEvent]};result.sourceUrl=result.selectedFact.sourceUrl;
       if(config.datasetId==='apollo11')delete result.selectedFact.sourceUrl;
       result.factVerification=config.datasetId==='course_events'?'course_provided_not_verified':'curated_source';
@@ -234,7 +250,8 @@
     } else if(type==='history_lab') {
       historyRows=new Map();const list=node('ol','','il-history-list');diagram.append(list);
       for(const [id,event] of Object.entries(historyDatasetFacts(config))) {
-        const row=node('li'),name=button(event.label,()=>{state.selectedEvent=id;changed();},row),date=node('time',event.date);date.dateTime=event.date;
+        const row=node('li'),name=button(event.label,()=>{state.selectedEvent=id;changed();},row),date=node('time',historyDateLabel(event.date));
+        if(!event.date.startsWith('-'))date.dateTime=event.date;
         const move=delta=>{const index=state.order.indexOf(id),target=index+delta;if(target<0||target>=state.order.length)return;[state.order[index],state.order[target]]=[state.order[target],state.order[index]];changed();
           // 到达边界后方向按钮会禁用，把焦点交给同一事件，避免落回页面BODY。
           const control=delta<0?up:down;(control.disabled?name:control).focus();};
@@ -300,7 +317,7 @@
     frame.append(node('p',boundaries[type],'il-note'));
     let historySourceLink;
     if(type==='history_lab'&&config.datasetId==='course_events') {
-      frame.append(node('p','课程提供的事件与来源链接尚未自动核验；这里只按配置日期核对顺序，同日事件不区分先后。','il-note'));
+      frame.append(node('p','课程提供的事件与来源链接尚未自动核验；同日事件不区分先后，仅知年份时不补造月日，同年顺序可能无法判定。','il-note'));
       historySourceLink=node('a','查看当前事件来源');historySourceLink.target='_blank';historySourceLink.rel='noopener noreferrer';frame.append(historySourceLink);
     } else if(type==='cell_lab'||type==='history_lab') {
       const source=node('p','','il-note'),link=node('a',type==='cell_lab'?'结构依据：OpenStax Biology 2e 4.3':'日期依据：NASA Apollo 11');
@@ -328,7 +345,7 @@
       } else if(type==='history_lab') {
         state.order.forEach((id,index)=>{const row=historyRows.get(id);row.list.append(row.row);row.name.setAttribute('aria-pressed',String(state.selectedEvent===id));row.up.disabled=index===0;row.down.disabled=index===state.order.length-1;});
         if(historySourceLink)historySourceLink.href=result.sourceUrl;
-        readout.textContent=`${result.selectedFact.label}：${result.selectedFact.date}。${result.chronological?'当前顺序符合日期先后。':'当前顺序与日期先后不一致，可以继续调整。'}`;
+        readout.textContent=`${result.selectedFact.label}：${historyDateLabel(result.selectedFact.date)}。${result.chronology==='uncertain'?'日期精度不足，不能判定这些事件的完整先后顺序。':result.chronological?'当前顺序符合日期先后。':'当前顺序与日期先后不一致，可以继续调整。'}`;
       } else if(type==='climate_lab') {
         climateSvg.replaceChildren();const text=(x,y,value)=>{const element=svg('text',{x,y});element.textContent=value;climateSvg.append(element);};
         text(12,18,'气温 / °C');text(12,182,'降水 / mm');

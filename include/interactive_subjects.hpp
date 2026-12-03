@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace gangyi {
 
@@ -51,6 +52,10 @@ inline const nlohmann::json& historyFacts() {
 }
 
 inline bool historyDateValid(const std::string& date) {
+    if ((date.size() == 4 && date[0] != '-') || (date.size() == 5 && date[0] == '-')) {
+        const auto digits = date.substr(date[0] == '-' ? 1 : 0);
+        return std::all_of(digits.begin(), digits.end(), [](char c) { return c >= '0' && c <= '9'; }) && digits != "0000";
+    }
     if (date.size() != 10 || date[4] != '-' || date[7] != '-') return false;
     for (std::size_t i = 0; i < date.size(); ++i)
         if (i != 4 && i != 7 && (date[i] < '0' || date[i] > '9')) return false;
@@ -59,6 +64,17 @@ inline bool historyDateValid(const std::string& date) {
     const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     return day >= 1 && day <= days[month - 1] + (month == 2 && leap ? 1 : 0);
+}
+
+inline std::pair<int, int> historyDateRange(const std::string& date) {
+    if (!historyDateValid(date)) throw std::invalid_argument("历史日期无效");
+    // 只用于先后比较，不是实际天数；历史纪年不设公元零年。
+    if (date.size() < 10) {
+        const auto base = std::stoi(date) * 372;
+        return {base + 1, base + 372};
+    }
+    const auto key = std::stoi(date.substr(0, 4)) * 372 + (std::stoi(date.substr(5, 2)) - 1) * 31 + std::stoi(date.substr(8, 2));
+    return {key, key};
 }
 
 inline bool historySourceUrlValid(const std::string& url) {
@@ -93,7 +109,7 @@ inline nlohmann::json historyDatasetFacts(const nlohmann::json& config) {
         }) || facts.contains(id)) throw std::invalid_argument("历史事件标识重复或无效");
         if (label.empty() || label.size() > 480 || label.find_first_not_of(" \t\r\n") == std::string::npos ||
             !historyDateValid(event.at("date")) || !historySourceUrlValid(event.at("sourceUrl")))
-            throw std::invalid_argument("历史事件标题、日期或来源链接无效；日期须为公元年月日，来源须为HTTPS链接");
+            throw std::invalid_argument("历史事件标题、日期或来源链接无效；日期支持公元年月日、YYYY或公元前-YYYY，不设零年，来源须为HTTPS链接");
         facts[id] = {{"label", label}, {"date", event.at("date")}, {"sourceUrl", event.at("sourceUrl")}};
     }
     return facts;
@@ -266,7 +282,15 @@ inline nlohmann::json checkedSubjectObservation(const nlohmann::json& source, co
         Json dates = Json::array();
         const auto facts = historyDatasetFacts(checked);
         for (const auto& id : checked.at("order")) dates.push_back(facts.at(id.get<std::string>()).at("date"));
-        result["dates"] = dates; result["chronological"] = std::is_sorted(dates.begin(), dates.end());
+        result["dates"] = dates;
+        std::string chronology = "consistent";
+        for (std::size_t i = 0; i < dates.size(); ++i) for (std::size_t j = i + 1; j < dates.size(); ++j) {
+            const auto first = historyDateRange(dates[i]), second = historyDateRange(dates[j]);
+            if (first.first > second.second) chronology = "inconsistent";
+            else if (first.second > second.first && chronology != "inconsistent") chronology = "uncertain";
+        }
+        result["chronology"] = chronology;
+        result["chronological"] = chronology == "uncertain" ? Json(nullptr) : Json(chronology == "consistent");
         result["selectedFact"] = facts.at(checked.at("selectedEvent").get<std::string>());
         result["sourceUrl"] = result.at("selectedFact").at("sourceUrl");
         if (checked.at("datasetId") == "apollo11") result["selectedFact"].erase("sourceUrl");

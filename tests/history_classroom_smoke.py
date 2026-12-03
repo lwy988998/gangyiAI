@@ -16,9 +16,10 @@ import classroom_v560_fixture as fixture
 from deep_course_integration_smoke import DeepFixture
 from browser_api_wait import wait_for_api
 
-def main(executable, output):
+def main(executable, output, year_precision=False):
     output.mkdir(parents=True, exist_ok=False)
     DeepFixture.include_labs = True; DeepFixture.history_course_events = True; fixture.FixtureAI = DeepFixture
+    DeepFixture.history_year_precision = year_precision
     errors = []; network = []; restarted = None; restart_log = None
     with fixture.start_session(executable) as (info, api, process), sync_playwright() as runner:
         def wait(task):
@@ -59,7 +60,9 @@ def main(executable, output):
             lab.get_by_role('button', name='协议夹具事件丙提前', exact=True).click()
             lab.get_by_role('button', name='协议夹具事件乙推后', exact=True).click()
             lab.get_by_role('button', name='协议夹具同日事件丁', exact=True).click()
-            assert '符合日期先后' in lab.locator('.il-lab-result').inner_text()
+            expected_message = '不能判定' if year_precision else '符合日期先后'
+            assert expected_message in lab.locator('.il-lab-result').inner_text()
+            if year_precision: assert '公元前500年' in lab.inner_text()
             assert lab.get_by_role('link', name='查看当前事件来源').get_attribute('href') == 'https://example.org/d'
             assert len(DeepFixture.calls) == calls, '调整排序不能自动调用模型'
             with page.expect_response(lambda response: response.url.endswith('/api/learning-agent/events') and response.request.method == 'POST') as submitted:
@@ -71,7 +74,9 @@ def main(executable, output):
             observed = call['event']['mediaState']['history-lab']
             assert '尚未自动核验' in call['event']['text']
             expected_order = ['gamma', 'alpha', 'delta', 'beta']
-            assert observed['order'] == expected_order and observed['chronological'] is True
+            assert observed['order'] == expected_order
+            assert observed['chronological'] is (None if year_precision else True)
+            assert observed['chronology'] == ('uncertain' if year_precision else 'consistent')
             assert observed['sourceUrl'] == 'https://example.org/d' and observed['factVerification'] == 'course_provided_not_verified'
             assert observed['scoringEligible'] is False and observed['resultSource'] == 'program_calculation'
             trace = next(item['traceRead'] for item in reversed(DeepFixture.calls) if isinstance(item, dict) and item.get('traceRead', {}).get('componentId') == 'history-lab')
@@ -125,7 +130,7 @@ def main(executable, output):
             (output / 'after-restart.json').write_text(json.dumps(restored, ensure_ascii=False, indent=2), encoding='utf-8')
             assert lab.get_by_role('link', name='查看当前事件来源').get_attribute('href') == 'https://example.org/a'
             assert restored['componentDrafts']['history-lab']['state']['order'] == expected_order
-            assert '符合日期先后' in lab.locator('.il-lab-result').inner_text()
+            assert expected_message in lab.locator('.il-lab-result').inner_text()
             lab.screenshot(path=output / 'history-restarted-390.png')
             assert api(path)['lesson']['evaluations'] == before['lesson']['evaluations']
             assert not errors, errors
@@ -135,7 +140,7 @@ def main(executable, output):
             if restarted and restarted.poll() is None:
                 restarted.terminate(); restarted.wait(timeout=20)
             if restart_log: restart_log.close()
-    report = dict(passed=True, mockAIOnly=True, paidModelRequests=0, courseConfigSaved=True, serverOrdering=True,
+    report = dict(passed=True, mockAIOnly=True, paidModelRequests=0, yearPrecision=year_precision, courseConfigSaved=True, serverOrdering=True,
                   sourceReplacementRejected=True, traceToolRead=True, processRestartRestored=True,
                   newBrowserRestored=True, formalEvaluationsUnchanged=True, pageErrors=errors,
                   executableSha256=sha256(Path(executable).read_bytes()).hexdigest())
@@ -143,4 +148,4 @@ def main(executable, output):
     print(json.dumps(report, ensure_ascii=False))
 
 if __name__ == '__main__':
-    main(sys.argv[1], Path(sys.argv[2]).resolve())
+    main(sys.argv[1], Path(sys.argv[2]).resolve(), '--year-precision' in sys.argv[3:])

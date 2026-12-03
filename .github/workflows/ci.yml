@@ -122,7 +122,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '波动课堂播放、恢复与轨迹回归失败' }
           python -B -X utf8 tests/periodic_classroom_smoke.py dist/windows/gangyiAI.exe verification/periodic-classroom
           if ($LASTEXITCODE -ne 0) { throw '元素课堂选择、来源、恢复与轨迹回归失败' }
-          python -B -X utf8 tests/history_classroom_smoke.py dist/windows/gangyiAI.exe verification/history-classroom
+          python -B -X utf8 tests/history_classroom_smoke.py dist/windows/gangyiAI.exe verification/history-classroom --year-precision
           if ($LASTEXITCODE -ne 0) { throw '课程时间轴来源、活动读取与服务重启恢复失败' }
           python tests/startup_browser_smoke.py
           if ($LASTEXITCODE -ne 0) { throw '启动动画与首页过渡验收失败' }
