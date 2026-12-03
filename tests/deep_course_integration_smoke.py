@@ -364,6 +364,10 @@ class DeepFixture(fixture.FixtureAI):
                     if getattr(type(self), 'binary_search', False):
                         labs[-1].update(title='二分查找步进', algorithm='binary_search',
                                         values=[1,3,5,7,9,11,13,15], target=11)
+                    if getattr(type(self), 'history_course_events', False):
+                        # 使用共用协议夹具，不把这些虚构事件当作真实史实样本。
+                        dataset = json.loads((Path(__file__).parent / 'fixtures/interactive-labs-v1.json').read_text(encoding='utf-8'))
+                        labs[4].update(next(item['config'] for item in dataset['cases'] if item['config'].get('datasetId') == 'course_events'))
                     if getattr(type(self), 'motion_lab', False):
                         labs.append({'id':'motion-lab','type':'motion_lab','title':'直线运动',
                                      'initialPositionM':0,'initialVelocityMps':6,'accelerationMps2':-2})
