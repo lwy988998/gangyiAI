@@ -126,6 +126,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '课程时间轴来源、活动读取与服务重启恢复失败' }
           python -B -X utf8 tests/ecology_classroom_smoke.py dist/windows/gangyiAI.exe verification/ecology-classroom
           if ($LASTEXITCODE -ne 0) { throw '生态能量状态回传、活动读取和重启恢复失败' }
+          python -B -X utf8 tests/climate_classroom_smoke.py dist/windows/gangyiAI.exe verification/climate-station-classroom
+          if ($LASTEXITCODE -ne 0) { throw '站点月数据来源、缺测处理和重启恢复失败' }
           python tests/startup_browser_smoke.py
           if ($LASTEXITCODE -ne 0) { throw '启动动画与首页过渡验收失败' }
       - name: 验证流式连续性及公开草稿恢复

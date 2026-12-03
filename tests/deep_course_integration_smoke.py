@@ -371,6 +371,9 @@ class DeepFixture(fixture.FixtureAI):
                         if getattr(type(self), 'history_year_precision', False):
                             for history_event, date in zip(labs[4]['events'], ['2000', '2000-03-01', '-0500', '2000']):
                                 history_event['date'] = date
+                    if getattr(type(self), 'climate_station', False):
+                        dataset = json.loads((Path(__file__).parent / 'fixtures/interactive-labs-v1.json').read_text(encoding='utf-8'))
+                        labs[5].update(next(item['config'] for item in dataset['cases'] if item['config'].get('datasetId') == 'course_station'))
                     if getattr(type(self), 'motion_lab', False):
                         labs.append({'id':'motion-lab','type':'motion_lab','title':'直线运动',
                                      'initialPositionM':0,'initialVelocityMps':6,'accelerationMps2':-2})
