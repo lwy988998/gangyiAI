@@ -115,6 +115,34 @@ inline nlohmann::json historyDatasetFacts(const nlohmann::json& config) {
     return facts;
 }
 
+inline nlohmann::json checkedClimateSeries(const nlohmann::json& source) {
+    const auto dataset = source.value("datasetId", "illustrative_north");
+    if (dataset == "illustrative_north") {
+        for (const auto& key : {"stationName", "year", "sourceUrl", "temperaturesC", "precipitationMm"})
+            if (source.contains(key)) throw std::invalid_argument("站点数据须显式使用course_station资料集");
+        return {{"temperaturesC",{2,4,8,14,19,23,26,25,21,15,9,4}},
+                {"precipitationMm",{30,35,50,75,110,150,180,160,100,65,40,25}}, {"dataKind","illustrative_not_observed"}};
+    }
+    if (dataset != "course_station") throw std::invalid_argument("气候数据集尚未注册");
+    const auto station = source.at("stationName").get<std::string>(), url = source.at("sourceUrl").get<std::string>();
+    if (station.empty() || station.size() > 240 || station.find_first_not_of(" \t\r\n") == std::string::npos || !historySourceUrlValid(url))
+        throw std::invalid_argument("站点名称或HTTPS来源链接无效");
+    const int year = subjectInteger(source.at("year"), 1, 9999);
+    for (const auto& key : {"temperaturesC", "precipitationMm"}) {
+        const auto& values = source.at(key);
+        if (!values.is_array() || values.size() != 12) throw std::invalid_argument("站点月数据须为十二项，缺测须显式填null");
+        for (const auto& value : values) {
+            if (value.is_null()) continue;
+            const bool temperature = std::string(key) == "temperaturesC";
+            if (!value.is_number() || !std::isfinite(value.get<double>()) || value < (temperature ? -100 : 0) || value > (temperature ? 100 : 20000))
+                throw std::invalid_argument("站点月数据超出组件数值范围，不能以文字、布尔或负降水代替缺测");
+        }
+    }
+    return {{"stationName",station},{"year",year},{"sourceUrl",url},{"temperaturesC",source.at("temperaturesC")},
+            {"precipitationMm",source.at("precipitationMm")},{"dataKind","course_provided_not_verified"},
+            {"aggregation","monthly_mean_temperature_and_monthly_total_precipitation"}};
+}
+
 inline nlohmann::json subjectFragments(const nlohmann::json& value) {
     if (!value.is_array() || value.size() < 2 || value.size() > 16) throw std::invalid_argument("文本互动需要2至16个片段");
     std::size_t total = 0;
@@ -209,8 +237,10 @@ inline nlohmann::json checkedSubjectConfig(const nlohmann::json& source) {
         if (!seen.count(selected)) throw std::invalid_argument("所选事件不在当前资料中");
         result["order"] = order; result["selectedEvent"] = selected;
     } else if (type == "climate_lab") {
-        if (source.value("datasetId", "illustrative_north") != "illustrative_north") throw std::invalid_argument("气候数据集尚未注册");
-        result["datasetId"] = "illustrative_north";
+        const auto series = checkedClimateSeries(source);
+        result["datasetId"] = source.value("datasetId", "illustrative_north");
+        if (result.at("datasetId") == "course_station")
+            for (const auto& key : {"stationName", "year", "sourceUrl", "temperaturesC", "precipitationMm"}) result[key] = series.at(key);
         result["month"] = subjectInteger(source.value("month", Json(1)), 1, 12);
         result["compareMonth"] = subjectInteger(source.value("compareMonth", Json(7)), 1, 12);
     } else if (type == "annotation_lab" || type == "sentence_lab") {
@@ -296,13 +326,17 @@ inline nlohmann::json checkedSubjectObservation(const nlohmann::json& source, co
         if (checked.at("datasetId") == "apollo11") result["selectedFact"].erase("sourceUrl");
         result["factVerification"] = checked.at("datasetId") == "course_events" ? "course_provided_not_verified" : "curated_source";
     } else if (type == "climate_lab") {
-        static const int temperatures[] = {2,4,8,14,19,23,26,25,21,15,9,4};
-        static const int rainfall[] = {30,35,50,75,110,150,180,160,100,65,40,25};
+        const auto series = checkedClimateSeries(checked);
         const int index = checked.at("month").get<int>() - 1, compare = checked.at("compareMonth").get<int>() - 1;
-        result["temperatureC"] = temperatures[index]; result["precipitationMm"] = rainfall[index];
-        result["temperatureDifferenceC"] = temperatures[index] - temperatures[compare];
-        result["precipitationDifferenceMm"] = rainfall[index] - rainfall[compare];
-        result["dataKind"] = "illustrative_not_observed";
+        for (const auto& item : {std::make_pair("temperaturesC","temperatureC"),std::make_pair("precipitationMm","precipitationMm")}) {
+            const auto& values = series.at(item.first);
+            result[item.second] = values[index];
+            const auto key = std::string(item.first) == "temperaturesC" ? "temperatureDifferenceC" : "precipitationDifferenceMm";
+            result[key] = values[index].is_null() || values[compare].is_null() ? Json(nullptr) : Json(values[index].get<double>() - values[compare].get<double>());
+        }
+        result["dataKind"] = series.at("dataKind");
+        if (checked.at("datasetId") == "course_station")
+            for (const auto& key : {"stationName","year","sourceUrl","aggregation"}) result[key] = series.at(key);
     } else if (type == "annotation_lab" || type == "sentence_lab") {
         const std::vector<std::string> labels = type == "annotation_lab" ? std::vector<std::string>{"未标注", "意象", "表达", "疑问"} :
             std::vector<std::string>{"未标注", "主语", "谓语动词", "宾语", "修饰或状语"};

@@ -4,6 +4,17 @@ const assert = require('node:assert/strict');
 const labs = require('../public/interactive-labs.js');
 const fixtures = require('./fixtures/interactive-labs-v1.json');
 
+test('站点月数据保留负温、零降水和缺测，来源及观测数组不能由学生改写',()=>{
+  for(const config of fixtures.invalidClimateConfigs)assert.throws(()=>labs.validate(config));
+  const item=fixtures.cases.find(item=>item.config.datasetId==='course_station');
+  for(const patch of [{stationName:'伪造站点'},{year:1999},{temperaturesC:[1,2]},{sourceUrl:'https://example.org/fake'},{temperatureC:999},{contentVersion:2}])
+    assert.throws(()=>labs.calculate(item.config,{...item.state,...patch},1));
+  const checked=labs.validate(item.config);checked.temperaturesC[0]=99;
+  assert.equal(item.config.temperaturesC[0],-15.5);
+  const missing=fixtures.cases.find(item=>item.config.datasetId==='course_station'&&item.state.month===2);
+  assert.equal(labs.calculate(missing.config,missing.state,1).temperatureDifferenceC,null);
+});
+
 test('生态工厂保留净生产能量口径、逐级收支与版本身份，不接受自报结果',()=>{
   const config={type:'ecology_lab',levels:3},state={schemaVersion:1,contentVersion:1,producerEnergy:10000,transferPercents:[10,20]};
   assert.deepEqual(labs.calculate(config,state,1).energies,[10000,1000,200]);

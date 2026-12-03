@@ -3364,6 +3364,166 @@
         "scoringEligible": false,
         "energyUnit": "kJ/(m²·年)"
       }
+    },
+    {
+      "name": "站点月数据1-7",
+      "config": {
+        "type": "climate_lab",
+        "datasetId": "course_station",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly",
+        "temperaturesC": [
+          -15.5,
+          null,
+          0,
+          8,
+          15,
+          20,
+          30,
+          29,
+          22,
+          10,
+          0,
+          -10
+        ],
+        "precipitationMm": [
+          0,
+          10,
+          null,
+          50,
+          90,
+          150,
+          2000,
+          300,
+          100,
+          30,
+          10,
+          0
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "month": 1,
+        "compareMonth": 7
+      },
+      "expected": {
+        "temperatureC": -15.5,
+        "precipitationMm": 0,
+        "temperatureDifferenceC": -45.5,
+        "precipitationDifferenceMm": -2000,
+        "dataKind": "course_provided_not_verified",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly"
+      }
+    },
+    {
+      "name": "站点月数据2-3",
+      "config": {
+        "type": "climate_lab",
+        "datasetId": "course_station",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly",
+        "temperaturesC": [
+          -15.5,
+          null,
+          0,
+          8,
+          15,
+          20,
+          30,
+          29,
+          22,
+          10,
+          0,
+          -10
+        ],
+        "precipitationMm": [
+          0,
+          10,
+          null,
+          50,
+          90,
+          150,
+          2000,
+          300,
+          100,
+          30,
+          10,
+          0
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "month": 2,
+        "compareMonth": 3
+      },
+      "expected": {
+        "temperatureC": null,
+        "precipitationMm": 10,
+        "temperatureDifferenceC": null,
+        "precipitationDifferenceMm": null,
+        "dataKind": "course_provided_not_verified",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly"
+      }
+    },
+    {
+      "name": "站点月数据1-1",
+      "config": {
+        "type": "climate_lab",
+        "datasetId": "course_station",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly",
+        "temperaturesC": [
+          -15.5,
+          null,
+          0,
+          8,
+          15,
+          20,
+          30,
+          29,
+          22,
+          10,
+          0,
+          -10
+        ],
+        "precipitationMm": [
+          0,
+          10,
+          null,
+          50,
+          90,
+          150,
+          2000,
+          300,
+          100,
+          30,
+          10,
+          0
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "month": 1,
+        "compareMonth": 1
+      },
+      "expected": {
+        "temperatureDifferenceC": 0,
+        "precipitationDifferenceMm": 0,
+        "dataKind": "course_provided_not_verified",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly"
+      }
     }
   ],
   "invalidHistoryConfigs": [
@@ -3934,6 +4094,394 @@
           "date": "2000-03-01",
           "sourceUrl": "https://example.org/d"
         }
+      ]
+    }
+  ],
+  "invalidClimateConfigs": [
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": true,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 0,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "javascript:evil",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ],
+      "month": null
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        true,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        101,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        -1,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        "missing",
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
       ]
     }
   ]
