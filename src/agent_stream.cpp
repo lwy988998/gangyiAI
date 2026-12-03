@@ -25,18 +25,23 @@ struct StringValue {
     std::string value;
     // 【逐行批注】 计算右侧结果并写入 bool complete，更新当前运行状态。
     bool complete = false;
+    bool prefixSafe = false;
 // 【逐行批注】 执行当前声明或表达式：};。
 };
 // 【逐行批注】 声明数据结构或类型 Token 及其成员接口。
-struct Token { std::string value; bool complete = false; };
+struct Token { std::string value; bool complete = false; bool prefixSafe = false; };
 
 // 不完整的 Unicode 字符、转义和代理对留在缓冲区，下一片到达后再显示。
 // 【逐行批注】 定义函数 decodePrefix，执行该函数声明的职责。
-std::optional<std::string> decodePrefix(std::string encoded, bool complete) {
+std::optional<std::string> decodePrefix(std::string encoded, bool complete, bool& prefixSafe) {
     // 【逐行批注】 按循环规则重复处理：for (int trim = 0; trim <= (complete ? 0 : 12) && !encoded.empty(); ++trim…。
     for (int trim = 0; trim <= (complete ? 0 : 12) && !encoded.empty(); ++trim) {
         // 【逐行批注】 开始可能抛出异常的保护代码块。
-        try { return Json::parse(encoded + '"').get<std::string>(); }
+        try {
+            auto value = Json::parse(encoded + '"').get<std::string>();
+            prefixSafe = trim == 0;
+            return value;
+        }
         // 【逐行批注】 捕获并处理异常：catch (...) { encoded.pop_back(); }。
         catch (...) { encoded.pop_back(); }
     // 【逐行批注】 结束当前代码块。
@@ -95,9 +100,10 @@ private:
         // 【逐行批注】 结束当前代码块。
         }
         // 【逐行批注】 计算右侧结果并写入 auto decoded，更新当前运行状态。
-        const auto decoded = decodePrefix(input_.substr(start), false);
+        bool prefixSafe = false;
+        const auto decoded = decodePrefix(input_.substr(start), false, prefixSafe);
         // 【逐行批注】 结束当前函数并返回结果：return {decoded.value_or(""), false};。
-        return {decoded.value_or(""), false};
+        return {decoded.value_or(""), false, prefixSafe};
     // 【逐行批注】 结束当前代码块。
     }
     // 【逐行批注】 定义函数 value，执行该函数声明的职责。
@@ -111,7 +117,7 @@ private:
             // 【逐行批注】 计算右侧结果并写入 auto token，更新当前运行状态。
             const auto token = string();
             // 【逐行批注】 调用 move 完成本行所需操作：strings_.push_back({std::move(path), token.value, token.complete});。
-            strings_.push_back({std::move(path), token.value, token.complete});
+            strings_.push_back({std::move(path), token.value, token.complete, token.prefixSafe});
             // 【逐行批注】 结束当前函数并返回结果：return token.complete;。
             return token.complete;
         // 【逐行批注】 结束当前代码块。
@@ -223,6 +229,20 @@ void AgentPublicStream::push(const std::string& chunk) {
     if (content_.size() + chunk.size() > 2 * 1024 * 1024) throw std::runtime_error("模型响应过大");
     // 【逐行批注】 计算右侧结果并写入 content_ +，更新当前运行状态。
     content_ += chunk;
+    // 完整的字符串内部片段只解析新文字；结构边界和半截转义仍交给完整解析器。
+    if (!continuingField_.empty()) {
+        const auto decoded = Json::parse('"' + chunk + '"', nullptr, false);
+        if (decoded.is_string()) {
+            auto& field = fields_.at(continuingField_);
+            AgentStreamDelta delta{field.field, field.actionIndex, field.optionIndex,
+                                   decoded.get<std::string>(), field.streamId};
+            field.text += delta.text;
+            emitted_.at(continuingField_) += delta.text;
+            if (!delta.text.empty()) sink_(delta);
+            return;
+        }
+    }
+    continuingField_.clear();
     // 【逐行批注】 计算右侧结果并写入 auto values，更新当前运行状态。
     const auto values = PrefixReader(content_).read();
     // 【逐行批注】 执行当前声明或表达式：std::map<std::string, std::string> properties;。
@@ -300,6 +320,7 @@ void AgentPublicStream::push(const std::string& chunk) {
         auto complete = delta;
         complete.text = item.value;
         fields_[delta.streamId] = std::move(complete);
+        if (!item.complete && item.prefixSafe) continuingField_ = delta.streamId;
         // 【逐行批注】 判断条件 (!delta.text.empty()) sink_(delta);，成立时执行对应分支。
         if (!delta.text.empty()) sink_(delta);
     // 【逐行批注】 结束当前代码块。

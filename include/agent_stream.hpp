@@ -56,6 +56,8 @@ private:
     // 【逐行批注】 执行当前声明或表达式：std::map<std::string, std::string> emitted_;。
     std::map<std::string, std::string> emitted_;
     std::map<std::string, AgentStreamDelta> fields_;
+    // 仅在已确认公开字段、且字符串没有半截转义时增量接收后续文字。
+    std::string continuingField_;
     bool outline_ = false;
 // 【逐行批注】 执行当前声明或表达式：};。
 };

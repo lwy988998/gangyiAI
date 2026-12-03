@@ -1950,11 +1950,16 @@
     if (independentChatStream) {
       const draft = cached('stream','stream',() => {
         const node = element('article','','dc-chat-message assistant');
-        node.append(element('h3','AI 聊天 · 正在回复'),rich('')); return node;
+        node.append(element('h3','AI 聊天 · 正在回复'),element('div','','dc-rich gy-stream-text')); return node;
       });
       const entry = chatNodeCache.get('stream');
       if (entry.text !== independentChatStream) {
-        draft.lastElementChild.replaceWith(rich(independentChatStream)); entry.text = independentChatStream;
+        // 生成时直接追加文字，避免每片重排整段 Markdown；正式消息沿用完成后的排版。
+        const content = draft.lastElementChild;
+        if (content.childNodes.length === 1 && content.firstChild.nodeType === 3 && independentChatStream.startsWith(entry.text || ''))
+          content.firstChild.appendData(independentChatStream.slice((entry.text || '').length));
+        else content.textContent = independentChatStream;
+        entry.text = independentChatStream;
       }
       nodes.push(draft);
     }
