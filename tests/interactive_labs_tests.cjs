@@ -4,6 +4,23 @@ const assert = require('node:assert/strict');
 const labs = require('../public/interactive-labs.js');
 const fixtures = require('./fixtures/interactive-labs-v1.json');
 
+test('生态工厂保留净生产能量口径、逐级收支与版本身份，不接受自报结果',()=>{
+  const config={type:'ecology_lab',levels:3},state={schemaVersion:1,contentVersion:1,producerEnergy:10000,transferPercents:[10,20]};
+  assert.deepEqual(labs.calculate(config,state,1).energies,[10000,1000,200]);
+  for(const rate of [0,1,10,20,50,100]){
+    const observed=labs.calculate(config,{...state,transferPercents:[rate,rate]},1);
+    assert.ok(Math.abs(observed.notTransferred.reduce((a,b)=>a+b,0)+observed.energies.at(-1)-10000)<1e-7);
+    assert.equal(observed.dataKind,'illustrative_not_observed');assert.equal(observed.scoringEligible,false);
+    const doubled=labs.calculate(config,{...state,producerEnergy:20000,transferPercents:[rate,rate]},1);
+    assert.deepEqual(doubled.energies,observed.energies.map(value=>value*2));
+  }
+  for(const patch of [{levels:5},{energies:[10000,1,1]},{score:100},{sourceUrl:'https://example.org'},
+    {contentVersion:2},{producerEnergy:true},{producerEnergy:-1},{transferPercents:[101,10]},{transferPercents:[10]}])
+    assert.throws(()=>labs.calculate(config,{...state,...patch},1));
+  assert.deepEqual(labs.calculate(config,{...state,producerEnergy:0},1).energies,[0,0,0]);
+  assert.throws(()=>labs.validate({...config,levels:6}));
+});
+
 test('课程时间轴拒绝非法日历、伪造来源与客户端替换资料，保留版本身份',()=>{
   for(const config of fixtures.invalidHistoryConfigs)assert.throws(()=>labs.validate(config));
   const item=fixtures.cases.find(item=>item.config.datasetId==='course_events');

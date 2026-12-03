@@ -1,6 +1,7 @@
 #pragma once
 
 #include "interactive_subjects.hpp"
+#include "interactive_ecology.hpp"
 #include "interactive_vectors.hpp"
 #include "interactive_equations.hpp"
 #include "interactive_statistics.hpp"
@@ -20,7 +21,7 @@
 namespace gangyi {
 
 inline bool isInteractiveLab(const std::string& type) {
-    return type == "function_lab" || type == "circuit_lab" || type == "chemical_balance" || type == "motion_lab" || type == "number_line" || type == "vector_lab" || type == "equation_lab" || type == "statistics_lab" || type == "triangle_lab" || type == "wave_lab" || type == "periodic_lab" || isSubjectLab(type);
+    return type == "ecology_lab" || type == "function_lab" || type == "circuit_lab" || type == "chemical_balance" || type == "motion_lab" || type == "number_line" || type == "vector_lab" || type == "equation_lab" || type == "statistics_lab" || type == "triangle_lab" || type == "wave_lab" || type == "periodic_lab" || isSubjectLab(type);
 }
 
 inline double labNumber(const nlohmann::json& value, double low, double high, bool integer = false) {
@@ -52,6 +53,7 @@ inline const ChemicalReaction& labReaction(const std::string& id) {
 inline nlohmann::json checkedLabConfig(const nlohmann::json& source) {
     using Json = nlohmann::json;
     const auto type = source.value("type", "");
+    if (type == "ecology_lab") return checkedEcologyConfig(source);
     if (type == "periodic_lab") return checkedPeriodicConfig(source);
     if (type == "wave_lab") return checkedWaveConfig(source);
     if (type == "triangle_lab") return checkedTriangleConfig(source);
@@ -171,6 +173,7 @@ inline nlohmann::json labFunctionAnalysis(const nlohmann::json& checked) {
 inline nlohmann::json checkedLabObservation(const nlohmann::json& source,
                                            const nlohmann::json& state, int contentVersion) {
     using Json = nlohmann::json;
+    if (source.value("type", "") == "ecology_lab") return checkedEcologyObservation(source, state, contentVersion);
     if (source.value("type", "") == "periodic_lab") return checkedPeriodicObservation(source, state, contentVersion);
     if (source.value("type", "") == "wave_lab") return checkedWaveObservation(source, state, contentVersion);
     if (source.value("type", "") == "triangle_lab") return checkedTriangleObservation(source, state, contentVersion);

@@ -29,5 +29,5 @@ int main() {
     }
     state["producerEnergy"] = 0;
     assert(gangyi::checkedEcologyObservation(config, state, 1).at("energies") == Json::array({0.0,0.0,0.0}));
-    std::cout << "生态能量模型、收支边界与伪造状态拒绝通过；不代表已注册组件或真实教学验收\n";
+    std::cout << "生态能量模型、收支边界与伪造状态拒绝通过；不代表完整课堂或真实教学验收\n";
 }
