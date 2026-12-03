@@ -959,6 +959,8 @@ if(BUILD_TESTING)
         add_test(NAME learning-agent-api COMMAND ${Python3_EXECUTABLE}
             # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_agent_api_smoke.py $<TARGET_FILE:gangyiAI>)。
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_agent_api_smoke.py $<TARGET_FILE:gangyiAI>)
+        # 单项等待必须先于整个 CI 超时，保留失败阶段和服务日志。
+        set_tests_properties(learning-agent-api PROPERTIES TIMEOUT 1200)
         add_test(NAME learning-agent-recovery COMMAND ${Python3_EXECUTABLE} -X utf8
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_agent_recovery_smoke.py $<TARGET_FILE:gangyiAI>)
         set_tests_properties(learning-agent-recovery PROPERTIES TIMEOUT 180)
