@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 
 import classroom_v560_fixture as fixture
 from deep_course_integration_smoke import DeepFixture
+from browser_api_wait import wait_for_api
 
 
 def verify_visuals(page, output):
@@ -106,9 +107,7 @@ def main():
         assert observed['sourceUrl'] == 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON'
         trace = next(item['traceRead'] for item in reversed(DeepFixture.calls) if isinstance(item, dict) and item.get('traceRead', {}).get('componentId') == 'periodic-lab')
         assert trace['events'] and trace['events'][0]['observation']['scoringEligible'] is False
-        page.wait_for_function("""async path=>{
-          const data=await (await fetch(path)).json();return data.componentDrafts?.['periodic-lab']?.state?.selectedZ===19;
-        }""", arg=path)
+        wait_for_api(page, api, path, lambda data: data.get('componentDrafts', {}).get('periodic-lab', {}).get('state', {}).get('selectedZ') == 19)
         assert api(path)['lesson']['evaluations'] == original['lesson']['evaluations']
         context.close(); context = browser.new_context(viewport={'width': 1280, 'height': 900})
         page = context.new_page(); page.on('pageerror', lambda error: errors.append(str(error)))

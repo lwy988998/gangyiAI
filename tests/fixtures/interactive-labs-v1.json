@@ -2964,6 +2964,947 @@
           }
         }
       }
+    },
+    {
+      "name": "课程来源事件排序待调整",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具事件甲",
+            "date": "2000-02-29",
+            "sourceUrl": "https://example.org/a"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具事件乙",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/b"
+          },
+          {
+            "id": "gamma",
+            "label": "协议夹具事件丙",
+            "date": "1999-12-31",
+            "sourceUrl": "https://example.org/c"
+          },
+          {
+            "id": "delta",
+            "label": "协议夹具同日事件丁",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/d"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "gamma",
+          "beta",
+          "delta"
+        ],
+        "selectedEvent": "delta"
+      },
+      "expected": {
+        "chronological": false,
+        "dates": [
+          "2000-02-29",
+          "1999-12-31",
+          "2000-03-01",
+          "2000-03-01"
+        ],
+        "sourceUrl": "https://example.org/d",
+        "factVerification": "course_provided_not_verified",
+        "selectedFact": {
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      }
+    },
+    {
+      "name": "课程来源事件排序同日并列",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具事件甲",
+            "date": "2000-02-29",
+            "sourceUrl": "https://example.org/a"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具事件乙",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/b"
+          },
+          {
+            "id": "gamma",
+            "label": "协议夹具事件丙",
+            "date": "1999-12-31",
+            "sourceUrl": "https://example.org/c"
+          },
+          {
+            "id": "delta",
+            "label": "协议夹具同日事件丁",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/d"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "gamma",
+          "alpha",
+          "delta",
+          "beta"
+        ],
+        "selectedEvent": "delta"
+      },
+      "expected": {
+        "chronological": true,
+        "dates": [
+          "1999-12-31",
+          "2000-02-29",
+          "2000-03-01",
+          "2000-03-01"
+        ],
+        "sourceUrl": "https://example.org/d",
+        "factVerification": "course_provided_not_verified",
+        "selectedFact": {
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      }
+    },
+    {
+      "name": "日期精度-0500,-0400,0001",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "-0500",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "-0400",
+            "sourceUrl": "https://example.org/beta"
+          },
+          {
+            "id": "gamma",
+            "label": "协议夹具年份事件gamma",
+            "date": "0001",
+            "sourceUrl": "https://example.org/gamma"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta",
+          "gamma"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "-0500",
+          "-0400",
+          "0001"
+        ],
+        "chronology": "consistent",
+        "chronological": true,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度-0001,-0002",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "-0001",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "-0002",
+            "sourceUrl": "https://example.org/beta"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "-0001",
+          "-0002"
+        ],
+        "chronology": "inconsistent",
+        "chronological": false,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度2000,2000-03-01",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "2000",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/beta"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "2000",
+          "2000-03-01"
+        ],
+        "chronology": "uncertain",
+        "chronological": null,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度2000-03-01,2000,2000-01-01",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "2000",
+            "sourceUrl": "https://example.org/beta"
+          },
+          {
+            "id": "gamma",
+            "label": "协议夹具年份事件gamma",
+            "date": "2000-01-01",
+            "sourceUrl": "https://example.org/gamma"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta",
+          "gamma"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "2000-03-01",
+          "2000",
+          "2000-01-01"
+        ],
+        "chronology": "inconsistent",
+        "chronological": false,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度0001,-0001",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "0001",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "-0001",
+            "sourceUrl": "https://example.org/beta"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "0001",
+          "-0001"
+        ],
+        "chronology": "inconsistent",
+        "chronological": false,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度1999,2000",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "1999",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "2000",
+            "sourceUrl": "https://example.org/beta"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "1999",
+          "2000"
+        ],
+        "chronology": "consistent",
+        "chronological": true,
+        "scoringEligible": false
+      }
+    }
+  ],
+  "invalidHistoryConfigs": [
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "1900-02-29",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2001-04-31",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "0000-01-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "javascript:alert(1)"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://user@example.org/a"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org\\evil"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "alpha",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        },
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        },
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        },
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a",
+          "verified": true
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ],
+      "order": [
+        "alpha",
+        "beta"
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "0000",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "-0000",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "-500",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "-0500-01-01",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "+0500",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
     }
   ]
 }
