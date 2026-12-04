@@ -66,6 +66,12 @@ inline nlohmann::json interactiveCapabilities() {
            {"formalCharge","均分成键电子的记账量，不是实际电荷或氧化数"},
            {"consistentDoesNotProve","唯一结构、稳定性、真实存在、空间构型、极性或掌握"},
            {"ionsRadicalsResonanceOrbitalReactionPrediction",false}}}},
+        {{"type","map_lab"},{"subject","地理"},{"purpose","固定来源地点的经纬度、短经度角与球面最短弧距离探索"},
+         {"limits",{{"datasetIds",{"illustrative_coordinates","course_locations"}},{"coursePoints",{2,12}},
+           {"pointFields",{"id","label","latitude","longitude","sourceUrl","timeLabel"}},{"latitude",{-90,90}},{"longitude",{-180,180}},
+           {"sphereRadiusKm",6371},{"coastlineDataset","natural-earth-5.1.2-coastline-110m"},
+           {"projection","等距圆柱示意，投影长度不是球面距离"},{"sourceVerified",false},
+           {"pole","经度不唯一，反经线180°与−180°为同一经线"},{"routeTerrainPopulationResourcePrediction",false}}}},
         {{"type","ecology_lab"},{"subject","生物"},{"purpose","单链营养级生产能量与逐级假设效率比较"},
          {"limits",{{"levels",{2,5}},{"producerEnergy",{0,1000000}},{"energyUnit","kJ/(m²·年)"},
            {"transferPercents","levels减一项，0至100整数；极端值仅作计算边界"},{"dataKind","illustrative_not_observed"},
@@ -108,7 +114,7 @@ inline nlohmann::json interactiveCapabilities() {
         item["recovery"] = "按课时、组件、内容版本保存合法状态；版本变化时不声称完整恢复";
         result.push_back(std::move(item));
     }
-    return {{"schemaVersion",1},{"revision","2026-12-04-lewis-v1"},{"components",result},
+    return {{"schemaVersion",1},{"revision","2026-12-04-map-v1"},{"components",result},
         {"unsupportedBehavior","使用文字回退并说明限制，不生成或执行任意组件代码"}};
 }
 

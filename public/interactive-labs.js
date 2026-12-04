@@ -12,10 +12,11 @@
   const geometry = typeof module === 'object' && module.exports ? require('./interactive-geometry.js') : root.GangyiInteractiveGeometry;
   const waves = typeof module === 'object' && module.exports ? require('./interactive-waves.js') : root.GangyiInteractiveWaves;
   const elements = typeof module === 'object' && module.exports ? require('./interactive-elements.js') : root.GangyiInteractiveElements;
+  const maps = typeof module === 'object' && module.exports ? require('./interactive-map.js') : root.GangyiInteractiveMap;
   const lewis = typeof module === 'object' && module.exports ? require('./interactive-lewis.js') : root.GangyiInteractiveLewis;
   const energy = typeof module === 'object' && module.exports ? require('./interactive-energy.js') : root.GangyiInteractiveEnergy;
   const ecology = typeof module === 'object' && module.exports ? require('./interactive-ecology.js') : root.GangyiInteractiveEcology;
-  const types = ['function_lab', 'circuit_lab', 'chemical_balance', 'motion_lab', 'number_line', ...(vectors?['vector_lab']:[]), ...(equations?['equation_lab']:[]), ...(statistics?['statistics_lab']:[]), ...(geometry?['triangle_lab']:[]), ...(waves?['wave_lab']:[]), ...(elements?['periodic_lab']:[]), ...(lewis?['lewis_lab']:[]), ...(energy?['energy_lab']:[]), ...(ecology?['ecology_lab']:[]), ...(subjects?.types || [])];
+  const types = ['function_lab', 'circuit_lab', 'chemical_balance', 'motion_lab', 'number_line', ...(vectors?['vector_lab']:[]), ...(equations?['equation_lab']:[]), ...(statistics?['statistics_lab']:[]), ...(geometry?['triangle_lab']:[]), ...(waves?['wave_lab']:[]), ...(elements?['periodic_lab']:[]), ...(maps?['map_lab']:[]), ...(lewis?['lewis_lab']:[]), ...(energy?['energy_lab']:[]), ...(ecology?['ecology_lab']:[]), ...(subjects?.types || [])];
   const motionFields = ['initialPositionM','initialVelocityMps','accelerationMps2','timeSeconds'];
   const numberLineFields = ['lower','upper','lowerClosed','upperClosed','point'];
   const reactions = {
@@ -29,6 +30,7 @@
     return value;
   }
   function validate(source) {
+    if(source?.type==='map_lab'&&maps)return maps.validate(source);
     if(source?.type==='lewis_lab'&&lewis)return lewis.validate(source);
     if(source?.type==='energy_lab'&&energy)return energy.validate(source);
     if(source?.type==='ecology_lab'&&ecology)return ecology.validate(source);
@@ -97,6 +99,7 @@
       {mode:config.mode,voltage:config.voltage,r1:config.r1,r2:config.r2} : {coefficients:[...config.coefficients]})};
   }
   function checkedState(source, state, contentVersion) {
+    if(source?.type==='map_lab'&&maps)return maps.checkedState(source,state,contentVersion);
     if(source?.type==='lewis_lab'&&lewis)return lewis.checkedState(source,state,contentVersion);
     if(source?.type==='energy_lab'&&energy)return energy.checkedState(source,state,contentVersion);
     if(source?.type==='ecology_lab'&&ecology)return ecology.checkedState(source,state,contentVersion);
@@ -138,6 +141,7 @@
     return result;
   }
   function calculate(source, state, contentVersion) {
+    if(source?.type==='map_lab'&&maps)return maps.calculate(source,state,contentVersion);
     if(source?.type==='lewis_lab'&&lewis)return lewis.calculate(source,state,contentVersion);
     if(source?.type==='energy_lab'&&energy)return energy.calculate(source,state,contentVersion);
     if(source?.type==='ecology_lab'&&ecology)return ecology.calculate(source,state,contentVersion);
@@ -192,6 +196,7 @@
   }
   let boardCounter=0;
   function mount(host, source, options={}) {
+    if(source?.type==='map_lab'&&maps)return maps.mount(host,source,options);
     if(source?.type==='lewis_lab'&&lewis)return lewis.mount(host,source,options);
     if(source?.type==='energy_lab'&&energy)return energy.mount(host,source,options);
     if(source?.type==='ecology_lab'&&ecology)return ecology.mount(host,source,options);
