@@ -2,6 +2,7 @@
 #include "ai_client.hpp"
 #include "ai_money_budget.hpp"
 #include "ai_money_mode.hpp"
+#include "stream_cadence.hpp"
 // 【逐行批注】 引入头文件 "search_client.hpp"，为后续实现提供类型或接口声明。
 #include "search_client.hpp"
 
@@ -786,6 +787,7 @@ struct StreamState {
     bool doneSeen = false;
     // 【逐行批注】 计算右侧结果并写入 bool lengthLimited，更新当前运行状态。
     bool lengthLimited = false;
+    StreamCadence cadence{};
 // 【逐行批注】 执行当前声明或表达式：};。
 };
 
@@ -912,6 +914,13 @@ size_t writeStream(char* data, size_t size, size_t count, void* user) {
 // 【逐行批注】 结束当前代码块。
 }
 
+// 只有libcurl真实接收回调计为网络批次；EOF补换行仍走原解析器，不伪造接收。
+size_t writeTimedStream(char* data, size_t size, size_t count, void* user) {
+    auto& state = *static_cast<StreamState*>(user);
+    StreamCadenceSpan receiving(state.cadence,size*count,true);
+    return writeStream(data,size,count,user);
+}
+
 // 【逐行批注】 声明对象 streamRequest，并通过构造函数初始化其状态。
 AIResult streamRequest(const Endpoint& endpoint, const ChatOptions& options, int timeoutMs,
                        // 【逐行批注】 调用 bool 完成本行所需操作：const std::function<bool(const std::string&)>& onChunk, const std::st…。
@@ -947,8 +956,10 @@ AIResult streamRequest(const Endpoint& endpoint, const ChatOptions& options, int
     headers = curl_slist_append(headers, authorization.c_str());
     // 【逐行批注】 计算右侧结果并写入 bool receiving，更新当前运行状态。
     bool receiving = false;
+    StreamCadence* cadence = nullptr;
     // 【逐行批注】 计算右侧结果并写入 auto receiver，更新当前运行状态。
     const auto receiver = [&](const std::string& chunk) {
+        StreamCadenceSpan consuming(*cadence,chunk.size(),false);
         // 【逐行批注】 判断条件 (!receiving) { AIActivity::update(activityId, "receiving"); rece…，成立时执行对应分支。
         if (!receiving) { AIActivity::update(activityId, "receiving"); receiving = true; }
         // 【逐行批注】 结束当前函数并返回结果：return onChunk(chunk);。
@@ -957,6 +968,7 @@ AIResult streamRequest(const Endpoint& endpoint, const ChatOptions& options, int
     };
     // 【逐行批注】 执行当前声明或表达式：StreamState state{{}, {}, model, {}, receiver, false, options.cancelled, false, null…。
     StreamState state{{}, {}, model, {}, receiver, false, options.cancelled, false, nullptr, nullptr, {}};
+    cadence = &state.cadence;
     // 【逐行批注】 调用 curl_easy_setopt 完成本行所需操作：curl_easy_setopt(curl, CURLOPT_URL, url.c_str());。
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     // 【逐行批注】 调用 curl_easy_setopt 完成本行所需操作：curl_easy_setopt(curl, CURLOPT_POST, 1L);。
@@ -968,7 +980,7 @@ AIResult streamRequest(const Endpoint& endpoint, const ChatOptions& options, int
     // 【逐行批注】 调用 curl_easy_setopt 完成本行所需操作：curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);。
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     // 【逐行批注】 调用 curl_easy_setopt 完成本行所需操作：curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeStream);。
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeStream);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeTimedStream);
     // 【逐行批注】 调用 curl_easy_setopt 完成本行所需操作：curl_easy_setopt(curl, CURLOPT_WRITEDATA, &state);。
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &state);
     // 【逐行批注】 调用 curl_easy_setopt 完成本行所需操作：curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, static_cast<long>(timeoutM…。
@@ -1005,6 +1017,7 @@ AIResult streamRequest(const Endpoint& endpoint, const ChatOptions& options, int
         if (!(options.cancelled && options.cancelled())) {
             money.reserve(url, model, options, postBody);
             if ((started = AIActivity::requestStarted(activityId, &receipt))) {
+                state.cadence.start();
                 sent = true; code = perform(curl, options.cancelled);
             }
         }
@@ -1022,6 +1035,20 @@ AIResult streamRequest(const Endpoint& endpoint, const ChatOptions& options, int
         // 【逐行批注】 计算右侧结果并写入 char newline，更新当前运行状态。
         char newline = '\n'; writeStream(&newline, 1, 1, &state);
     // 【逐行批注】 结束当前代码块。
+    }
+    if (started) {
+        // 一次HTTP尝试只写一条固定结构元数据；不包含端点、提示词、密钥、正文或错误原文。
+        // 接收空闲包含网络、服务商、libcurl及调度等待，不能直接当作服务商停顿。
+        try {
+            const json report = {{"activityId",activityId},{"receipt",receipt},{"requestBodyBytes",postBody.size()},
+                {"httpStatus",status},{"curlCode",static_cast<int>(code)},{"cancelled",state.cancelled},
+                {"callbackFailed",state.callbackError != nullptr},{"invalidFrame",state.invalidFrame},
+                {"doneSeen",state.doneSeen},{"lengthLimited",state.lengthLimited},{"cadence",state.cadence.summary()}};
+            const auto line = "[ai-stream-cadence] " + report.dump() + "\n";
+            static std::mutex diagnosticMutex;
+            std::lock_guard<std::mutex> lock(diagnosticMutex);
+            std::cerr << line;
+        } catch (...) { /* 诊断失败不改变费用结算、取消或原请求结果。 */ }
     }
     // 【逐行批注】 调用 curl_easy_cleanup 完成本行所需操作：curl_easy_cleanup(curl);。
     curl_easy_cleanup(curl);
