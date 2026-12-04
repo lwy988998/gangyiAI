@@ -132,7 +132,7 @@ with fixture.start_session(sys.argv[1]) as (info,api,_),sync_playwright() as run
         'mockAIOnly':True,'paidModelRequests':0,'browser':browser.version,'historyMessages':150,'streamChunks':100,
         'baselineAssets':baseline_assets,
         'deltaHandlerMs':{'p50':percentile(samples,.5),'p95':percentile(samples,.95),'max':max(samples),'samples':samples},
-        'observed':observed,'pageErrors':errors,'sourceSha256':hashlib.sha256((baseline_js if baseline_assets else repo/'public/deep-course.js').read_bytes()).hexdigest()}
+        'observed':observed,'pageErrors':errors,'sourceSha256':hashlib.sha256((baseline_js if baseline_assets else Path(info['runtimeDirectory'])/'public/deep-course.js').read_bytes()).hexdigest()}
     report.update(pausedAndRunningControls=True,historyCorrectionAndRemoval=True,finalReplyExact=True,completedTaskControlsCleared=True)
     (out/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     browser.close()

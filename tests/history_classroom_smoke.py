@@ -107,7 +107,7 @@ def main(executable, output, year_precision=False):
             env = dict(os.environ, DATABASE_PATH=info['database'], PORT=info['base'].rsplit(':', 1)[1], HOST='127.0.0.1',
                        AI_BASE_URL=info['fixture'] + '/v1', AI_API_KEY='fictional-fixture-key', AI_MODEL='fixture-v560', GANGYI_LAUNCH_SESSION_ID='v560-ui-isolated')
             restart_log = (output / 'restarted-service.log').open('wb')
-            restarted = subprocess.Popen([str(Path(executable).resolve())], cwd=Path(__file__).resolve().parents[1], env=env,
+            restarted = subprocess.Popen([str(Path(executable).resolve())], cwd=Path(info['runtimeDirectory']), env=env,
                                          stdout=restart_log, stderr=restart_log, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
             deadline = time.monotonic() + 30
             while True:

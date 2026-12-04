@@ -456,6 +456,11 @@ class FixtureAI(BaseHTTPRequestHandler):
 def start_session(executable=None):
     # 【逐行批注】 计算右侧结果并赋给 repo，更新脚本状态。
     repo = Path(__file__).resolve().parents[1]
+    service_path = Path(executable or os.environ.get('GANGYI_SERVICE_EXE') or repo / 'build-windows/gangyiAI.exe').resolve()
+    runtime_directory = Path(os.environ.get('GANGYI_FIXTURE_RUNTIME_DIR') or repo).resolve()
+    if os.environ.get('GANGYI_FIXTURE_RUNTIME_DIR'):
+        if service_path.parent != runtime_directory or not (runtime_directory / 'public-assets-manifest.json').is_file():
+            raise ValueError('发行验收必须使用同一打包目录中的服务程序、资源和资源清单')
     # 【逐行批注】 在受控上下文中执行资源操作：with tempfile.TemporaryDirectory(prefix='gangyi-v560-ui-') as directory:。
     with tempfile.TemporaryDirectory(prefix='gangyi-v560-ui-') as directory:
         # 【逐行批注】 计算右侧结果并赋给 database，更新脚本状态。
@@ -479,7 +484,7 @@ def start_session(executable=None):
         # 【逐行批注】 计算右侧结果并赋给 process，更新脚本状态。
         env.update(BOCHA_API_KEY='', DEEPSEEK_SEARCH_API_KEY='', DEEPSEEK_API_KEY='',
                    BOCHA_BASE_URL=env['AI_BASE_URL'], DEEPSEEK_SEARCH_BASE_URL=env['AI_BASE_URL'])
-        process = subprocess.Popen([str(Path(executable).resolve() if executable else repo / 'build-windows/gangyiAI.exe')], cwd=repo, env=env, stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+        process = subprocess.Popen([str(service_path)], cwd=runtime_directory, env=env, stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         # 【逐行批注】 定义函数 api，封装可复用的处理步骤。
         def api(path, value=None):
             # 【逐行批注】 在受控上下文中执行资源操作：with urlopen(Request(base+path, data=None if value is None else json.dumps(valu…。
@@ -540,6 +545,7 @@ def start_session(executable=None):
             api('/api/learning-agent/control', dict(command='enter_lesson', lessonId=lesson))
             # 【逐行批注】 计算右侧结果并赋给 info，更新脚本状态。
             info = dict(base=base, fixture=f'http://127.0.0.1:{ai.server_port}', database=str(database), pid=process.pid, lessonId=lesson, courseId=course, status='ready')
+            info.update(runtimeDirectory=str(runtime_directory), packagedAssets=bool(os.environ.get('GANGYI_FIXTURE_RUNTIME_DIR')))
             # 【逐行批注】 计算右侧结果并赋给 report，更新脚本状态。
             report = repo / 'verification/v560-ui-session.json'
             # 【逐行批注】 计算右侧结果并赋给 report.parent.mkdir(parents，更新脚本状态。

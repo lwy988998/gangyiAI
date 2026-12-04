@@ -70,7 +70,7 @@ def main(executable, output):
             env=dict(os.environ,DATABASE_PATH=info['database'],PORT=info['base'].rsplit(':',1)[1],HOST='127.0.0.1',
                      AI_BASE_URL=info['fixture']+'/v1',AI_API_KEY='fictional-fixture-key',AI_MODEL='fixture-v560',GANGYI_LAUNCH_SESSION_ID='v560-ui-isolated')
             log=(output/'restarted-service.log').open('wb')
-            restarted=subprocess.Popen([str(Path(executable).resolve())],cwd=Path(__file__).resolve().parents[1],env=env,stdout=log,stderr=log,
+            restarted=subprocess.Popen([str(Path(executable).resolve())],cwd=Path(info['runtimeDirectory']),env=env,stdout=log,stderr=log,
                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
             deadline=time.monotonic()+30
             while True:
