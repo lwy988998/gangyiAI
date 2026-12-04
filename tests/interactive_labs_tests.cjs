@@ -4,6 +4,21 @@ const assert = require('node:assert/strict');
 const labs = require('../public/interactive-labs.js');
 const fixtures = require('./fixtures/interactive-labs-v1.json');
 
+test('机械能预算保留参考不变性、非保守功和不可行状态，不接受固定配置或结果伪造',()=>{
+  const config={type:'energy_lab'},state={schemaVersion:1,contentVersion:1,massKg:2,heightM:0,nonConservativeWorkJ:0};
+  const initial=labs.calculate(config,state,1);
+  assert.equal(initial.speedMps,14);assert.equal(initial.kineticJ,196);assert.equal(initial.scoringEligible,false);
+  const heavier=labs.calculate(config,{...state,massKg:4},1);
+  assert.equal(heavier.speedMps,initial.speedMps);assert.equal(heavier.kineticJ,initial.kineticJ*2);
+  const shifted=labs.calculate({...config,zeroHeightM:100},state,1);
+  assert.equal(shifted.speedMps,initial.speedMps);assert.equal(shifted.kineticJ,initial.kineticJ);assert.ok(shifted.candidatePotentialJ<0);
+  const impossible=labs.calculate(config,{...state,nonConservativeWorkJ:-197},1);
+  assert.equal(impossible.energyFeasible,false);assert.equal(impossible.speedMps,null);assert.equal(impossible.kineticJ,null);assert.equal(impossible.energyDeficitJ,1);
+  for(const patch of [{gravityMps2:1},{zeroHeightM:0},{initialSpeedMps:20},{speedMps:50},{score:100},{contentVersion:2},{massKg:true},{heightM:1001}])
+    assert.throws(()=>labs.calculate(config,{...state,...patch},1));
+  for(const patch of [{gravityMps2:0},{initialSpeedMps:-1},{zeroHeightM:Infinity},{massKg:'2'}])assert.throws(()=>labs.validate({...config,...patch}));
+});
+
 test('站点月数据保留负温、零降水和缺测，来源及观测数组不能由学生改写',()=>{
   for(const config of fixtures.invalidClimateConfigs)assert.throws(()=>labs.validate(config));
   const item=fixtures.cases.find(item=>item.config.datasetId==='course_station');

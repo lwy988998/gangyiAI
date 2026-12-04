@@ -948,6 +948,55 @@
           }
         }
       }
+    },
+    {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "energy_lab"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "massKg": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 10000
+        },
+        "gravityMps2": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 50
+        },
+        "initialHeightM": {
+          "type": "number",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "initialSpeedMps": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "zeroHeightM": {
+          "type": "number",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "heightM": {
+          "type": "number",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "nonConservativeWorkJ": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      }
     }
   ]
 }

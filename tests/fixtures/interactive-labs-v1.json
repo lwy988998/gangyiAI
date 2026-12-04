@@ -3524,6 +3524,91 @@
         "year": 2025,
         "sourceUrl": "https://example.org/monthly"
       }
+    },
+    {
+      "name": "机械能预算0-0",
+      "config": {
+        "type": "energy_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "heightM": 0,
+        "nonConservativeWorkJ": 0
+      },
+      "expected": {
+        "energyFeasible": true,
+        "kineticJ": 196,
+        "speedMps": 14,
+        "kind": "exploration",
+        "scoringEligible": false,
+        "energyUnit": "J"
+      }
+    },
+    {
+      "name": "机械能预算-196-0",
+      "config": {
+        "type": "energy_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "heightM": 0,
+        "nonConservativeWorkJ": -196
+      },
+      "expected": {
+        "energyFeasible": true,
+        "kineticJ": 0,
+        "speedMps": 0,
+        "kind": "exploration",
+        "scoringEligible": false,
+        "energyUnit": "J"
+      }
+    },
+    {
+      "name": "机械能预算-197-0",
+      "config": {
+        "type": "energy_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "heightM": 0,
+        "nonConservativeWorkJ": -197
+      },
+      "expected": {
+        "energyFeasible": false,
+        "kineticJ": null,
+        "speedMps": null,
+        "energyDeficitJ": 1,
+        "kind": "exploration",
+        "scoringEligible": false,
+        "energyUnit": "J"
+      }
+    },
+    {
+      "name": "机械能预算200-20",
+      "config": {
+        "type": "energy_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "heightM": 20,
+        "nonConservativeWorkJ": 200
+      },
+      "expected": {
+        "energyFeasible": true,
+        "kineticJ": 4,
+        "speedMps": 2,
+        "kind": "exploration",
+        "scoringEligible": false,
+        "energyUnit": "J"
+      }
     }
   ],
   "invalidHistoryConfigs": [

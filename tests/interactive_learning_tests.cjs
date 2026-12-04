@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const engine = require('../public/interactive-learning.js');
+const schema = require('../schemas/interactive-labs-v1.schema.json');
 const config = {type: 'sets', schemaVersion: 1, universe: ['1', '2', '3'], setA: ['1', '2'], setB: ['2', '3']};
 const state = {schemaVersion: 1, contentVersion: 4, setA: ['1', '2'], setB: ['1', '2', '3']};
 
@@ -16,7 +17,9 @@ test('交集符合同时属于两集合的定义，含空集和全集', () => {
 });
 
 test('拒绝未知组件与无效配置，不执行任意代码', () => {
-  assert.deepEqual(engine.types, ['sets','function_lab','circuit_lab','chemical_balance','motion_lab','number_line','vector_lab','equation_lab','statistics_lab','triangle_lab','wave_lab','periodic_lab','ecology_lab','cell_lab','history_lab','climate_lab','annotation_lab','sentence_lab','algorithm_lab']);
+  const declared = ['sets', ...schema.oneOf.map(entry=>entry.properties.type.const)];
+  assert.equal(new Set(engine.types).size, engine.types.length, '注册类型不能重复');
+  assert.deepEqual([...engine.types].sort(), declared.sort(), '注册类型须完整匹配公开Schema');
   for (const patch of [{type: 'javascript'}, {schemaVersion: true}, {universe: []}, {setA: ['9']}, {setA: ['1', '1']}, {setA: [1]}, {universe: ['中'.repeat(22)]}])
     assert.throws(() => engine.validate({...config, ...patch}));
 });
