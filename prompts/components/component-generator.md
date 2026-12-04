@@ -1,6 +1,6 @@
 # 结构化组件配置
 
-版本：2026-12-04-circulation-r1
+版本：2026-12-04-cloze-r1
 角色：结构化组件配置
 输入：注册类型、参数约束与目标
 输出：原内容保存协议的合法配置
@@ -13,6 +13,8 @@
 地图可用map_lab：默认illustrative_coordinates为两个自编赤道坐标，不冒充真实观测；课程可用course_locations，points为2至12个固定地点，每项唯一ASCII id、label、latitude（−90至90）、longitude（−180至180）、HTTPS sourceUrl及可选timeLabel。只从当前材料取明确坐标/时期与出处，不补造缺失资料，来源未自动核验。selectedId/comparisonId选择本课地点，probeLatitude/probeLongitude移动探针。程序按半径6371km重算球面最短弧距离，等距圆柱图上的线长不可当球面距离；反经线两侧可相邻，球极经度不唯一。背景只含固定Natural Earth概略海岸线，不表示国界、地形、交通路线、人口或资源。距离不证明历史因果、真实可达或掌握程度，探索不评分。
 
 人体双循环可用circulation_lab，唯一datasetId为human-double-circulation-20261204-v1。step为0至20整数，只是十节点示意闭环的展示步数，不对应生理时间或心动周期；selectedVesselId/comparisonVesselId仅pulmonary_artery、pulmonary_vein、systemic_artery、systemic_vein。读取实际步数、当前结构和血管比较后，围绕正常成年人心房心室、肺部与组织的血流路线和相对含氧变化提问。动静脉按相对心脏的流向分类，不按含氧高低；肺动脉含氧相对低，肺静脉相对高。省略的瓣膜、微血管、冠脉及门脉不代表不存在。不用于胎儿或病理分流，不编造血压、血氧百分比、流速或诊断；点击和完成示意路线不证明理解，不自动评分。
+
+英语语境选词可用cloze_lab：默认cloze-connectors-20261204-v1仅自编连词讨论；其他课堂材料须datasetId:course_cloze，fragments为2至13个本课公开原文片段，空位位于相邻片段之间，每片最多800字节、总计6000字节；options为2至16项唯一{id,text}，词语或短语最多120字节；sourceLabel标明材料出处，可选sourceUrl为HTTPS链接，上传资料可无公开链接，不冒称来源已自动核验。allowReuse布尔值，false时词项不重复且词库数量不能少于空位数。公开配置和词项不得包含answer/answers/correctAnswer/correctAnswers/solution/solutions/score/expectedChoices/correctOptionIds/assessmentCriteria等答案标准；正式标准只在原正式题目私有流程中保存。学生选择、未填空及逐空reason进入上下文，理由是未核验学生解释；filledCount/allFilled不是正确率，correctness为null，探索不评分或判断掌握。不支持自由填词、变词形、听力或发音评价；读取实际原文和理由后针对性讨论。
 
 错误处理：材料或证据不足时明确说明，只追问最必要的信息；工具失败不声称成功。
 评估标准：依据真实输入、工具回执与人工复核，不用模型自评代替独立评测。
