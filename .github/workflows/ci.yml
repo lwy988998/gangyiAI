@@ -210,6 +210,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '逐空候选作用域、20空布局与草稿恢复失败' }
           python -B -X utf8 tests/cloze_classroom_smoke.py dist/windows/gangyiAI.exe verification/cloze-choice-classroom --multiple-choice
           if ($LASTEXITCODE -ne 0) { throw '逐空候选真实回传、跨空位拒绝或同库恢复失败' }
+          python -B -X utf8 tests/cloze_free_text_browser_smoke.py verification/cloze-free-text-browser
+          if ($LASTEXITCODE -ne 0) { throw '自由填写原字、输入法、错误阻止与主题布局失败' }
+          python -B -X utf8 tests/cloze_classroom_smoke.py dist/windows/gangyiAI.exe verification/cloze-free-text-classroom --free-text
+          if ($LASTEXITCODE -ne 0) { throw '自由填写真实回传、原始轨迹与同库恢复失败' }
           python -B -X utf8 tests/map_browser_smoke.py verification/map-browser
           if ($LASTEXITCODE -ne 0) { throw '地图组件宽窄屏、主题、输入和卸载回归失败' }
           python -B -X utf8 tests/map_classroom_smoke.py dist/windows/gangyiAI.exe verification/map-classroom

@@ -113,7 +113,7 @@ inline nlohmann::json componentActivitySummaries(const nlohmann::json& activitie
         if (!events.empty()) {
             summary["firstObserved"] = componentObservationSummary(events.front().at("observation"), false);
             summary["lastObserved"] = componentObservationSummary(events.back().at("observation"), false);
-            const bool freeText=events.back().at("observation").value("mode","")=="free_text";
+            const bool freeText=cloze && events.back().at("observation").value("mode","")=="free_text";
             if (cloze)
                 summary["observationProjection"] = {{"version", freeText ? "cloze_bound_fields_v3" : "cloze_bound_fields_v2"},
                     {"fixedMaterial", "原文、候选、来源标签和链接见本课保存配置，或read_component_activity完整事件"},

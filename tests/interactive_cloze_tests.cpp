@@ -179,6 +179,10 @@ int main() {
         const auto summary=gangyi::componentActivitySummaries(Json{{"free",largeRecord}}).at("free");
         assert(summary.at("recentEvents").dump().size()<=32000 && summary.at("summaryTruncated")==true);
         assert(summary.at("lastObserved").at("gaps")[19].at("enteredText")==limit);
+        // 非完形摘要不得读取或解释其它组件的mode字段。
+        const Json other={{"events",{{{"seq",1},{"kind","change"},{"state",Json::object()},
+            {"observation",{{"resultSource","program_calculation"},{"mode",42}}}}}}};
+        assert(gangyi::componentActivitySummaries(Json{{"other",other}}).at("other").at("lastObserved").at("mode")==42);
     }
     std::cout << "完形三模式、自由填写原字与空白、46种共享选择、20空及摘要限制通过\n";
 }
