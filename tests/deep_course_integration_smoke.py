@@ -396,6 +396,8 @@ class DeepFixture(fixture.FixtureAI):
                         labs.append({'id':'energy-lab','type':'energy_lab','title':'机械能预算教学假设',
                                      'massKg':2,'gravityMps2':9.8,'initialHeightM':10,'initialSpeedMps':0,
                                      'zeroHeightM':0,'heightM':0,'nonConservativeWorkJ':0})
+                    if getattr(type(self), 'circulation_lab', False):
+                        labs.append({'id':'circulation-lab','type':'circulation_lab','title':'正常成年人血液循环观察'})
                     if getattr(type(self), 'map_lab', False):
                         labs.append({'id':'map-lab','type':'map_lab','title':'课程地点经纬度比较',
                             'datasetId':'course_locations','points':[

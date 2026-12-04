@@ -31,7 +31,7 @@ int main() {
     const std::string componentGenerationRules = teachingPromptModule("components/component-generator").body;
     assert(componentGenerationRules.find("mode:selection") != std::string::npos);
     assert(componentGenerationRules.find("本轮set_deep_content工具能力目录") != std::string::npos);
-    for (const auto* capability : {"course_station", "ecology_lab", "mode:selection", "course_events", "energy_lab", "lewis_lab", "map_lab"})
+    for (const auto* capability : {"course_station", "ecology_lab", "mode:selection", "course_events", "energy_lab", "lewis_lab", "map_lab", "circulation_lab"})
         assert(componentRules.find(capability) != std::string::npos);
     assert(componentRules.find("energyFeasible只表示能量必要条件") != std::string::npos);
     const auto feedback = selectTeachingPolicy(context, false, true);

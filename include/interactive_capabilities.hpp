@@ -66,6 +66,10 @@ inline nlohmann::json interactiveCapabilities() {
            {"formalCharge","均分成键电子的记账量，不是实际电荷或氧化数"},
            {"consistentDoesNotProve","唯一结构、稳定性、真实存在、空间构型、极性或掌握"},
            {"ionsRadicalsResonanceOrbitalReactionPrediction",false}}}},
+        {{"type","circulation_lab"},{"subject","生物"},{"purpose","正常成年人简化双循环的心房心室、肺部与组织路线和动静脉比较"},
+         {"limits",{{"datasetId",kCirculationId},{"step",{0,20}},{"vesselIds",{"pulmonary_artery","pulmonary_vein","systemic_artery","systemic_vein"}},
+           {"classificationBasis","相对心脏的血流方向，不是含氧高低"},{"schematic","正常成年人闭环，省略瓣膜和支路，非解剖比例图"},
+           {"elapsedTimeOxygenPercentBloodPressureOrDiagnosis",false},{"fetalOrPathologicalShunts",false},{"explorationScored",false}}}},
         {{"type","map_lab"},{"subject","地理"},{"purpose","固定来源地点的经纬度、短经度角与球面最短弧距离探索"},
          {"limits",{{"datasetIds",{"illustrative_coordinates","course_locations"}},{"coursePoints",{2,12}},
            {"pointFields",{"id","label","latitude","longitude","sourceUrl","timeLabel"}},{"latitude",{-90,90}},{"longitude",{-180,180}},
@@ -114,7 +118,7 @@ inline nlohmann::json interactiveCapabilities() {
         item["recovery"] = "按课时、组件、内容版本保存合法状态；版本变化时不声称完整恢复";
         result.push_back(std::move(item));
     }
-    return {{"schemaVersion",1},{"revision","2026-12-04-map-v1"},{"components",result},
+    return {{"schemaVersion",1},{"revision","2026-12-04-circulation-v1"},{"components",result},
         {"unsupportedBehavior","使用文字回退并说明限制，不生成或执行任意组件代码"}};
 }
 
