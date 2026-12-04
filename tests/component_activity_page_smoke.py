@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import time
 import sqlite3
+from contextlib import closing
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
 from deep_course_integration_smoke import DeepFixture
@@ -13,12 +14,17 @@ from browser_api_wait import wait_for_api
 
 class PageFixture(DeepFixture):
     largest_request = 0
+    protocol_errors = []
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers['Content-Length']))
         type(self).largest_request = max(type(self).largest_request, len(raw))
         self.rfile = io.BytesIO(raw)
-        return super().do_POST()
+        try:
+            return super().do_POST()
+        except Exception as error:
+            type(self).protocol_errors.append(repr(error))
+            raise
 
 
 def main(executable, output, baseline=False):
@@ -28,6 +34,7 @@ def main(executable, output, baseline=False):
     PageFixture.cloze_activity_page_stress = True
     PageFixture.component_activity_read_limit = 50
     PageFixture.component_activity_cursor_probe = not baseline
+    PageFixture.component_activity_probe_pages = {}
     PageFixture.read_latest_activity = False
     fixture.FixtureAI = PageFixture
     with fixture.start_session(executable) as (info, api, _), sync_playwright() as runner:
@@ -85,7 +92,7 @@ def main(executable, output, baseline=False):
                 assert pages[1]['offset']==trace['nextOffset']
                 assert pages[2]['offset']==trace['storedEvents']-1 and pages[2]['hasMore'] is False
                 # 对照实际提交记录，验证页内容完整且读取未改变持久化输入。
-                with sqlite3.connect(info['database']) as db:
+                with closing(sqlite3.connect(info['database'])) as db:
                     stored = json.loads(db.execute('SELECT payload FROM LearningInteraction WHERE id=?',(trace['interactionId'],)).fetchone()[0])['componentActivities']['cloze-lab']
                 assert len(stored['events'])==trace['storedEvents']
                 for item in pages:
@@ -96,6 +103,7 @@ def main(executable, output, baseline=False):
                 (output/'pages.json').write_text(json.dumps(pages,ensure_ascii=False,indent=2),encoding='utf-8')
             assert api(path)['lesson']['evaluations']==before['lesson']['evaluations']
             assert not errors,errors
+            assert not PageFixture.protocol_errors,PageFixture.protocol_errors
             (output/'first-page.json').write_text(json.dumps(trace,ensure_ascii=False,indent=2),encoding='utf-8')
             result=dict(passed=True,baseline=baseline,paidModelRequests=0,storedEvents=trace['storedEvents'],returnedEvents=len(trace['events']),
                 resultEncodedBytes=encoded,largestMockProviderRequestBytes=PageFixture.largest_request,

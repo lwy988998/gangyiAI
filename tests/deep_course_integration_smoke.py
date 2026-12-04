@@ -231,17 +231,25 @@ class DeepFixture(fixture.FixtureAI):
             component_id = next(iter(actual['componentActivities']))
             trace_offset = max(0, actual['componentActivities'][component_id]['storedEvents'] - 1) if getattr(type(self), 'read_latest_activity', False) else 0
             trace_limit = getattr(type(self), 'component_activity_read_limit', 1)
-            trace = next((item.get('result') for item in results if item.get('result', {}).get('componentId') == component_id), None)
-            traces = [item['result'] for item in results if item.get('result', {}).get('componentId') == component_id]
+            traces = [item['result'] for item in results if item.get('result', {}).get('componentId') == component_id
+                      and item['result'].get('interactionId') == actual['interactionId']]
+            trace = traces[0] if traces else None
             if getattr(type(self), 'component_activity_cursor_probe', False):
+                # 主控允许整理旧请求历史；夹具单独记下已实际收到的页面，不假设旧页永远留在请求里。
+                cache = type(self).component_activity_probe_pages.setdefault((event['requestId'],actual['interactionId'],component_id), {})
+                for item in traces:
+                    cache[item['offset']] = item
+                traces = [cache[key] for key in sorted(cache)]
                 offsets = [0]
-                if traces:
-                    offsets += [traces[0]['nextOffset'], actual['componentActivities'][component_id]['storedEvents'] - 1]
-                if len(traces) < len(offsets):
-                    trace_offset = offsets[len(traces)]
+                if 0 in cache:
+                    offsets += [cache[0]['nextOffset'], actual['componentActivities'][component_id]['storedEvents'] - 1]
+                pending = [position for position in offsets if position not in cache]
+                if pending:
+                    trace_offset = pending[0]
                     trace = None
                 else:
-                    trace = traces[0]
+                    traces = [cache[position] for position in offsets]
+                    trace = cache[0]
                     trace_offset = 0
             if trace is None:
                 actions = [{'id': 'fixture-read-trace-' + str(trace_offset), 'tool': 'read_component_activity', 'args': {
@@ -249,7 +257,8 @@ class DeepFixture(fixture.FixtureAI):
                     'componentId': component_id, 'offset': trace_offset, 'limit': trace_limit}}]
                 state, message = 'continue', ''
             else:
-                assert 0 < len(trace['events']) <= trace_limit and trace['offset'] == trace_offset
+                assert 0 < len(trace['events']) <= trace_limit and trace['offset'] == trace_offset, {
+                    'requestId':event.get('requestId'),'events':len(trace['events']), 'offset':trace['offset'],'wanted':trace_offset}
                 assert trace['events'][0]['observation']['scoringEligible'] is False
                 type(self).calls.append({'traceRead': trace, 'tracePages': traces, 'requestId': event['requestId']})
                 state, message = 'waiting_student', '隔离夹具已通过实际工具读取本课活动；这不证明真实模型教学质量。'
