@@ -163,6 +163,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '公开草稿首片、刷新恢复、阅读位置或自动更正回归失败' }
           python -B -X utf8 tests/deep_course_chat_stream_smoke.py dist/windows/gangyiAI.exe verification/chat-stream-long
           if ($LASTEXITCODE -ne 0) { throw '长回复正文、历史选择和停止焦点保持验收失败' }
+          python -B -X utf8 tests/chat_stream_render_smoke.py dist/windows/gangyiAI.exe verification/chat-stream-render
+          if ($LASTEXITCODE -ne 0) { throw '导师和简明课堂增量显示、选区、尾片或终态排版验收失败' }
       - name: 验收安装包和免安装版
         shell: pwsh
         run: |

@@ -408,12 +408,17 @@
   }
   // 【逐行批注】 定义函数 updateMessage，封装可复用的前端行为。
   function updateMessage(node, record) {
+    const streaming = record.role === 'assistant' && record.partial;
     // 【逐行批注】 判断条件 (node.dataset.rawText !== record.text) { node.dataset.rawText = …，成立时执行对应逻辑。
-    if (node.dataset.rawText !== record.text) { node.dataset.rawText = record.text;
+    if (node.dataset.rawText !== record.text || node.dataset.streaming !== String(streaming)) {
+      node.dataset.rawText = record.text;
+      node.dataset.streaming = String(streaming);
+      const body = node.querySelector('.chat-message-body');
       // 【逐行批注】 判断条件 (record.role === 'assistant') api.richText(node.querySelector('.…，成立时执行对应逻辑。
-      if (record.role === 'assistant') api.richText(node.querySelector('.chat-message-body'), record.text);
+      if (streaming && window.GangyiChat?.paintStreamText) window.GangyiChat.paintStreamText(body, record.text);
+      else if (record.role === 'assistant') { body.classList.remove('chat-streaming-text'); api.richText(body, record.text); }
       // 【逐行批注】 执行前一条件不成立时的分支。
-      else node.querySelector('.chat-message-body').textContent = record.text; }
+      else body.textContent = record.text; }
     // 【逐行批注】 声明前端变量 note，保存本行计算出的数据或对象。
     const note = node.querySelector('.chat-partial'); note.hidden = !record.partial || busy && record.taskId === watchingTask;
     // 【逐行批注】 计算右侧结果并更新 note.textContent，改变页面或请求状态。
