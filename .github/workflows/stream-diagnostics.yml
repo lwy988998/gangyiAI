@@ -2,6 +2,7 @@ name: 流式分片计时专项
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
