@@ -66,6 +66,10 @@ inline nlohmann::json interactiveCapabilities() {
            {"formalCharge","均分成键电子的记账量，不是实际电荷或氧化数"},
            {"consistentDoesNotProve","唯一结构、稳定性、真实存在、空间构型、极性或掌握"},
            {"ionsRadicalsResonanceOrbitalReactionPrediction",false}}}},
+        {{"type","cloze_lab"},{"subject","英语"},{"purpose","绑定本课片段的语境选词、词库复用规则与逐空理由讨论"},
+         {"limits",{{"datasetIds",{kClozeExampleId,"course_cloze"}},{"fragments",{2,13}},{"fragmentUtf8Bytes",800},{"totalFragmentUtf8Bytes",6000},
+           {"options",{2,16}},{"optionUtf8Bytes",120},{"reasonUtf8BytesPerGap",480},{"allowReuse","布尔值，false时每项最多使用一次"},
+           {"answersInPublicConfig",false},{"automaticCorrectnessOrScore",false},{"openClozeFreeTextOrListening",false}}}},
         {{"type","circulation_lab"},{"subject","生物"},{"purpose","正常成年人简化双循环的心房心室、肺部与组织路线和动静脉比较"},
          {"limits",{{"datasetId",kCirculationId},{"step",{0,20}},{"vesselIds",{"pulmonary_artery","pulmonary_vein","systemic_artery","systemic_vein"}},
            {"classificationBasis","相对心脏的血流方向，不是含氧高低"},{"schematic","正常成年人闭环，省略瓣膜和支路，非解剖比例图"},
@@ -118,7 +122,7 @@ inline nlohmann::json interactiveCapabilities() {
         item["recovery"] = "按课时、组件、内容版本保存合法状态；版本变化时不声称完整恢复";
         result.push_back(std::move(item));
     }
-    return {{"schemaVersion",1},{"revision","2026-12-04-circulation-v1"},{"components",result},
+    return {{"schemaVersion",1},{"revision","2026-12-04-cloze-v1"},{"components",result},
         {"unsupportedBehavior","使用文字回退并说明限制，不生成或执行任意组件代码"}};
 }
 

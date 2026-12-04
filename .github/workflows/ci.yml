@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      cloze_core_diagnostic:
+        description: '仅验证完形核心及活动摘要的Linux普通/内存检查、JS与构建保护'
+        type: boolean
+        default: false
       circulation_core_diagnostic:
         description: '仅验证双循环核心Linux普通/内存检查、JS与事实表构建保护'
         type: boolean
@@ -38,7 +42,7 @@ permissions:
 
 jobs:
   windows:
-    if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
+    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -72,7 +76,7 @@ jobs:
           if (-not $compiler) { throw '未找到 MinGW g++' }
           Split-Path -Parent $compiler.FullName | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
       - name: 验证标签与项目版本一致
-        if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
         shell: pwsh
         run: |
           $text = Get-Content -Raw CMakeLists.txt
@@ -158,6 +162,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '双循环流程、血管比较、主题与键盘回归失败' }
           python -B -X utf8 tests/circulation_classroom_smoke.py dist/windows/gangyiAI.exe verification/circulation-classroom
           if ($LASTEXITCODE -ne 0) { throw '双循环活动读取、血管事实和同库草稿恢复失败' }
+          python -B -X utf8 tests/cloze_browser_smoke.py verification/cloze-browser
+          if ($LASTEXITCODE -ne 0) { throw '原文选词、逐空理由、主题与安全显示失败' }
+          python -B -X utf8 tests/cloze_classroom_smoke.py dist/windows/gangyiAI.exe verification/cloze-classroom
+          if ($LASTEXITCODE -ne 0) { throw '完形活动读取、长理由截断与同库恢复失败' }
           python -B -X utf8 tests/map_browser_smoke.py verification/map-browser
           if ($LASTEXITCODE -ne 0) { throw '地图组件宽窄屏、主题、输入和卸载回归失败' }
           python -B -X utf8 tests/map_classroom_smoke.py dist/windows/gangyiAI.exe verification/map-classroom
@@ -183,6 +191,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '长回复正文、历史选择和停止焦点保持验收失败' }
           python -B -X utf8 tests/chat_stream_render_smoke.py dist/windows/gangyiAI.exe verification/chat-stream-render
           if ($LASTEXITCODE -ne 0) { throw '导师和简明课堂增量显示、选区、尾片或终态排版验收失败' }
+          python -B -X utf8 tests/stream_exposure_pressure_smoke.py dist/windows/gangyiAI.exe verification/stream-exposure-pressure
+          if ($LASTEXITCODE -ne 0) { throw '流式展示保存请求积压、序号落库或上游间歇回归失败' }
       - name: 验收安装包和免安装版
         shell: pwsh
         run: |
@@ -206,7 +216,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.windows_only && !inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.windows_only && !inputs.prompt_build_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -280,8 +290,63 @@ jobs:
           wait "$pid"
           trap - EXIT
 
+  cloze-core:
+    if: ${{ inputs.cloze_core_diagnostic }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: 获取与产品相同版本的JSON头文件
+        uses: actions/checkout@v4
+        with:
+          repository: nlohmann/json
+          ref: 9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03
+          path: cloze-json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 生成核心及活动摘要依赖的实际资料头
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          root=Path.cwd()
+          project=root/'verification/cloze-core/source'
+          (project/'public').mkdir(parents=True)
+          datasets=[('PeriodicElements','periodic-elements-data.js'),('LewisMolecules','lewis-molecules-data.js'),('CirculationData','circulation-data.js'),('ClozeExample','cloze-example-data.js')]
+          cmake='cmake_minimum_required(VERSION 3.20)\nproject(cloze_core NONE)\n'
+          for module,filename in datasets:
+              shutil.copy2(root/'public'/filename,project/'public'/filename)
+              cmake+=f'include("{(root/"cmake"/(module+".cmake")).as_posix()}")\n'
+          (project/'CMakeLists.txt').write_text(cmake,encoding='utf-8')
+          PY
+          cmake -S verification/cloze-core/source -B verification/cloze-core/build
+      - name: 完形绑定及活动摘要普通运行与ASan、UBSan
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -Iinclude -Icloze-json/include -Iverification/cloze-core/build/generated tests/interactive_cloze_tests.cpp -o verification/cloze-core/cloze-normal
+          verification/cloze-core/cloze-normal
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Wpedantic -Werror -Iinclude -Icloze-json/include -Iverification/cloze-core/build/generated tests/interactive_cloze_tests.cpp -o verification/cloze-core/cloze-sanitize
+          verification/cloze-core/cloze-sanitize
+      - name: 完形JS与唯一例文构建保护
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/interactive_cloze_tests.cjs
+          python -B -X utf8 tests/cloze_example_build_tests.py -v
+
   circulation-core:
-    if: ${{ inputs.circulation_core_diagnostic }}
+    if: ${{ !inputs.cloze_core_diagnostic && inputs.circulation_core_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -332,7 +397,7 @@ jobs:
           python -B -X utf8 tests/circulation_data_build_tests.py -v
 
   map-core:
-    if: ${{ !inputs.circulation_core_diagnostic && inputs.map_core_diagnostic }}
+    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && inputs.map_core_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -370,7 +435,7 @@ jobs:
           python -B -X utf8 tests/geography_assets_tests.py -v
 
   prompt-build:
-    if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && inputs.prompt_build_diagnostic }}
     strategy:
       matrix:
         os: [ubuntu-24.04, windows-2022]
@@ -385,7 +450,7 @@ jobs:
         run: python -B -X utf8 tests/teaching_prompt_build_tests.py -v
 
   release:
-    if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
     needs: [windows, linux]
     runs-on: ubuntu-24.04
     permissions:

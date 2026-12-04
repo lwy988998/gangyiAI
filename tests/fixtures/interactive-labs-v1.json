@@ -3962,6 +3962,74 @@
         "sameRelativeOxygen": true,
         "sameFlowDirection": false
       }
+    },
+    {
+      "config": {
+        "type": "cloze_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "choices": [
+          "because",
+          "and"
+        ],
+        "reasons": [
+          "原因",
+          "补充"
+        ],
+        "focusedGap": 1
+      },
+      "expected": {
+        "filledCount": 2,
+        "gapCount": 2,
+        "allFilled": true,
+        "correctness": null,
+        "passageWithChoices": "I stayed home because it was raining, and I finished my reading.",
+        "dataKind": "self_authored_teaching_example"
+      }
+    },
+    {
+      "config": {
+        "type": "cloze_lab",
+        "datasetId": "course_cloze",
+        "sourceLabel": "课堂上传片段（协议示例）",
+        "fragments": [
+          "Lena opened the book ",
+          " she wanted to review, ",
+          " the bus was noisy."
+        ],
+        "options": [
+          {
+            "id": "a",
+            "text": "because"
+          },
+          {
+            "id": "b",
+            "text": "although"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "choices": [
+          "a",
+          null
+        ],
+        "reasons": [
+          "it gives a reason",
+          ""
+        ],
+        "focusedGap": 0
+      },
+      "expected": {
+        "filledCount": 1,
+        "allFilled": false,
+        "correctness": null,
+        "passageWithChoices": "Lena opened the book because she wanted to review, [未选择] the bus was noisy.",
+        "dataKind": "course_provided_text_not_verified"
+      }
     }
   ],
   "invalidHistoryConfigs": [

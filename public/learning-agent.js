@@ -79,36 +79,59 @@
   // 【逐行批注】 声明前端变量 evaluationExposures，保存本行计算出的数据或对象。
   const evaluationExposures = new Map(), evaluationBodies = new Map();
   // 【逐行批注】 声明前端变量 shownMessages，保存本行计算出的数据或对象。
-  const shownMessages = new Map(); let exposureTimer;
+  const shownMessages = new Map(); let exposureTimer, exposureFlush;
   // 【逐行批注】 声明前端变量 completeMessages，保存本行计算出的数据或对象。
   const completeMessages = new Map(), displayBodies = new Map();
-  // 【逐行批注】 声明前端变量 flushExposure，保存本行计算出的数据或对象。
+  const hasPendingExposure = () => evaluationExposures.size || sectionExposures.size || exposures.size;
+  const saveExposureEntries = async (entries, save) => {
+    // 某一项失败时仍等其余在途项结束，避免提前释放批次后重发尚未完成的请求。
+    const results = await Promise.allSettled(entries.map(save));
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason;
+  };
+
+  // 只合并展示记录的后台写入，不延迟分片接收和正文绘制。持续输出也不能一直推迟保存。
+  function scheduleExposureFlush() {
+    if (exposureTimer != null || exposureFlush || !hasPendingExposure()) return;
+    exposureTimer = setTimeout(() => {
+      exposureTimer = null;
+      flushExposureBatch().catch(() => { /* 保留未确认记录，下次显示、提交或离开页面时继续保存。 */ });
+    }, 400);
+  }
+
+  function flushExposureBatch() {
+    // 所有自动保存和提交前保存共用一个在途批次，不能重复并发写入同一批展示记录。
+    if (exposureFlush) return exposureFlush;
+    let succeeded = false;
+    const save = async () => {
+      await saveExposureEntries([...evaluationExposures], async ([lessonId, evaluations]) => {
+        await request('/api/learn/exposure', {lessonId, evaluations: [...evaluations.values()]});
+        if (evaluationExposures.get(lessonId) === evaluations) evaluationExposures.delete(lessonId);
+      });
+      await saveExposureEntries([...sectionExposures], async ([lessonId, sections]) => {
+        await request('/api/learn/exposure', {lessonId, sections: [...sections.values()]});
+        if (sectionExposures.get(lessonId) === sections) sectionExposures.delete(lessonId);
+      });
+      await saveExposureEntries([...exposures], async ([taskId, value]) => {
+        await request('/api/learn/exposure', {taskId, seq:value.seq,
+          displayedSequences:[...value.displayedSequences], completeSequences:[...(value.completeSequences || [])]});
+        // 保存期间新增的序号、完整阅读范围和新版板块留给下一批，不能被旧回执清掉。
+        if (exposures.get(taskId) === value) exposures.delete(taskId);
+      });
+    };
+    exposureFlush = save().then(() => { succeeded = true; }).finally(() => {
+      exposureFlush = null;
+      if (succeeded) scheduleExposureFlush();
+    });
+    return exposureFlush;
+  }
+
   const flushExposure = async () => {
-    // 【逐行批注】 计算右侧结果并更新 await Promise.all([...evaluationExposures].m…，改变页面或请求状态。
-    await Promise.all([...evaluationExposures].map(async ([lessonId, evaluations]) => {
-      // 【逐行批注】 调用 request 执行页面交互或数据处理：await request('/api/learn/exposure', {lessonId, evaluations: [...eval…。
-      await request('/api/learn/exposure', {lessonId, evaluations: [...evaluations.values()]});
-      // 【逐行批注】 判断条件 (evaluationExposures.get(lessonId) === evaluations) evaluationEx…，成立时执行对应逻辑。
-      if (evaluationExposures.get(lessonId) === evaluations) evaluationExposures.delete(lessonId);
-    // 【逐行批注】 执行当前前端表达式：}));。
-    }));
-    // 【逐行批注】 计算右侧结果并更新 await Promise.all([...sectionExposures].map(…，改变页面或请求状态。
-    await Promise.all([...sectionExposures].map(async ([lessonId, sections]) => {
-      // 【逐行批注】 调用 request 执行页面交互或数据处理：await request('/api/learn/exposure', {lessonId, sections: [...section…。
-      await request('/api/learn/exposure', {lessonId, sections: [...sections.values()]});
-      // 【逐行批注】 判断条件 (sectionExposures.get(lessonId) === sections) sectionExposures.d…，成立时执行对应逻辑。
-      if (sectionExposures.get(lessonId) === sections) sectionExposures.delete(lessonId);
-    // 【逐行批注】 执行当前前端表达式：}));。
-    }));
-    // 【逐行批注】 计算右侧结果并更新 await Promise.all([...exposures].map(async (…，改变页面或请求状态。
-    await Promise.all([...exposures].map(async ([taskId, value]) => {
-      // 【逐行批注】 调用 request 执行页面交互或数据处理：await request('/api/learn/exposure', { taskId, seq: value.seq, displa…。
-      await request('/api/learn/exposure', { taskId, seq: value.seq, displayedSequences: [...value.displayedSequences], completeSequences:[...(value.completeSequences || [])] });
-      // 【逐行批注】 判断条件 (exposures.get(taskId) === value) exposures.delete(taskId);，成立时执行对应逻辑。
-      if (exposures.get(taskId) === value) exposures.delete(taskId);
-    // 【逐行批注】 执行当前前端表达式：}));。
-    }));
-  // 【逐行批注】 执行当前前端表达式：};。
+    clearTimeout(exposureTimer); exposureTimer = null;
+    // 提交要先等待旧批次，再保存调用时仍待确认的记录；后台合并不能越过这道屏障。
+    if (exposureFlush) await exposureFlush;
+    clearTimeout(exposureTimer); exposureTimer = null;
+    await flushExposureBatch();
   };
   // 正文逐段进入视区才累计，不能因标题或卡片边缘可见就确认整段示范。
   // 【逐行批注】 定义函数 displayCoverage，封装可复用的前端行为。
@@ -196,8 +219,7 @@
     pending.set(record.id,{id:record.id, feedback:record.feedback, complete:state.complete});
     // 【逐行批注】 执行当前前端表达式：evaluationExposures.set(lessonId,pending);。
     evaluationExposures.set(lessonId,pending);
-    // 【逐行批注】 计算右侧结果并更新 flushExposure().catch(()，改变页面或请求状态。
-    flushExposure().catch(()=>{ /* 下次提交或页面离开前保留未确认的可见反馈。 */ });
+    scheduleExposureFlush();
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 定义函数 watch，封装可复用的前端行为。
@@ -406,8 +428,7 @@
       // 【逐行批注】 执行当前前端表达式：handlers.onState?.(task);。
       if (stream.settle(task.status)) handlers.onContent?.(stream.values());
       handlers.onState?.({...task, publicStreams:stream.values()});
-      // 【逐行批注】 计算右侧结果并更新 flushExposure().catch(()，改变页面或请求状态。
-      flushExposure().catch(() => { /* 下一次学生提交前再次保存已展示序号。 */ });
+      scheduleExposureFlush();
       // 软件退出产生的暂停会在新进程接续，页面继续读取同一任务。
       if (task.status === 'paused' && task.pauseReason === 'shutdown') {
         schedulePoll(400);
@@ -663,11 +684,7 @@
       const completeSequences=new Set(previous?.completeSequences || []); freshComplete.forEach(sequence=>completeSequences.add(sequence));
       // 【逐行批注】 执行当前前端表达式：exposures.set(taskId, {...previous,seq: Math.max(seq, previous?.seq || 0), displayedSeque…。
       exposures.set(taskId, {...previous,seq: Math.max(seq, previous?.seq || 0), displayedSequences,completeSequences});
-      // 【逐行批注】 计算右侧结果并更新 clearTimeout(exposureTimer); exposureTimer，改变页面或请求状态。
-      clearTimeout(exposureTimer); exposureTimer = setTimeout(() => flushExposure().catch(() => {
-        /* 网络恢复或下次提交时继续保存，未确认的已读队列仍保留。 */
-      // 【逐行批注】 执行当前前端表达式：}), 400);。
-      }), 400);
+      scheduleExposureFlush();
     // 【逐行批注】 执行当前前端表达式：},。
     },
     // 【逐行批注】 调用 recordSections 执行页面交互或数据处理：recordSections(lessonId, sections) {。
@@ -686,8 +703,7 @@
       }
       // 【逐行批注】 执行当前前端表达式：sectionExposures.set(lessonId, saved);。
       sectionExposures.set(lessonId, saved);
-      // 【逐行批注】 计算右侧结果并更新 flushExposure().catch(()，改变页面或请求状态。
-      flushExposure().catch(() => { /* 学生提交前再次保存已展示板块。 */ });
+      scheduleExposureFlush();
     // 【逐行批注】 执行当前前端表达式：},。
     },
     // 【逐行批注】 计算右侧结果并更新 submit: async event，改变页面或请求状态。

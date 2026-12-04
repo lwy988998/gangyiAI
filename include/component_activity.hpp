@@ -71,6 +71,16 @@ inline nlohmann::json checkedComponentActivities(const nlohmann::json& lesson, c
     return result;
 }
 
+// 完形记录的材料与理由会在每个按键快照中重复；只在摘要去除可定位的重复字段，完整轨迹仍供工具读取。
+inline nlohmann::json componentObservationSummary(nlohmann::json observation, bool stateAvailable) {
+    if (observation.value("resultSource", "") != "program_bound_text_and_selections") return observation;
+    for (const auto* field : {"sourceFragments", "wordBank", "passageWithChoices", "choices"}) observation.erase(field);
+    for (auto& gap : observation.at("gaps")) gap.erase("reason");
+    if (stateAvailable) observation.erase("reasons");
+    observation["summaryProjection"] = "cloze_bound_fields_v1";
+    return observation;
+}
+
 inline nlohmann::json componentActivitySummaries(const nlohmann::json& activities) {
     using Json = nlohmann::json;
     Json result = Json::object();
@@ -79,13 +89,24 @@ inline nlohmann::json componentActivitySummaries(const nlohmann::json& activitie
         const auto events = summary.at("events"); summary.erase("events");
         Json recent = Json::array();
         const auto begin = events.size() > 20 ? events.size() - 20 : 0;
-        for (std::size_t index = begin; index < events.size(); ++index) recent.push_back(events[index]);
+        for (std::size_t index = begin; index < events.size(); ++index) {
+            auto change = events[index];
+            change["observation"] = componentObservationSummary(change.at("observation"), true);
+            recent.push_back(std::move(change));
+        }
         summary["recentEvents"] = recent; summary["storedEvents"] = events.size();
         summary["detailsTool"] = "read_component_activity";
         summary["summaryTruncated"] = events.size() > 20;
         if (!events.empty()) {
-            summary["firstObserved"] = events.front().at("observation");
-            summary["lastObserved"] = events.back().at("observation");
+            summary["firstObserved"] = componentObservationSummary(events.front().at("observation"), false);
+            summary["lastObserved"] = componentObservationSummary(events.back().at("observation"), false);
+            if (events.back().at("observation").value("resultSource", "") == "program_bound_text_and_selections")
+                summary["observationProjection"] = {{"version", "cloze_bound_fields_v1"},
+                    {"fixedMaterial", "见本课保存的组件配置，或read_component_activity完整事件"},
+                    {"choices", "各观察gaps中的optionId与selectedText"},
+                    {"recentReasons", "同一事件state.reasons，按空位索引"},
+                    {"endpointReasons", "firstObserved或lastObserved的reasons，按空位索引"},
+                    {"fullDetailsTool", "read_component_activity"}};
         }
         summary["limitations"] = "记录反映浏览器上报并经程序校验的操作；不能单凭操作推断掌握、动机或成绩。";
         result[entry.key()] = summary;

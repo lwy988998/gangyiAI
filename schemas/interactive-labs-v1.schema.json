@@ -1366,6 +1366,156 @@
           ]
         }
       }
+    },
+    {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "cloze_lab"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "datasetId": {
+          "enum": [
+            "cloze-connectors-20261204-v1",
+            "course_cloze"
+          ]
+        },
+        "fragments": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 13,
+          "items": {
+            "type": "string",
+            "maxLength": 800
+          }
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,48}$"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            }
+          }
+        },
+        "allowReuse": {
+          "type": "boolean"
+        },
+        "sourceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "sourceUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "referenceUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "answer"
+            ]
+          },
+          {
+            "required": [
+              "answers"
+            ]
+          },
+          {
+            "required": [
+              "correctAnswer"
+            ]
+          },
+          {
+            "required": [
+              "correctAnswers"
+            ]
+          },
+          {
+            "required": [
+              "solution"
+            ]
+          },
+          {
+            "required": [
+              "solutions"
+            ]
+          },
+          {
+            "required": [
+              "score"
+            ]
+          },
+          {
+            "required": [
+              "expectedChoices"
+            ]
+          },
+          {
+            "required": [
+              "correctOptionIds"
+            ]
+          },
+          {
+            "required": [
+              "assessmentCriteria"
+            ]
+          }
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "datasetId"
+            ],
+            "properties": {
+              "datasetId": {
+                "const": "course_cloze"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "fragments",
+              "options",
+              "sourceLabel"
+            ]
+          }
+        }
+      ]
     }
   ]
 }
