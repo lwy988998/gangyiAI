@@ -59,6 +59,13 @@ inline nlohmann::json interactiveCapabilities() {
            {"units","kg、m、m/s、m/s²、J"},{"potential","只计恒定重力势能，不含弹簧"},
            {"energyFeasible","只是能量必要条件，不保证路线、方向或时间；不足时动能和速率为null"},
            {"negativeWorkIsAllHeat",false},{"measurementOrMastery",false},{"trajectoryRotationCollision",false}}}},
+        {{"type","lewis_lab"},{"subject","化学"},{"purpose","七种注册中性分子的共享电子对、孤电子对和形式电荷记账探索"},
+         {"limits",{{"moleculeIds",{"h2","n2","o2","h2o","nh3","ch4","co2"}},{"datasetId",kLewisMoleculesId},
+           {"sharedPairsPerConnection",{0,3}},{"lonePairsPerAtom",{0,4}},{"atomsAndConnections","按注册分子固定，零共享对只是记账尝试"},
+           {"shellTargets","H为2，当前C/N/O为8；不是所有化学物质的普遍判据"},
+           {"formalCharge","均分成键电子的记账量，不是实际电荷或氧化数"},
+           {"consistentDoesNotProve","唯一结构、稳定性、真实存在、空间构型、极性或掌握"},
+           {"ionsRadicalsResonanceOrbitalReactionPrediction",false}}}},
         {{"type","ecology_lab"},{"subject","生物"},{"purpose","单链营养级生产能量与逐级假设效率比较"},
          {"limits",{{"levels",{2,5}},{"producerEnergy",{0,1000000}},{"energyUnit","kJ/(m²·年)"},
            {"transferPercents","levels减一项，0至100整数；极端值仅作计算边界"},{"dataKind","illustrative_not_observed"},
@@ -101,7 +108,7 @@ inline nlohmann::json interactiveCapabilities() {
         item["recovery"] = "按课时、组件、内容版本保存合法状态；版本变化时不声称完整恢复";
         result.push_back(std::move(item));
     }
-    return {{"schemaVersion",1},{"revision","2026-11-28-r9"},{"components",result},
+    return {{"schemaVersion",1},{"revision","2026-12-04-lewis-v1"},{"components",result},
         {"unsupportedBehavior","使用文字回退并说明限制，不生成或执行任意组件代码"}};
 }
 

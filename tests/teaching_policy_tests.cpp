@@ -28,7 +28,7 @@ int main() {
     assert(accuracyRule.find("元素数相同只能排除真包含，不能仅凭个数断言集合相等") != std::string::npos);
     // 检查真正编译的模块正文，防止文末补充留在源文件却被构建提取截掉。
     const std::string componentRules = teachingPromptModule("components/component-selector").body;
-    for (const auto* capability : {"course_station", "ecology_lab", "mode:selection", "course_events", "energy_lab"})
+    for (const auto* capability : {"course_station", "ecology_lab", "mode:selection", "course_events", "energy_lab", "lewis_lab"})
         assert(componentRules.find(capability) != std::string::npos);
     assert(componentRules.find("energyFeasible只表示能量必要条件") != std::string::npos);
     const auto feedback = selectTeachingPolicy(context, false, true);

@@ -142,6 +142,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '生态能量状态回传、活动读取和重启恢复失败' }
           python -B -X utf8 tests/energy_classroom_smoke.py dist/windows/gangyiAI.exe verification/energy-classroom
           if ($LASTEXITCODE -ne 0) { throw '机械能预算、不可行空值、活动读取和重启恢复失败' }
+          python -B -X utf8 tests/lewis_classroom_smoke.py dist/windows/gangyiAI.exe verification/lewis-classroom
+          if ($LASTEXITCODE -ne 0) { throw 'Lewis电子记账、形式电荷、活动读取和重启恢复失败' }
           python -B -X utf8 tests/climate_classroom_smoke.py dist/windows/gangyiAI.exe verification/climate-station-classroom
           if ($LASTEXITCODE -ne 0) { throw '站点月数据来源、缺测处理和重启恢复失败' }
           python tests/startup_browser_smoke.py
