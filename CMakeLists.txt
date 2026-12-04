@@ -146,6 +146,7 @@ set(CROW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CROW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 # 【逐行批注】 执行 CMake 构建配置：FetchContent_MakeAvailable(Crow nlohmann_json)。
 FetchContent_MakeAvailable(Crow nlohmann_json)
+include(cmake/PatchCrowWebsocketRegistry.cmake)
 # 延迟响应会清空持有连接的完成回调；发送期间必须另持有连接，避免提前析构。
 # 【逐行批注】 设置构建变量或源码列表：set(crowHttpHeader "${crow_SOURCE_DIR}/include/crow/http_connection.h")。
 set(crowHttpHeader "${crow_SOURCE_DIR}/include/crow/http_connection.h")
@@ -591,6 +592,15 @@ if(BUILD_TESTING)
     target_link_libraries(agent-stream-tests PRIVATE nlohmann_json::nlohmann_json)
     # 【逐行批注】 注册自动化测试：add_test(NAME agent-stream COMMAND agent-stream-tests)。
     add_test(NAME agent-stream COMMAND agent-stream-tests)
+
+    add_executable(crow-websocket-registry-tests tests/crow_websocket_registry_tests.cpp)
+    target_link_libraries(crow-websocket-registry-tests PRIVATE Crow::Crow)
+    if(MINGW)
+        target_link_libraries(crow-websocket-registry-tests PRIVATE ws2_32 mswsock)
+        target_link_options(crow-websocket-registry-tests PRIVATE -static-libgcc -static-libstdc++)
+    endif()
+    add_test(NAME crow-websocket-registry COMMAND crow-websocket-registry-tests)
+    set_tests_properties(crow-websocket-registry PROPERTIES TIMEOUT 30)
     # 【逐行批注】 声明可执行程序目标：add_executable(learning-agent-tests tests/learning_agent_tests.cpp src/deep_course.cpp sr…。
     add_executable(learning-agent-tests tests/learning_agent_tests.cpp src/deep_course.cpp src/learning_agent.cpp src/learning_library.cpp src/library_io.cpp src/independent_chat.cpp src/exam_explanation.cpp src/exam_sources.cpp
         # 【逐行批注】 执行 CMake 构建配置：src/agent_stream.cpp src/agent_preferences.cpp src/agent_lessons.cpp src/agent_profiles.c…。

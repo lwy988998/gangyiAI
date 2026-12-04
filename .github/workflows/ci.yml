@@ -12,13 +12,17 @@ on:
         description: '仅诊断 Linux Sanitizer 主控接口，不重复 Windows 验收'
         type: boolean
         default: false
+      linux_socket_diagnostic:
+        description: '仅检查 Linux Sanitizer 连接注册表与跨进程恢复'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   windows:
-    if: ${{ !inputs.linux_api_diagnostic }}
+    if: ${{ !inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -174,16 +178,16 @@ jobs:
       - name: 安装连续对话验收依赖
         run: python -m pip install websockets==15.0.1
       - name: 编译 Linux 服务
-        if: ${{ !inputs.linux_api_diagnostic }}
+        if: ${{ !inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic }}
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
           -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Werror"
           && cmake --build build --parallel 2
       - name: 运行 Linux 单元测试
-        if: ${{ !inputs.linux_api_diagnostic }}
+        if: ${{ !inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic }}
         run: ctest --test-dir build --output-on-failure
       - name: 验收 Linux 运行时接口
-        if: ${{ !inputs.linux_api_diagnostic }}
+        if: ${{ !inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic }}
         run: python3 scripts/test_linux_runtime.py ./build/gangyiAI
       - name: 编译并运行 Sanitizer 测试
         env:
@@ -191,11 +195,15 @@ jobs:
           UBSAN_OPTIONS: halt_on_error=1
           GANGYI_API_SMOKE_TRACE: '1'
           GANGYI_API_SMOKE_LOG_DIR: ${{ github.workspace }}/verification/linux-api-diagnostic
+          GANGYI_RECOVERY_SMOKE_LOG_DIR: ${{ github.workspace }}/verification/linux-api-diagnostic
         run: |
           cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
             -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
-          if [ '${{ inputs.linux_api_diagnostic }}' = 'true' ]; then
+          if [ '${{ inputs.linux_socket_diagnostic }}' = 'true' ]; then
+            cmake --build build-sanitize --target gangyiAI crow-websocket-registry-tests --parallel 2
+            ctest --test-dir build-sanitize -R '^(crow-websocket-registry|learning-agent-recovery)$' --verbose --output-on-failure
+          elif [ '${{ inputs.linux_api_diagnostic }}' = 'true' ]; then
             cmake --build build-sanitize --target gangyiAI --parallel 2
             ctest --test-dir build-sanitize -R '^learning-agent-api$' --verbose --output-on-failure
           else
@@ -212,7 +220,7 @@ jobs:
             build-sanitize/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
       - name: 健康检查与优雅关闭
-        if: ${{ !inputs.linux_api_diagnostic }}
+        if: ${{ !inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic }}
         shell: bash
         run: |
           set -euo pipefail
