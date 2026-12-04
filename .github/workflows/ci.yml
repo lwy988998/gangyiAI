@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      stream_cadence_diagnostic:
+        description: '仅运行分片计时与HTTP客户端专项，不重跑产品及学科'
+        type: boolean
+        default: false
       activity_pages_diagnostic:
         description: '仅验证活动详情字节分页与单条数据库读取，不重复课堂及学科测试'
         type: boolean
@@ -45,8 +49,11 @@ permissions:
   contents: read
 
 jobs:
+  stream-cadence:
+    if: ${{ inputs.stream_cadence_diagnostic }}
+    uses: ./.github/workflows/stream-diagnostics.yml
   activity-pages:
-    if: ${{ inputs.activity_pages_diagnostic }}
+    if: ${{ !inputs.stream_cadence_diagnostic && inputs.activity_pages_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -75,7 +82,7 @@ jobs:
             "verification/activity-pages/db-$mode"
           done
   windows:
-    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
+    if: ${{ !inputs.stream_cadence_diagnostic && !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -253,7 +260,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.windows_only && !inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.stream_cadence_diagnostic && !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.windows_only && !inputs.prompt_build_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -328,7 +335,7 @@ jobs:
           trap - EXIT
 
   cloze-core:
-    if: ${{ !inputs.activity_pages_diagnostic && inputs.cloze_core_diagnostic }}
+    if: ${{ !inputs.stream_cadence_diagnostic && !inputs.activity_pages_diagnostic && inputs.cloze_core_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -383,7 +390,7 @@ jobs:
           python -B -X utf8 tests/cloze_example_build_tests.py -v
 
   circulation-core:
-    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && inputs.circulation_core_diagnostic }}
+    if: ${{ !inputs.stream_cadence_diagnostic && !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && inputs.circulation_core_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -434,7 +441,7 @@ jobs:
           python -B -X utf8 tests/circulation_data_build_tests.py -v
 
   map-core:
-    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && inputs.map_core_diagnostic }}
+    if: ${{ !inputs.stream_cadence_diagnostic && !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && inputs.map_core_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -472,7 +479,7 @@ jobs:
           python -B -X utf8 tests/geography_assets_tests.py -v
 
   prompt-build:
-    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.stream_cadence_diagnostic && !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && inputs.prompt_build_diagnostic }}
     strategy:
       matrix:
         os: [ubuntu-24.04, windows-2022]
@@ -487,7 +494,7 @@ jobs:
         run: python -B -X utf8 tests/teaching_prompt_build_tests.py -v
 
   release:
-    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !inputs.stream_cadence_diagnostic && !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
     needs: [windows, linux]
     runs-on: ubuntu-24.04
     permissions:
