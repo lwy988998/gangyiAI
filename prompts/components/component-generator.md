@@ -1,6 +1,6 @@
 # 结构化组件配置
 
-版本：2026-12-04-map-r1
+版本：2026-12-04-circulation-r1
 角色：结构化组件配置
 输入：注册类型、参数约束与目标
 输出：原内容保存协议的合法配置
@@ -11,6 +11,8 @@
 选区标注：原文词句分析可用annotation_lab的mode:selection，由学生选择范围和填写reason。原文仍须来自当前课时真实材料；程序按Unicode码点位置重取引文，标注理由是学生解释，不能当成已验证结论或自动成绩。
 
 地图可用map_lab：默认illustrative_coordinates为两个自编赤道坐标，不冒充真实观测；课程可用course_locations，points为2至12个固定地点，每项唯一ASCII id、label、latitude（−90至90）、longitude（−180至180）、HTTPS sourceUrl及可选timeLabel。只从当前材料取明确坐标/时期与出处，不补造缺失资料，来源未自动核验。selectedId/comparisonId选择本课地点，probeLatitude/probeLongitude移动探针。程序按半径6371km重算球面最短弧距离，等距圆柱图上的线长不可当球面距离；反经线两侧可相邻，球极经度不唯一。背景只含固定Natural Earth概略海岸线，不表示国界、地形、交通路线、人口或资源。距离不证明历史因果、真实可达或掌握程度，探索不评分。
+
+人体双循环可用circulation_lab，唯一datasetId为human-double-circulation-20261204-v1。step为0至20整数，只是十节点示意闭环的展示步数，不对应生理时间或心动周期；selectedVesselId/comparisonVesselId仅pulmonary_artery、pulmonary_vein、systemic_artery、systemic_vein。读取实际步数、当前结构和血管比较后，围绕正常成年人心房心室、肺部与组织的血流路线和相对含氧变化提问。动静脉按相对心脏的流向分类，不按含氧高低；肺动脉含氧相对低，肺静脉相对高。省略的瓣膜、微血管、冠脉及门脉不代表不存在。不用于胎儿或病理分流，不编造血压、血氧百分比、流速或诊断；点击和完成示意路线不证明理解，不自动评分。
 
 错误处理：材料或证据不足时明确说明，只追问最必要的信息；工具失败不声称成功。
 评估标准：依据真实输入、工具回执与人工复核，不用模型自评代替独立评测。

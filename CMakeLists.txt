@@ -8,6 +8,7 @@ project(gangyiAI VERSION 5.7.2 LANGUAGES C CXX)
 include(cmake/TeachingPrompts.cmake)
 include(cmake/PeriodicElements.cmake)
 include(cmake/LewisMolecules.cmake)
+include(cmake/CirculationData.cmake)
 include(cmake/GeographyAssets.cmake)
 
 # 【逐行批注】 根据构建条件选择配置：if(WIN32)。
@@ -537,6 +538,10 @@ if(BUILD_TESTING)
     target_include_directories(interactive-lewis-tests PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(interactive-lewis-tests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME interactive-lewis COMMAND interactive-lewis-tests)
+    add_executable(interactive-circulation-tests tests/interactive_circulation_tests.cpp)
+    target_include_directories(interactive-circulation-tests PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(interactive-circulation-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME interactive-circulation COMMAND interactive-circulation-tests)
     add_executable(interactive-map-tests tests/interactive_map_tests.cpp)
     target_include_directories(interactive-map-tests PRIVATE include)
     target_link_libraries(interactive-map-tests PRIVATE nlohmann_json::nlohmann_json)
@@ -865,7 +870,7 @@ if(BUILD_TESTING)
     find_program(GANGYI_NODE_EXECUTABLE NAMES node)
     # 【逐行批注】 根据构建条件选择配置：if(GANGYI_NODE_EXECUTABLE)。
     if(GANGYI_NODE_EXECUTABLE)
-        add_test(NAME interactive-labs-js COMMAND ${GANGYI_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_labs_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_wave_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_periodic_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_map_tests.cjs)
+        add_test(NAME interactive-labs-js COMMAND ${GANGYI_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_labs_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_wave_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_periodic_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_map_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_circulation_tests.cjs)
         # 【逐行批注】 注册自动化测试：add_test(NAME chat-links COMMAND ${GANGYI_NODE_EXECUTABLE}。
         add_test(NAME chat-links COMMAND ${GANGYI_NODE_EXECUTABLE}
             # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/tests/chat_link_tests.cjs)。
@@ -907,6 +912,8 @@ if(BUILD_TESTING)
     endif()
     # 【逐行批注】 根据构建条件选择配置：if(Python3_Interpreter_FOUND)。
     if(Python3_Interpreter_FOUND)
+        add_test(NAME circulation-data-build COMMAND ${Python3_EXECUTABLE} -B -X utf8
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/circulation_data_build_tests.py)
         add_test(NAME geography-assets COMMAND ${Python3_EXECUTABLE} -B -X utf8
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/geography_assets_tests.py)
         add_test(NAME teaching-prompt-build COMMAND ${Python3_EXECUTABLE} -B -X utf8

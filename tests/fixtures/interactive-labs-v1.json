@@ -3922,6 +3922,46 @@
         "dataKind": "course_provided_not_verified",
         "projection": "equirectangular_illustration"
       }
+    },
+    {
+      "config": {
+        "type": "circulation_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "step": 3,
+        "selectedVesselId": "pulmonary_artery",
+        "comparisonVesselId": "pulmonary_vein"
+      },
+      "expected": {
+        "withinLoopStep": 3,
+        "completedSchematicLoops": 0,
+        "sameVesselKind": false,
+        "sameRelativeOxygen": false,
+        "oxygenationDefinesVesselKind": false,
+        "bloodOxygenPercent": null,
+        "elapsedPhysiologicalSeconds": null
+      }
+    },
+    {
+      "config": {
+        "type": "circulation_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "step": 20,
+        "selectedVesselId": "pulmonary_vein",
+        "comparisonVesselId": "systemic_artery"
+      },
+      "expected": {
+        "withinLoopStep": 0,
+        "completedSchematicLoops": 2,
+        "sameVesselKind": false,
+        "sameRelativeOxygen": true,
+        "sameFlowDirection": false
+      }
     }
   ],
   "invalidHistoryConfigs": [

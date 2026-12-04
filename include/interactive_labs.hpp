@@ -5,6 +5,7 @@
 #include "interactive_energy.hpp"
 #include "interactive_lewis.hpp"
 #include "interactive_map.hpp"
+#include "interactive_circulation.hpp"
 #include "interactive_vectors.hpp"
 #include "interactive_equations.hpp"
 #include "interactive_statistics.hpp"
@@ -24,7 +25,7 @@
 namespace gangyi {
 
 inline bool isInteractiveLab(const std::string& type) {
-    return type == "map_lab" || type == "lewis_lab" || type == "energy_lab" || type == "ecology_lab" || type == "function_lab" || type == "circuit_lab" || type == "chemical_balance" || type == "motion_lab" || type == "number_line" || type == "vector_lab" || type == "equation_lab" || type == "statistics_lab" || type == "triangle_lab" || type == "wave_lab" || type == "periodic_lab" || isSubjectLab(type);
+    return type == "circulation_lab" || type == "map_lab" || type == "lewis_lab" || type == "energy_lab" || type == "ecology_lab" || type == "function_lab" || type == "circuit_lab" || type == "chemical_balance" || type == "motion_lab" || type == "number_line" || type == "vector_lab" || type == "equation_lab" || type == "statistics_lab" || type == "triangle_lab" || type == "wave_lab" || type == "periodic_lab" || isSubjectLab(type);
 }
 
 inline double labNumber(const nlohmann::json& value, double low, double high, bool integer = false) {
@@ -56,6 +57,7 @@ inline const ChemicalReaction& labReaction(const std::string& id) {
 inline nlohmann::json checkedLabConfig(const nlohmann::json& source) {
     using Json = nlohmann::json;
     const auto type = source.value("type", "");
+    if (type == "circulation_lab") return checkedCirculationConfig(source);
     if (type == "map_lab") return checkedMapConfig(source);
     if (type == "lewis_lab") return checkedLewisConfig(source);
     if (type == "energy_lab") return checkedEnergyConfig(source);
@@ -179,6 +181,7 @@ inline nlohmann::json labFunctionAnalysis(const nlohmann::json& checked) {
 inline nlohmann::json checkedLabObservation(const nlohmann::json& source,
                                            const nlohmann::json& state, int contentVersion) {
     using Json = nlohmann::json;
+    if (source.value("type", "") == "circulation_lab") return checkedCirculationObservation(source, state, contentVersion);
     if (source.value("type", "") == "map_lab") return checkedMapObservation(source, state, contentVersion);
     if (source.value("type", "") == "lewis_lab") return checkedLewisObservation(source, state, contentVersion);
     if (source.value("type", "") == "energy_lab") return checkedEnergyObservation(source, state, contentVersion);
