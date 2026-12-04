@@ -104,6 +104,7 @@ async function main(){
     assert.equal(f.result.states,1,'有效完成状态仍正常报告');
     // 【逐行批注】 执行当前前端表达式：assert.equal(f.result.events,1,'最后的有效反馈不会被取消保护丢弃');。
     assert.equal(f.result.events,1,'最后的有效反馈不会被取消保护丢弃');
+    f.fireNextTimer(); await drain(); await drain();
     // 【逐行批注】 执行当前前端表达式：assert.equal(f.result.requests,2,'实际展示的有效文字仍保存曝光');。
     assert.equal(f.result.requests,2,'实际展示的有效文字仍保存曝光');
     // 【逐行批注】 执行当前前端表达式：f.close();。
@@ -149,6 +150,7 @@ async function main(){
     await drain();
     assert.equal(f.result.states,3,'无需刷新即可收到重启后的终态');
     assert.equal(f.result.events,1);
+    await f.api.flushExposure();
     assert.equal(f.result.timers,0,'收到最终状态后停止轮询');
     f.close();
   }
@@ -184,6 +186,7 @@ async function main(){
     f.fireNextTimer();await drain();await drain();
     assert.equal(f.result.states,2,'不能等握手超时才继续读取已保存输出');
     assert.equal(f.result.events,1,'握手挂起时后续有效事件仍被投递');
+    await f.api.flushExposure();
     assert.equal(f.result.timers,0,'后备通道收到终态后清理握手和轮询定时器');
     assert.ok(socket.closed);f.close();
   }

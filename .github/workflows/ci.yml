@@ -165,6 +165,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '长回复正文、历史选择和停止焦点保持验收失败' }
           python -B -X utf8 tests/chat_stream_render_smoke.py dist/windows/gangyiAI.exe verification/chat-stream-render
           if ($LASTEXITCODE -ne 0) { throw '导师和简明课堂增量显示、选区、尾片或终态排版验收失败' }
+          python -B -X utf8 tests/stream_exposure_pressure_smoke.py dist/windows/gangyiAI.exe verification/stream-exposure-pressure
+          if ($LASTEXITCODE -ne 0) { throw '流式展示保存请求积压、序号落库或上游间歇回归失败' }
       - name: 验收安装包和免安装版
         shell: pwsh
         run: |
