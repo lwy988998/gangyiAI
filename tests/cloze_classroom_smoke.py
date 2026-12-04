@@ -121,11 +121,14 @@ def main(executable, output, multiple_choice=False):
                 wrong_scope = copy.deepcopy(payload)
                 wrong_scope['requestId'] = 'cloze-cross-gap-id'
                 wrong_scope['mediaState']['cloze-lab']['choices'] = ['a', 'b']
+                wrong_scope['componentActivities']['cloze-lab']['events'][-1]['state']['choices'] = ['a', 'b']
                 try:
                     api('/api/learning-agent/events', wrong_scope)
                     raise AssertionError('接受了只属于另一空位的标识')
                 except HTTPError as error:
-                    assert error.code in (400, 409) and '当前空位' in error.read().decode('utf-8')
+                    detail = error.read().decode('utf-8')
+                    (output / 'cross-gap-rejection.json').write_text(detail, encoding='utf-8')
+                    assert error.code in (400, 409) and '当前空位' in detail, detail
                 assert len(DeepFixture.calls) == calls
 
             # 连续编辑长理由，强制触发字节上限；必须保存完整当前状态而不是拒绝整个草稿。
@@ -161,7 +164,8 @@ def main(executable, output, multiple_choice=False):
             assert [gap['selectedText'] for gap in long_call['event']['mediaState']['cloze-lab']['gaps']] == ['because', 'although']
             long_activity = next(item['componentActivities']['cloze-lab'] for item in long_call['currentInputs'] if item.get('componentActivities', {}).get('cloze-lab'))
             assert long_activity['truncated'] is True and long_activity['lastObserved']['reasons'] == [long_first, long_second]
-            assert len(json.dumps(long_activity['recentEvents'], ensure_ascii=False, separators=(',', ':')).encode()) <= 32000
+            recent_summary_bytes = len(json.dumps(long_activity['recentEvents'], ensure_ascii=False, separators=(',', ':')).encode())
+            assert recent_summary_bytes <= 32000
             long_trace = read_trace()
             assert long_trace['events'][0]['observation']['reasons'] == [long_first, long_second]
             assert long_trace['events'][0]['observation']['sourceFragments'] == observed['sourceFragments']
@@ -238,6 +242,7 @@ def main(executable, output, multiple_choice=False):
     report = dict(passed=True, mode='multiple_choice' if multiple_choice else 'word_bank', paidModelRequests=0, mockAIOnly=True, programBoundOriginalText=True,
         reasonsAndNullChoicesInContext=True, fullActivityToolRead=True, compactSummaryKeepsReasonLocations=True,
         forgedMaterialAndScoreRejected=True, longReasonTraceBytes=trace_bytes, longTraceTruncated=True,
+        recentSummaryEncodedBytes=recent_summary_bytes, recentSummaryByteLimit=32000,
         unsubmittedDraftRestoredAfterSameDatabaseRestart=True, newBrowserInitialStorageEmpty=True,
         formalEvaluationsUnchanged=True, pageErrors=errors, executableSha256=sha256(Path(executable).read_bytes()).hexdigest())
     (output / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
