@@ -694,6 +694,16 @@ std::vector<LearningInteraction> Database::listInteractions() const {
     return rows;
 // 【逐行批注】 结束当前代码块。
 }
+std::optional<LearningInteraction> Database::getLearningInteraction(const std::string& id) const {
+    if (id.empty()) return {};
+    Stmt s(db_, "SELECT id,courseId,conversationId,subject,kind,payload,createdAt FROM LearningInteraction WHERE id=?");
+    text(s, 1, id);
+    const auto status = sqlite3_step(s.p);
+    check(status, db_, "read learning interaction");
+    if (status != SQLITE_ROW) return {};
+    return LearningInteraction{str(s.p,0),str(s.p,4),str(s.p,5),str(s.p,6),ostr(s.p,1),ostr(s.p,2),ostr(s.p,3)};
+}
+
 // 【逐行批注】 定义函数 Database::upsert，执行该函数声明的职责。
 bool Database::upsert(const ClassroomActivity& value) {
     // 【逐行批注】 计算右侧结果并写入 bool assessment，更新当前运行状态。

@@ -230,16 +230,28 @@ class DeepFixture(fixture.FixtureAI):
             actual = next(item for item in context['currentInputs'] if item.get('componentActivities'))
             component_id = next(iter(actual['componentActivities']))
             trace_offset = max(0, actual['componentActivities'][component_id]['storedEvents'] - 1) if getattr(type(self), 'read_latest_activity', False) else 0
+            trace_limit = getattr(type(self), 'component_activity_read_limit', 1)
             trace = next((item.get('result') for item in results if item.get('result', {}).get('componentId') == component_id), None)
+            traces = [item['result'] for item in results if item.get('result', {}).get('componentId') == component_id]
+            if getattr(type(self), 'component_activity_cursor_probe', False):
+                offsets = [0]
+                if traces:
+                    offsets += [traces[0]['nextOffset'], actual['componentActivities'][component_id]['storedEvents'] - 1]
+                if len(traces) < len(offsets):
+                    trace_offset = offsets[len(traces)]
+                    trace = None
+                else:
+                    trace = traces[0]
+                    trace_offset = 0
             if trace is None:
-                actions = [{'id': 'fixture-read-trace', 'tool': 'read_component_activity', 'args': {
+                actions = [{'id': 'fixture-read-trace-' + str(trace_offset), 'tool': 'read_component_activity', 'args': {
                     'lessonId': event['lessonId'], 'interactionId': actual['interactionId'],
-                    'componentId': component_id, 'offset': trace_offset, 'limit': 1}}]
+                    'componentId': component_id, 'offset': trace_offset, 'limit': trace_limit}}]
                 state, message = 'continue', ''
             else:
-                assert len(trace['events']) == 1 and trace['offset'] == trace_offset
+                assert 0 < len(trace['events']) <= trace_limit and trace['offset'] == trace_offset
                 assert trace['events'][0]['observation']['scoringEligible'] is False
-                type(self).calls.append({'traceRead': trace, 'requestId': event['requestId']})
+                type(self).calls.append({'traceRead': trace, 'tracePages': traces, 'requestId': event['requestId']})
                 state, message = 'waiting_student', '隔离夹具已通过实际工具读取本课活动；这不证明真实模型教学质量。'
         elif type(self).include_rounds and event['type'] == 'chat' and event.get('text') in (
             '带我做一轮集合关系练习', '再开始一轮集合关系练习'
@@ -406,6 +418,12 @@ class DeepFixture(fixture.FixtureAI):
                         if getattr(type(self), 'cloze_choice_lab', False):
                             cloze.update(mode='multiple_choice',gapOptions=[cloze.pop('options'),
                                 [{'id':'a','text':'although'},{'id':'c','text':'and'}]])
+                        if getattr(type(self), 'cloze_activity_page_stress', False):
+                            sentence = 'This is self-authored protocol material, not a teaching assessment. '
+                            cloze.update(mode='multiple_choice',sourceLabel='自编20空长原文（分页负载协议验证）',
+                                fragments=[(sentence*20)[:800]]+[(sentence*20)[:760] for _ in range(20)],
+                                gapOptions=[[{'id':'a','text':'word'+str(i)},{'id':'b','text':'other'+str(i)}] for i in range(20)])
+                            cloze.pop('options',None)
                         labs.append(cloze)
                     if getattr(type(self), 'map_lab', False):
                         labs.append({'id':'map-lab','type':'map_lab','title':'课程地点经纬度比较',
