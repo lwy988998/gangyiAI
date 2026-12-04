@@ -1443,7 +1443,8 @@
         "mode": {
           "enum": [
             "word_bank",
-            "multiple_choice"
+            "multiple_choice",
+            "free_text"
           ]
         },
         "gapOptions": {
@@ -1527,6 +1528,21 @@
             "required": [
               "assessmentCriteria"
             ]
+          },
+          {
+            "required": [
+              "expectedResponses"
+            ]
+          },
+          {
+            "required": [
+              "correctResponses"
+            ]
+          },
+          {
+            "required": [
+              "acceptedAnswers"
+            ]
           }
         ]
       },
@@ -1556,14 +1572,13 @@
             ],
             "properties": {
               "mode": {
-                "const": "multiple_choice"
+                "const": "free_text"
               }
             }
           },
           "then": {
             "required": [
-              "datasetId",
-              "gapOptions"
+              "datasetId"
             ],
             "properties": {
               "datasetId": {
@@ -1579,6 +1594,11 @@
                 },
                 {
                   "required": [
+                    "gapOptions"
+                  ]
+                },
+                {
+                  "required": [
                     "allowReuse"
                   ]
                 }
@@ -1586,30 +1606,67 @@
             }
           },
           "else": {
-            "not": {
+            "if": {
               "required": [
-                "gapOptions"
-              ]
-            },
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "datasetId"
-                  ],
-                  "properties": {
-                    "datasetId": {
-                      "const": "course_cloze"
-                    }
-                  }
-                },
-                "then": {
-                  "required": [
-                    "options"
-                  ]
+                "mode"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "multiple_choice"
                 }
               }
-            ]
+            },
+            "then": {
+              "required": [
+                "datasetId",
+                "gapOptions"
+              ],
+              "properties": {
+                "datasetId": {
+                  "const": "course_cloze"
+                }
+              },
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "options"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "allowReuse"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "gapOptions"
+                ]
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "required": [
+                      "datasetId"
+                    ],
+                    "properties": {
+                      "datasetId": {
+                        "const": "course_cloze"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "options"
+                    ]
+                  }
+                }
+              ]
+            }
           }
         }
       ]

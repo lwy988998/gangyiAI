@@ -137,5 +137,48 @@ int main() {
     assert(escapedSummary.at("recentEvents").dump().size() <= 32000);
     assert(!escapedSummary.at("recentEvents").back().at("observation").contains("sourceUrl"));
     assert(escapedSummary.at("lastObserved").at("reasons") == escapedState.at("reasons"));
-    std::cout << "完形双模式、46种共享选择、逐空标识、20空边界和摘要字节限制通过\n";
+    {
+        auto freeSource = course; freeSource.erase("options"); freeSource["mode"]="free_text";
+        auto input = empty; input["choices"]={" Has been ",u8"don't 🌱"}; input["reasons"]={"保留学生原话","理由二"};
+        const auto original=input;
+        const auto observed=gangyi::checkedClozeObservation(freeSource,input,3);
+        assert(input==original && observed.at("choices")==input.at("choices"));
+        assert(observed.at("gaps")[0].at("enteredText")==" Has been " && observed.at("gaps")[1].at("reason")=="理由二");
+        assert(observed.at("allFilled")==true && observed.at("correctness").is_null() && observed.at("scoringEligible")==false);
+        assert(!observed.contains("wordBank") && !observed.contains("gapOptions") && !observed.at("gaps")[0].contains("optionId"));
+        assert(observed.at("passageWithChoices")==u8"  Café 🌱\n Has been  <b>原文</b> don't 🌱。");
+        assert(gangyi::checkedClozeConfig(gangyi::checkedClozeConfig(freeSource))==gangyi::checkedClozeConfig(freeSource));
+        input["choices"]={nullptr,u8" \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000"};
+        const auto spaces=gangyi::checkedClozeObservation(freeSource,input,3);
+        assert(spaces.at("filledCount")==0 && spaces.at("allFilled")==false && spaces.at("gaps")[1].at("enteredText")==input["choices"][1]);
+        input["choices"]={"",nullptr};assert(gangyi::checkedClozeObservation(freeSource,input,3).at("filledCount")==0);
+        std::string limit;for(int index=0;index<30;++index)limit+=u8"🌱";
+        input["choices"]={limit,"<img src=x onerror=alert(1)>"};
+        assert(gangyi::checkedClozeObservation(freeSource,input,3).at("gaps")[1].at("enteredText")==input.at("choices")[1]);
+        for(const auto& bad:Json::array({limit+u8"🌱",std::string(121,'a'),"a\nb","a\tb","a\rb",u8"a\u0085b",u8"a\u2028b",u8"a\u2029b",true,42})){
+            auto invalid=input;invalid["choices"][0]=bad;bool rejected=false;
+            try{gangyi::checkedClozeObservation(freeSource,invalid,3);}catch(...){rejected=true;}assert(rejected);
+        }
+        for(const auto* key:{"options","gapOptions","allowReuse","expectedResponses","correctResponses","acceptedAnswers"}){
+            auto invalid=freeSource;invalid[key]=nullptr;bool rejected=false;
+            try{gangyi::checkedClozeConfig(invalid);}catch(...){rejected=true;}assert(rejected);
+        }
+        auto huge=freeSource;huge["fragments"]=Json::array();for(int index=0;index<21;++index)huge["fragments"].push_back(index==0?std::string(800,'p'):std::string(760,'q'));
+        auto many=empty;many["choices"]=Json::array();many["reasons"]=Json::array();many["focusedGap"]=19;
+        for(int index=0;index<20;++index){many["choices"].push_back(limit);many["reasons"].push_back(std::string(480,'r'));}
+        assert(gangyi::checkedClozeObservation(huge,many,3).at("filledCount")==20);
+        const Json record={{"events",{{{"seq",1},{"kind","change"},{"state",original},{"observation",observed}}}}};
+        const auto saved=record.dump();
+        const auto projected=gangyi::componentActivitySummaries(Json{{"free",record}}).at("free");
+        assert(projected.at("lastObserved").at("gaps")[0].at("enteredText")==original.at("choices")[0]);
+        assert(projected.at("recentEvents")[0].at("state").at("choices")==original.at("choices") && record.dump()==saved);
+        assert(!projected.at("lastObserved").contains("sourceFragments") && projected.at("recentEventByteLimit")==32000);
+        assert(projected.at("observationProjection").at("version")=="cloze_bound_fields_v3");
+        Json largeRecord={{"events",Json::array()}};const auto largeObserved=gangyi::checkedClozeObservation(huge,many,3);
+        for(int index=0;index<10;++index)largeRecord["events"].push_back({{"seq",index+1},{"kind","change"},{"state",many},{"observation",largeObserved}});
+        const auto summary=gangyi::componentActivitySummaries(Json{{"free",largeRecord}}).at("free");
+        assert(summary.at("recentEvents").dump().size()<=32000 && summary.at("summaryTruncated")==true);
+        assert(summary.at("lastObserved").at("gaps")[19].at("enteredText")==limit);
+    }
+    std::cout << "完形三模式、自由填写原字与空白、46种共享选择、20空及摘要限制通过\n";
 }

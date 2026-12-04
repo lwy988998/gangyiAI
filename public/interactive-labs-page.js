@@ -2,6 +2,8 @@
 (() => {
   'use strict';
   const examples={
+    cloze_free:{title:'结合前后文，写下你的词语',question:'在同一段自编材料中尝试填写单词或短语，再解释每个空位的理由。这里保留你的原始填写，填满后也不自动判分。',
+      config:{type:'cloze_lab',mode:'free_text',datasetId:'course_cloze',sourceLabel:'自编连词讨论（自由填写示例）',fragments:window.GangyiClozeExample.fragments}},
     cloze:{title:'结合上下文，说明选词理由',question:'先读空位前后文，再比较because、and、but和although。选择后说明你的想法；本组件不存放或显示标准答案。',config:{type:'cloze_lab'}},
     cloze_choice:{title:'每个空位，分别比较候选词',question:'这是同一段自编材料的另一种探索：每个空位都有自己的候选组。结合前后文解释选择，填满后也不自动判分。',
       config:{type:'cloze_lab',mode:'multiple_choice',datasetId:'course_cloze',sourceLabel:'自编连词讨论（逐空独立候选示例）',

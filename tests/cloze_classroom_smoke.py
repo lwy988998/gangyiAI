@@ -15,11 +15,21 @@ from deep_course_integration_smoke import DeepFixture
 from browser_api_wait import wait_for_api
 
 
-def main(executable, output, multiple_choice=False):
+def main(executable, output, multiple_choice=False, free_text=False):
     output.mkdir(parents=True, exist_ok=False)
     DeepFixture.include_labs = True
     DeepFixture.cloze_lab = True
     DeepFixture.cloze_choice_lab = multiple_choice
+    DeepFixture.cloze_free_text_lab = free_text
+    DeepFixture.cloze_free_text_rule_seen = False
+    assert not (multiple_choice and free_text)
+    mode = "free_text" if free_text else "multiple_choice" if multiple_choice else "word_bank"
+    noun = "填写" if free_text else "选择"
+    first_choice = " Because " if free_text else "a"
+    second_choice = " Although " if free_text else "a" if multiple_choice else "b"
+    unsubmitted_second = " New attempt " if free_text else "a"
+    def choose(control, value):
+        control.fill(value) if free_text else control.select_option(value)
     DeepFixture.read_latest_activity = True
     fixture.FixtureAI = DeepFixture
     errors, restarted, log = [], None, None
@@ -57,16 +67,16 @@ def main(executable, output, multiple_choice=False):
             page.goto(info['base'] + '/deep-course?' + query)
             page.wait_for_function(ready)
             lab = page.locator('[data-media-id=cloze-lab]').first
-            first = lab.get_by_role('combobox', name='第1空', exact=True)
-            second = lab.get_by_role('combobox', name='第2空', exact=True)
+            first = lab.get_by_role('textbox' if free_text else 'combobox', name='第1空', exact=True)
+            second = lab.get_by_role('textbox' if free_text else 'combobox', name='第2空', exact=True)
             focus = lab.get_by_role('combobox', name='说明哪个空', exact=True)
-            discuss = lab.get_by_role('button', name='请老师讨论当前选择', exact=True)
+            discuss = lab.get_by_role('button', name='请老师讨论当前' + noun, exact=True)
             calls = len(DeepFixture.calls)
             first.focus()
-            first.select_option('a')
-            lab.get_by_role('textbox', name='解释第1空的选择（可不填）').fill('后文描述打开书的原因。')
+            choose(first, first_choice)
+            lab.get_by_role('textbox', name='解释第1空的' + noun + '（可不填）').fill('后文描述打开书的原因。')
             second.focus()
-            lab.get_by_role('textbox', name='解释第2空的选择（可不填）').fill('我还在比较转折与补充，暂未选择。')
+            lab.get_by_role('textbox', name='解释第2空的' + noun + '（可不填）').fill('我还在比较转折与补充，暂未选择。')
             assert len(DeepFixture.calls) == calls, '选词与解释理由不能逐次调用模型'
 
             def submit_discussion():
@@ -80,11 +90,11 @@ def main(executable, output, multiple_choice=False):
             payload = submit_discussion()
             call = submitted_context()
             observed = call['event']['mediaState']['cloze-lab']
-            assert observed['mode'] == ('multiple_choice' if multiple_choice else 'word_bank')
-            assert observed['choices'] == ['a', None] and observed['allFilled'] is False
-            assert observed['gaps'][0]['selectedText'] == 'because' and observed['gaps'][1]['selectedText'] is None
+            assert observed['mode'] == mode
+            assert observed['choices'] == [first_choice, None] and observed['allFilled'] is False
+            assert observed['gaps'][0]['enteredText' if free_text else 'selectedText'] == (first_choice if free_text else 'because') and observed['gaps'][1]['enteredText' if free_text else 'selectedText'] is None
             assert observed['reasons'] == ['后文描述打开书的原因。', '我还在比较转折与补充，暂未选择。']
-            assert observed['passageWithChoices'] == 'Lena opened the book because she wanted to review, [未选择] the bus was noisy.'
+            assert observed['passageWithChoices'] == 'Lena opened the book ' + (first_choice if free_text else 'because') + ' she wanted to review, ' + ('[未填写]' if free_text else '[未选择]') + ' the bus was noisy.'
             assert observed['sourceFragments'] == ['Lena opened the book ', ' she wanted to review, ', ' the bus was noisy.']
             assert observed['sourceLabel'] == '课堂上传片段（协议示例）' and observed['sourceUrl'] is None
             assert observed['dataKind'] == 'course_provided_text_not_verified' and observed['referenceUrl'] is None
@@ -102,7 +112,7 @@ def main(executable, output, multiple_choice=False):
             if multiple_choice:
                 assert trace['events'][0]['observation']['gapOptions'][1] == [{'id':'a','text':'although'},{'id':'c','text':'and'}]
                 assert 'gapOptions' not in activity['lastObserved']
-            else:
+            elif not free_text:
                 assert trace['events'][0]['observation']['wordBank'] == [{'id':'a','text':'because'},{'id':'b','text':'although'}]
             assert trace['events'][0]['observation']['reasons'] == observed['reasons']
             (output / 'short-component-trace.json').write_text(json.dumps(trace, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -131,16 +141,32 @@ def main(executable, output, multiple_choice=False):
                     assert error.code in (400, 409) and '当前空位' in detail, detail
                 assert len(DeepFixture.calls) == calls
 
+            if free_text:
+                assert activity['observationProjection']['version']=='cloze_bound_fields_v3'
+                assert activity['lastObserved']['gaps'][0]['enteredText']==first_choice
+                assert 'wordBank' not in trace['events'][0]['observation']
+                assert '原始填写' in call['event']['text']
+                forged=copy.deepcopy(payload);forged['requestId']='free-text-over-limit'
+                forged['mediaState']['cloze-lab']['choices'][0]='x'*121
+                forged['componentActivities']['cloze-lab']['events'][-1]['state']['choices'][0]='x'*121
+                try:
+                    api('/api/learning-agent/events',forged)
+                    raise AssertionError('接受了超出字节上限的填写')
+                except HTTPError as error:
+                    detail=error.read().decode('utf-8');assert error.code in (400,409) and '过长' in detail,detail
+                    (output/'free-text-rejection.json').write_text(detail,encoding='utf-8')
+                assert len(DeepFixture.calls)==calls
+
             # 连续编辑长理由，强制触发字节上限；必须保存完整当前状态而不是拒绝整个草稿。
             focus.focus()
             focus.select_option('0')
             long_first = '🌱' * 100
-            lab.get_by_role('textbox', name='解释第1空的选择（可不填）').fill(long_first)
+            lab.get_by_role('textbox', name='解释第1空的' + noun + '（可不填）').fill(long_first)
             focus.focus()
             focus.select_option('1')
             second.focus()
-            second.select_option('a' if multiple_choice else 'b')
-            reason = lab.get_by_role('textbox', name='解释第2空的选择（可不填）')
+            choose(second, second_choice)
+            reason = lab.get_by_role('textbox', name='解释第2空的' + noun + '（可不填）')
             for index in range(110):
                 reason.fill('r' * 397 + f'{index:03d}')
             assert len(DeepFixture.calls) == calls
@@ -160,8 +186,8 @@ def main(executable, output, multiple_choice=False):
             long_call = submitted_context()
             assert long_call['event']['mediaState']['cloze-lab']['allFilled'] is True
             assert long_call['event']['mediaState']['cloze-lab']['correctness'] is None
-            assert long_call['event']['mediaState']['cloze-lab']['choices'] == ['a', 'a' if multiple_choice else 'b']
-            assert [gap['selectedText'] for gap in long_call['event']['mediaState']['cloze-lab']['gaps']] == ['because', 'although']
+            assert long_call['event']['mediaState']['cloze-lab']['choices'] == [first_choice, second_choice]
+            assert [gap['enteredText' if free_text else 'selectedText'] for gap in long_call['event']['mediaState']['cloze-lab']['gaps']] == ([first_choice, second_choice] if free_text else ['because', 'although'])
             long_activity = next(item['componentActivities']['cloze-lab'] for item in long_call['currentInputs'] if item.get('componentActivities', {}).get('cloze-lab'))
             assert long_activity['truncated'] is True and long_activity['lastObserved']['reasons'] == [long_first, long_second]
             recent_summary_bytes = len(json.dumps(long_activity['recentEvents'], ensure_ascii=False, separators=(',', ':')).encode())
@@ -173,17 +199,17 @@ def main(executable, output, multiple_choice=False):
 
             # 保存与已提交答案不同的未提交草稿，再关闭服务和全部浏览器上下文。
             first.focus()
-            first.select_option('')
+            choose(first, '')
             second.focus()
-            second.select_option('a')
+            choose(second, unsubmitted_second)
             focus.focus()
             focus.select_option('0')
             unsubmitted_reason = '重启后仍保留的未提交解释 🌱'
-            lab.get_by_role('textbox', name='解释第1空的选择（可不填）').fill(unsubmitted_reason)
+            lab.get_by_role('textbox', name='解释第1空的' + noun + '（可不填）').fill(unsubmitted_reason)
             focus.focus()
             focus.select_option('1')
-            lab.get_by_role('textbox', name='解释第2空的选择（可不填）').fill('')
-            expected = dict(schemaVersion=1, contentVersion=1, choices=[None, 'a'], reasons=[unsubmitted_reason, ''], focusedGap=1)
+            lab.get_by_role('textbox', name='解释第2空的' + noun + '（可不填）').fill('')
+            expected = dict(schemaVersion=1, contentVersion=1, choices=[None, unsubmitted_second], reasons=[unsubmitted_reason, ''], focusedGap=1)
             current = lambda data: data.get('componentDrafts', {}).get('cloze-lab', {}).get('state') == expected
             try:
                 saved = wait_for_api(page, api, path, current)
@@ -218,15 +244,15 @@ def main(executable, output, multiple_choice=False):
             page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize') == 0
             lab = page.locator('[data-media-id=cloze-lab]').first
-            assert lab.get_by_role('combobox', name='第1空', exact=True).input_value() == ''
-            assert lab.get_by_role('combobox', name='第2空', exact=True).input_value() == 'a'
+            assert lab.get_by_role('textbox' if free_text else 'combobox', name='第1空', exact=True).input_value() == ''
+            assert lab.get_by_role('textbox' if free_text else 'combobox', name='第2空', exact=True).input_value() == unsubmitted_second
             assert lab.get_by_role('combobox', name='说明哪个空', exact=True).input_value() == '1'
-            assert lab.get_by_role('textbox', name='解释第2空的选择（可不填）').input_value() == ''
+            assert lab.get_by_role('textbox', name='解释第2空的' + noun + '（可不填）').input_value() == ''
             focus = lab.get_by_role('combobox', name='说明哪个空', exact=True)
             focus.focus()
             focus.select_option('0')
-            assert lab.get_by_role('textbox', name='解释第1空的选择（可不填）').input_value() == unsubmitted_reason
-            assert '已选择 1/2 空，尚未作正确性评价' in lab.locator('.il-lab-result').inner_text()
+            assert lab.get_by_role('textbox', name='解释第1空的' + noun + '（可不填）').input_value() == unsubmitted_reason
+            assert '已' + noun + ' 1/2 空，尚未作正确性评价' in lab.locator('.il-lab-result').inner_text()
             assert api(path)['lesson']['evaluations'] == before['lesson']['evaluations']
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             lab.screenshot(path=output / 'cloze-restarted-390.png')
@@ -239,7 +265,8 @@ def main(executable, output, multiple_choice=False):
                 restarted.wait(timeout=20)
             if log:
                 log.close()
-    report = dict(passed=True, mode='multiple_choice' if multiple_choice else 'word_bank', paidModelRequests=0, mockAIOnly=True, programBoundOriginalText=True,
+    if free_text:assert DeepFixture.cloze_free_text_rule_seen,'实际系统消息未见编译后的自由填写规则'
+    report = dict(passed=True, mode=mode, paidModelRequests=0, mockAIOnly=True, programBoundOriginalText=True,
         reasonsAndNullChoicesInContext=True, fullActivityToolRead=True, compactSummaryKeepsReasonLocations=True,
         forgedMaterialAndScoreRejected=True, longReasonTraceBytes=trace_bytes, longTraceTruncated=True,
         recentSummaryEncodedBytes=recent_summary_bytes, recentSummaryByteLimit=32000,
@@ -250,4 +277,4 @@ def main(executable, output, multiple_choice=False):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], Path(sys.argv[2]).resolve(), '--multiple-choice' in sys.argv[3:])
+    main(sys.argv[1], Path(sys.argv[2]).resolve(), '--multiple-choice' in sys.argv[3:], '--free-text' in sys.argv[3:])
