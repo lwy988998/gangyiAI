@@ -396,6 +396,11 @@ class DeepFixture(fixture.FixtureAI):
                         labs.append({'id':'energy-lab','type':'energy_lab','title':'机械能预算教学假设',
                                      'massKg':2,'gravityMps2':9.8,'initialHeightM':10,'initialSpeedMps':0,
                                      'zeroHeightM':0,'heightM':0,'nonConservativeWorkJ':0})
+                    if getattr(type(self), 'map_lab', False):
+                        labs.append({'id':'map-lab','type':'map_lab','title':'课程地点经纬度比较',
+                            'datasetId':'course_locations','points':[
+                                {'id':'a','label':'课程点A（协议示例）','latitude':0,'longitude':179,'sourceUrl':'https://example.org/course-a','timeLabel':'材料时期A'},
+                                {'id':'b','label':'课程点B（协议示例）','latitude':0,'longitude':-179,'sourceUrl':'https://example.org/course-b','timeLabel':'材料时期B'}]})
                     if getattr(type(self), 'lewis_lab', False):
                         labs.append({'id':'lewis-lab','type':'lewis_lab','title':'分子电子式记账',
                                      'moleculeId':'co2'})

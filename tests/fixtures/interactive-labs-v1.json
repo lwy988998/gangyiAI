@@ -3864,6 +3864,64 @@
         "allShellTargetsMet": false,
         "formalChargeSum": -2
       }
+    },
+    {
+      "config": {
+        "type": "map_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "selectedId": "a",
+        "comparisonId": "b",
+        "probeLatitude": 0,
+        "probeLongitude": 0
+      },
+      "expected": {
+        "comparisonDistanceKm": 10007.543398010286,
+        "longitudeSeparationDeg": 90,
+        "latitudeDifferenceDeg": 0,
+        "probeToSelectedKm": 0,
+        "dataKind": "illustrative_not_observed",
+        "sphereRadiusKm": 6371
+      }
+    },
+    {
+      "config": {
+        "type": "map_lab",
+        "datasetId": "course_locations",
+        "points": [
+          {
+            "id": "a",
+            "label": "反经线西侧示例",
+            "latitude": 0,
+            "longitude": 179,
+            "sourceUrl": "https://example.org/a",
+            "timeLabel": "材料时期A"
+          },
+          {
+            "id": "b",
+            "label": "反经线东侧示例",
+            "latitude": 0,
+            "longitude": -179,
+            "sourceUrl": "https://example.org/b"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "selectedId": "a",
+        "comparisonId": "b",
+        "probeLatitude": 0,
+        "probeLongitude": 180
+      },
+      "expected": {
+        "comparisonDistanceKm": 222.38985328911747,
+        "longitudeSeparationDeg": 2,
+        "dataKind": "course_provided_not_verified",
+        "projection": "equirectangular_illustration"
+      }
     }
   ],
   "invalidHistoryConfigs": [

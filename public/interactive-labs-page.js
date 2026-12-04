@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const examples={
+    map:{title:'从经纬度到球面距离',question:'默认两个自编坐标在赤道上相差90°经度。把探针纬度改为90°，比较探针到A的距离；球极的经度是否唯一？',config:{type:'map_lab'}},
     lewis:{title:'分子中的共享与孤电子对',question:'把一个O—H连接改为两对，再查看电子总数与氢的二电子目标。这里只核对记账，不判断真实稳定性。',config:{type:'lewis_lab',moleculeId:'h2o'}},
     energy:{title:'高度、速率与额外功',question:'先比较质量变化，再将额外功设为−196 J与−197 J，观察动能和预算条件。这里比较理想模型，不代表实测轨迹。',config:{type:'energy_lab'}},
     ecology:{title:'比较营养级能量',question:'保持同一面积和年度，改变逐级效率，比较末级生产能量。效率是教学假设，不是固定定律。',config:{type:'ecology_lab',levels:3,producerEnergy:10000,transferPercents:[10,20]}},

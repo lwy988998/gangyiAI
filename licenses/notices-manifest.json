@@ -325,6 +325,14 @@
       "source": "https://registry.npmjs.org/katex/0.16.11",
       "sha256": "3d0d8d3a8f8df6b42f0fb26735e090b7a9162c0837eb9a435d52623e10927cd1",
       "lfSha256": "662708f9eb1d7139d20d1cf08d486f1d527e35bba2fd1e8871b6459a9f4ccb98"
+    },
+    {
+      "path": "public/vendor/natural-earth/LICENSE.md",
+      "component": "Natural Earth coastline data",
+      "sourceVersion": "5.1.2@f1890d9f152c896d250a77557a5751a93d494776",
+      "source": "https://github.com/nvkelso/natural-earth-vector/blob/f1890d9f152c896d250a77557a5751a93d494776/LICENSE.md",
+      "sha256": "2631b5b39b6d1acc56de75235109b5af2dbb4b0ac5a127b6f06185977247fd4b",
+      "lfSha256": "2631b5b39b6d1acc56de75235109b5af2dbb4b0ac5a127b6f06185977247fd4b"
     }
   ]
 }

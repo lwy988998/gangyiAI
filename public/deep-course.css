@@ -36,6 +36,7 @@
 .il-lab-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); gap: 14px 24px; margin: 16px 0; }
 .il-lab-control { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px 12px; align-items: center; }
 .il-lab-control[hidden] { display: none; }
+[data-lab-type="map_lab"] .il-lab-control { grid-template-columns: minmax(0,1fr); }
 .il-lab-control input[type=range] { grid-column: 1; width: 100%; accent-color: var(--dc-accent,#3d61ce); }
 .il-lab-control input[type=number],.il-lab-control select { min-width: 0; width: 100%; padding: 8px; border: 1px solid var(--dc-line,#dfe6ef); border-radius: 6px; background: var(--dc-surface,#fff); color: inherit; }
 .il-lab-control output { font-variant-numeric: tabular-nums; }
