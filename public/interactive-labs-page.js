@@ -3,6 +3,9 @@
   'use strict';
   const examples={
     cloze:{title:'结合上下文，说明选词理由',question:'先读空位前后文，再比较because、and、but和although。选择后说明你的想法；本组件不存放或显示标准答案。',config:{type:'cloze_lab'}},
+    cloze_choice:{title:'每个空位，分别比较候选词',question:'这是同一段自编材料的另一种探索：每个空位都有自己的候选组。结合前后文解释选择，填满后也不自动判分。',
+      config:{type:'cloze_lab',mode:'multiple_choice',datasetId:'course_cloze',sourceLabel:'自编连词讨论（逐空独立候选示例）',
+        fragments:window.GangyiClozeExample.fragments,gapOptions:[window.GangyiClozeExample.options.slice(0,3),window.GangyiClozeExample.options.slice(1)]}},
     circulation:{title:'沿血流方向比较动脉与静脉',question:'走到肺动脉、肺毛细血管和肺静脉，比较相对含氧变化；再把比较B改为体动脉，说明血管类别依据。',config:{type:'circulation_lab'}},
     map:{title:'从经纬度到球面距离',question:'默认两个自编坐标在赤道上相差90°经度。把探针纬度改为90°，比较探针到A的距离；球极的经度是否唯一？',config:{type:'map_lab'}},
     lewis:{title:'分子中的共享与孤电子对',question:'把一个O—H连接改为两对，再查看电子总数与氢的二电子目标。这里只核对记账，不判断真实稳定性。',config:{type:'lewis_lab',moleculeId:'h2o'}},
