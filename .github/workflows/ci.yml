@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      prompt_build_diagnostic:
+        description: '仅验证Windows/Linux提示模块构建格式保护，不重复产品与课堂验收'
+        type: boolean
+        default: false
       linux_api_diagnostic:
         description: '仅诊断 Linux Sanitizer 主控接口，不重复 Windows 验收'
         type: boolean
@@ -26,7 +30,7 @@ permissions:
 
 jobs:
   windows:
-    if: ${{ inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic) }}
+    if: ${{ !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -182,7 +186,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    if: ${{ !inputs.windows_only }}
+    if: ${{ !inputs.windows_only && !inputs.prompt_build_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -255,6 +259,21 @@ jobs:
             http://127.0.0.1:39321/internal/shutdown | grep true
           wait "$pid"
           trap - EXIT
+
+  prompt-build:
+    if: ${{ inputs.prompt_build_diagnostic }}
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 验证提示模块正文与失败保护
+        run: python -B -X utf8 tests/teaching_prompt_build_tests.py -v
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

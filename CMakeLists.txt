@@ -902,6 +902,9 @@ if(BUILD_TESTING)
     endif()
     # 【逐行批注】 根据构建条件选择配置：if(Python3_Interpreter_FOUND)。
     if(Python3_Interpreter_FOUND)
+        add_test(NAME teaching-prompt-build COMMAND ${Python3_EXECUTABLE} -B -X utf8
+                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/teaching_prompt_build_tests.py")
+        set_tests_properties(teaching-prompt-build PROPERTIES TIMEOUT 90)
         add_test(NAME periodic-data-build COMMAND ${Python3_EXECUTABLE} -B -X utf8
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/periodic_data_build_tests.py -v)
         # 开发评测测试不进入源码交付包；原生入口由独立构建脚本刷新。
