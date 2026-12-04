@@ -8,6 +8,22 @@
   function integer(value,min,max){if(typeof value!=='number'||!Number.isInteger(value)||value<min||value>max)throw new Error('电子对或原子索引须为范围内的整数。');return value;}
   function molecule(id){const value=data.molecules.find(row=>row.id===id);if(!value)throw new Error('这个分子尚未注册。');return value;}
   function counts(values,count,max){if(!Array.isArray(values)||values.length!==count)throw new Error('电子对数量与本分子的原子或连接不符。');return values.map(value=>integer(value,0,max));}
+  // 只为图示留出间距，不推导VSEPR或真实键角；孤电子对避开固定连接方向。
+  function lonePairAngles(row,index){
+    const [,x,y]=row.atoms[index],blocked=row.bonds.filter(([a,b])=>a===index||b===index).map(([a,b])=>{
+      const [,nx,ny]=row.atoms[a===index?b:a];return Math.atan2(ny-y,nx-x);
+    }),selected=[];
+    const distance=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+    for(let count=0;count<4;count++){
+      let best=0,clearance=-1;
+      for(let candidate=0;candidate<16;candidate++){
+        const angle=-Math.PI/2+candidate*Math.PI/8,space=Math.min(...blocked.concat(selected).map(other=>distance(angle,other)));
+        if(space>clearance+1e-9){best=angle;clearance=space;}
+      }
+      selected.push(best);
+    }
+    return selected;
+  }
   function validate(source){
     if(!source||Array.isArray(source)||source.type!=='lewis_lab'||own(source,'schemaVersion',1)!==1||own(source,'datasetId',data.id)!==data.id)throw new Error('Lewis组件类型或资料版本无效。');
     const row=molecule(own(source,'moleculeId','h2o'));
@@ -82,7 +98,8 @@
         const label=svg('text',{x,y:y+8,'text-anchor':'middle','font-size':26,fill:'var(--dc-text,#182c4d)'});label.textContent=symbol;chart.append(label);
         const charge=value.atoms[index].formalCharge;
         if(charge){const text=svg('text',{x:x+26,y:y-25,'font-size':17,fill:'var(--dc-text,#182c4d)'});text.textContent=charge>0?'+'+charge:String(charge);chart.append(text);}
-        for(let k=0;k<state.lonePairs[index];k++){const angle=-Math.PI/2+k*Math.PI/2,cx=x+Math.cos(angle)*37,cy=y+Math.sin(angle)*37;for(const sign of [-1,1])chart.append(svg('circle',{cx:cx-Math.sin(angle)*sign*4,cy:cy+Math.cos(angle)*sign*4,r:2.5,fill:'var(--dc-text,#182c4d)'}));}
+        const pairAngles=lonePairAngles(row,index);
+        for(let k=0;k<state.lonePairs[index];k++){const angle=pairAngles[k],cx=x+Math.cos(angle)*37,cy=y+Math.sin(angle)*37;for(const sign of [-1,1])chart.append(svg('circle',{cx:cx-Math.sin(angle)*sign*4,cy:cy+Math.cos(angle)*sign*4,r:2.5,fill:'var(--dc-text,#182c4d)'}));}
         const tr=node('tr');tr.append(node('th',`${index+1} ${symbol}`),node('td',`${value.atoms[index].shellElectrons}／${value.atoms[index].targetShellElectrons}`),node('td',String(charge)));body.append(tr);
       });
       chart.setAttribute('aria-label',`${row.formula}电子对示意；`+value.atoms.map(atom=>`原子${atom.index+1} ${atom.symbol}，孤电子对${atom.lonePairs}，周围电子${atom.shellElectrons}，形式电荷${atom.formalCharge}`).join('；'));

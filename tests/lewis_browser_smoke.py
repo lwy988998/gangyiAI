@@ -53,12 +53,31 @@ def main(output):
                     }''')
                     assert contrast['note']>=4.5 and contrast['atom']>=4.5 and contrast['bond']>=3,(theme,contrast)
                     contrasts.append(dict(theme=theme,contrast=contrast));lab.screenshot(path=output/f'lewis-{theme}-{width}.png')
+                geometry=page.evaluate('''()=>{
+                  const checks=[];
+                  for(const molecule of GangyiLewisMolecules.molecules){
+                    const host=document.createElement('div');document.body.append(host);
+                    const lab=GangyiInteractiveLabs.mount(host,{type:'lewis_lab',moleculeId:molecule.id},{contentVersion:1});
+                    const lines=[...host.querySelectorAll('svg line')],dots=[...host.querySelectorAll('svg circle[r="2.5"]')];
+                    let nearest=Infinity;
+                    for(const dot of dots)for(const line of lines){
+                      const x=Number(dot.getAttribute('cx')),y=Number(dot.getAttribute('cy'));
+                      const ax=Number(line.getAttribute('x1')),ay=Number(line.getAttribute('y1')),bx=Number(line.getAttribute('x2')),by=Number(line.getAttribute('y2'));
+                      const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
+                      nearest=Math.min(nearest,Math.hypot(x-ax-t*dx,y-ay-t*dy));
+                    }
+                    checks.push({moleculeId:molecule.id,minimumDotToBondDistance:Number.isFinite(nearest)?nearest:null});
+                    lab.destroy();host.remove();
+                  }
+                  return checks;
+                }''')
+                assert all(item['minimumDotToBondDistance'] is None or item['minimumDotToBondDistance']>5 for item in geometry),geometry
                 page.evaluate('''()=>{const host=document.createElement('div');document.body.append(host);window.lewisCallbacks=0;
                   const lab=GangyiInteractiveLabs.mount(host,{type:'lewis_lab'},{contentVersion:1,onChange(){lewisCallbacks++;}});
                   const field=host.querySelector('input');lab.destroy();field.value='2';field.dispatchEvent(new Event('input'));host.remove();}''')
                 assert page.evaluate('lewisCallbacks')==0 and not errors,errors
                 views.append(dict(width=width,parameters=True,electronBudgetAndShellSeparate=True,keyboardFocus=True,
-                                  invalidInputPreservesState=True,localRefreshRestored=True,reset=True,unmount=True,themes=contrasts,pageErrors=errors));page.close()
+                                  invalidInputPreservesState=True,localRefreshRestored=True,reset=True,unmount=True,themes=contrasts,lonePairsAvoidBonds=geometry,pageErrors=errors));page.close()
             browser.close()
     finally:server.shutdown();server.server_close()
     report=dict(componentBrowserPassed=True,views=views,paidModelRequests=0,classroomDatabaseRestartVerified=False,realModelTeachingEvaluated=False)
