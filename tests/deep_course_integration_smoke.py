@@ -396,6 +396,9 @@ class DeepFixture(fixture.FixtureAI):
                         labs.append({'id':'energy-lab','type':'energy_lab','title':'机械能预算教学假设',
                                      'massKg':2,'gravityMps2':9.8,'initialHeightM':10,'initialSpeedMps':0,
                                      'zeroHeightM':0,'heightM':0,'nonConservativeWorkJ':0})
+                    if getattr(type(self), 'lewis_lab', False):
+                        labs.append({'id':'lewis-lab','type':'lewis_lab','title':'分子电子式记账',
+                                     'moleculeId':'co2'})
                     if getattr(type(self), 'wave_lab', False):
                         labs.append({'id':'wave-lab','type':'wave_lab','title':'波形与质点',
                                      'amplitudeM':1,'waveSpeedMps':2,'periodSeconds':2,'timeSeconds':0,'probeXM':1})
