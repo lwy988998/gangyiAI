@@ -107,7 +107,7 @@ def main(executable, output):
                 saved = wait_for_api(page, api, path, current)
             except TimeoutError:
                 diagnostic = dict(expected=expected, actual=api(path).get('componentDrafts', {}),
-                    draftResponses=draft_responses, status=page.locator('#dc-task-status').inner_text(),
+                    draftResponses=draft_responses, status=page.evaluate("document.getElementById('dc-status')?.textContent || ''"),
                     visibleLatitude=lat().input_value(), visibleLongitude=lon().input_value(), pageErrors=errors)
                 (output / 'draft-save-diagnostic.json').write_text(json.dumps(diagnostic, ensure_ascii=False, indent=2), encoding='utf-8')
                 raise

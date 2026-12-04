@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      map_core_diagnostic:
+        description: '仅验证地图核心Linux普通/内存检查、JS与来源构建保护'
+        type: boolean
+        default: false
       prompt_build_diagnostic:
         description: '仅验证Windows/Linux提示模块构建格式保护，不重复产品与课堂验收'
         type: boolean
@@ -30,7 +34,7 @@ permissions:
 
 jobs:
   windows:
-    if: ${{ !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
+    if: ${{ !inputs.map_core_diagnostic && !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -64,7 +68,7 @@ jobs:
           if (-not $compiler) { throw '未找到 MinGW g++' }
           Split-Path -Parent $compiler.FullName | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
       - name: 验证标签与项目版本一致
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: ${{ !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
         shell: pwsh
         run: |
           $text = Get-Content -Raw CMakeLists.txt
@@ -150,6 +154,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '地图组件宽窄屏、主题、输入和卸载回归失败' }
           python -B -X utf8 tests/map_classroom_smoke.py dist/windows/gangyiAI.exe verification/map-classroom
           if ($LASTEXITCODE -ne 0) { throw '地图距离重算、活动读取和同库草稿恢复失败' }
+          python -B -X utf8 tests/component_draft_interleaving_smoke.py dist/windows/gangyiAI.exe verification/component-draft-interleaving
+          if ($LASTEXITCODE -ne 0) { throw '延迟保存回执和旧快照重绘覆盖了新的组件操作' }
           python -B -X utf8 tests/lewis_classroom_smoke.py dist/windows/gangyiAI.exe verification/lewis-classroom
           if ($LASTEXITCODE -ne 0) { throw 'Lewis电子记账、形式电荷、活动读取和重启恢复失败' }
           python -B -X utf8 tests/climate_classroom_smoke.py dist/windows/gangyiAI.exe verification/climate-station-classroom
@@ -192,7 +198,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    if: ${{ !inputs.windows_only && !inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.map_core_diagnostic && !inputs.windows_only && !inputs.prompt_build_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -266,8 +272,46 @@ jobs:
           wait "$pid"
           trap - EXIT
 
+  map-core:
+    if: ${{ inputs.map_core_diagnostic }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: 获取与产品相同版本的JSON头文件
+        uses: actions/checkout@v4
+        with:
+          repository: nlohmann/json
+          ref: 9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03
+          path: map-json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 地图普通运行与ASan、UBSan
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p verification/map-core
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -Iinclude -Imap-json/include tests/interactive_map_tests.cpp -o verification/map-core/map-normal
+          verification/map-core/map-normal
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Wpedantic -Werror -Iinclude -Imap-json/include tests/interactive_map_tests.cpp -o verification/map-core/map-sanitize
+          verification/map-core/map-sanitize
+      - name: 地图JS与固定来源、生成及CMake保护
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/interactive_map_tests.cjs
+          python -B -X utf8 tests/geography_assets_tests.py -v
+
   prompt-build:
-    if: ${{ inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.map_core_diagnostic && inputs.prompt_build_diagnostic }}
     strategy:
       matrix:
         os: [ubuntu-24.04, windows-2022]
@@ -282,7 +326,7 @@ jobs:
         run: python -B -X utf8 tests/teaching_prompt_build_tests.py -v
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
     needs: [windows, linux]
     runs-on: ubuntu-24.04
     permissions:
