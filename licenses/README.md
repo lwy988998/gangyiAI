@@ -4,7 +4,7 @@
 
 | 依赖 | 当前归档来源 | 随包位置 |
 | --- | --- | --- |
-| Crow | 1.3.0，构建脚本固定版本 | `licenses/crow/LICENSE` |
+| Crow | 1.3.0，固定源码并回移连接注册表同步修复 | `licenses/crow/LICENSE` |
 | nlohmann/json | 3.11.3 | `licenses/nlohmann-json/LICENSE.MIT` |
 | Asio | 1.28.2 | `licenses/asio/LICENSE_1_0.txt` |
 | webview | 0.12.0 构建依赖目录的原始通知 | `licenses/webview/LICENSE` |

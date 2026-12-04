@@ -6,6 +6,7 @@ from contextlib import closing, ExitStack
 from io import BytesIO
 import json
 import os
+import shutil
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -297,6 +298,11 @@ def main(executable, browser_check=False):
                     child.kill()
                     child.wait(timeout=10)
             model.shutdown()
+            # 诊断时保留完整服务日志，避免只打印尾部而丢失Sanitizer的首个错误栈。
+            if os.environ.get('GANGYI_RECOVERY_SMOKE_LOG_DIR'):
+                log_dir = Path(os.environ['GANGYI_RECOVERY_SMOKE_LOG_DIR'])
+                log_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(log, log_dir / 'recovery-service.log')
         print(json.dumps(dict(passed=True, realCppService=True, paidModelRequests=0, checks=checks), ensure_ascii=False))
 
 

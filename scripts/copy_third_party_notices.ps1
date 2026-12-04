@@ -44,7 +44,15 @@ foreach ($entry in $manifest.files) {
     $writtenHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $destination).Hash.ToLowerInvariant()
     $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $source).Hash.ToLowerInvariant()
     if ($writtenHash -ne $sourceHash) { throw "第三方通知复制后摘要不符：$relative" }
-    $noticeRecords.Add([ordered]@{ path = $relative; sha256 = $writtenHash; component = $entry.component; sourceVersion = $entry.sourceVersion })
+    $noticeRecord = [ordered]@{ path = $relative; sha256 = $writtenHash; component = $entry.component; sourceVersion = $entry.sourceVersion }
+    if ($entry.PSObject.Properties['sourceModifications']) {
+        $noticeRecord.sourceModifications = @($entry.sourceModifications | ForEach-Object {
+            $recipePath = Resolve-NoticePath $repoRoot ([string]$_.recipe)
+            if (-not (Test-Path -LiteralPath $recipePath -PathType Leaf)) { throw "第三方源码修复配方缺失：$($_.recipe)" }
+            [ordered]@{ recipe = $_.recipe; recipeSha256 = (Get-FileHash -LiteralPath $recipePath -Algorithm SHA256).Hash.ToLowerInvariant(); upstreamReference = $_.upstreamReference; description = $_.description }
+        })
+    }
+    $noticeRecords.Add($noticeRecord)
 }
 
 # PDFium 的通知由固定上游归档解包，随现有打包流程复制，逐项纳入本次回执。
