@@ -16,13 +16,17 @@ on:
         description: '仅检查 Linux Sanitizer 连接注册表与跨进程恢复'
         type: boolean
         default: false
+      windows_only:
+        description: '只执行 Windows 干净构建和交付验收，优先于Linux诊断选项'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   windows:
-    if: ${{ !inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic }}
+    if: ${{ inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic) }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -71,6 +75,9 @@ jobs:
           python -m playwright install chromium
       - name: 验证接口等待不会提前通过
         run: python -B -X utf8 tests/browser_api_wait_tests.py
+      - name: 验证新增公开模块会进入发行目录
+        shell: pwsh
+        run: .\tests\public_assets_copy_tests.ps1
       - name: 构建、测试和打包
         env:
           GH_TOKEN: ${{ github.token }}
@@ -86,8 +93,11 @@ jobs:
       - name: 验证发布目录的导师和课堂闭环
         env:
           GANGYI_SERVICE_EXE: dist/windows/gangyiAI.exe
+          GANGYI_FIXTURE_RUNTIME_DIR: dist/windows
         shell: pwsh
         run: |
+          python -B -X utf8 tests/packaged_assets_smoke.py dist/windows/gangyiAI.exe verification/packaged-assets
+          if ($LASTEXITCODE -ne 0) { throw '公开资源未完整打包或服务仍读取了其他目录资源' }
           python tests/learning_agent_api_smoke.py dist/windows/gangyiAI.exe
           if ($LASTEXITCODE -ne 0) { throw '统一主控接口验收失败' }
           python -B -X utf8 tests/plan_response_recovery_smoke.py dist/windows/gangyiAI.exe
@@ -135,6 +145,8 @@ jobs:
           python tests/startup_browser_smoke.py
           if ($LASTEXITCODE -ne 0) { throw '启动动画与首页过渡验收失败' }
       - name: 验证流式连续性及公开草稿恢复
+        env:
+          GANGYI_FIXTURE_RUNTIME_DIR: dist/windows
         shell: pwsh
         run: |
           python -B -X utf8 tests/stream_cadence_smoke.py dist/windows/gangyiAI.exe verification/stream-cadence
@@ -166,6 +178,7 @@ jobs:
           if-no-files-found: error
 
   linux:
+    if: ${{ !inputs.windows_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
