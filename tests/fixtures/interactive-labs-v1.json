@@ -4030,6 +4030,61 @@
         "passageWithChoices": "Lena opened the book because she wanted to review, [未选择] the bus was noisy.",
         "dataKind": "course_provided_text_not_verified"
       }
+    },
+    {
+      "config": {
+        "type": "cloze_lab",
+        "mode": "multiple_choice",
+        "datasetId": "course_cloze",
+        "sourceLabel": "自编逐空选项（协议示例）",
+        "fragments": [
+          "A ",
+          " B ",
+          " C"
+        ],
+        "gapOptions": [
+          [
+            {
+              "id": "a",
+              "text": "before"
+            },
+            {
+              "id": "b",
+              "text": "while"
+            }
+          ],
+          [
+            {
+              "id": "a",
+              "text": "Then"
+            },
+            {
+              "id": "c",
+              "text": "Instead"
+            }
+          ]
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "choices": [
+          "a",
+          "a"
+        ],
+        "reasons": [
+          "原文前半部分",
+          "后半部分"
+        ],
+        "focusedGap": 1
+      },
+      "expected": {
+        "mode": "multiple_choice",
+        "allFilled": true,
+        "correctness": null,
+        "passageWithChoices": "A before B Then C",
+        "gapCount": 2
+      }
     }
   ],
   "invalidHistoryConfigs": [

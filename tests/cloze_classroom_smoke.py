@@ -15,10 +15,11 @@ from deep_course_integration_smoke import DeepFixture
 from browser_api_wait import wait_for_api
 
 
-def main(executable, output):
+def main(executable, output, multiple_choice=False):
     output.mkdir(parents=True, exist_ok=False)
     DeepFixture.include_labs = True
     DeepFixture.cloze_lab = True
+    DeepFixture.cloze_choice_lab = multiple_choice
     DeepFixture.read_latest_activity = True
     fixture.FixtureAI = DeepFixture
     errors, restarted, log = [], None, None
@@ -79,6 +80,7 @@ def main(executable, output):
             payload = submit_discussion()
             call = submitted_context()
             observed = call['event']['mediaState']['cloze-lab']
+            assert observed['mode'] == ('multiple_choice' if multiple_choice else 'word_bank')
             assert observed['choices'] == ['a', None] and observed['allFilled'] is False
             assert observed['gaps'][0]['selectedText'] == 'because' and observed['gaps'][1]['selectedText'] is None
             assert observed['reasons'] == ['后文描述打开书的原因。', '我还在比较转折与补充，暂未选择。']
@@ -97,7 +99,11 @@ def main(executable, output):
             trace = read_trace()
             assert trace['offset'] == trace['storedEvents'] - 1 and trace['hasMore'] is False
             assert trace['events'][0]['observation']['sourceFragments'] == observed['sourceFragments']
-            assert trace['events'][0]['observation']['wordBank'] == [{'id':'a','text':'because'},{'id':'b','text':'although'}]
+            if multiple_choice:
+                assert trace['events'][0]['observation']['gapOptions'][1] == [{'id':'a','text':'although'},{'id':'c','text':'and'}]
+                assert 'gapOptions' not in activity['lastObserved']
+            else:
+                assert trace['events'][0]['observation']['wordBank'] == [{'id':'a','text':'because'},{'id':'b','text':'although'}]
             assert trace['events'][0]['observation']['reasons'] == observed['reasons']
             (output / 'short-component-trace.json').write_text(json.dumps(trace, ensure_ascii=False, indent=2), encoding='utf-8')
             calls = len(DeepFixture.calls)
@@ -111,6 +117,19 @@ def main(executable, output):
                 except HTTPError as error:
                     assert error.code in (400, 409), error.code
             assert len(DeepFixture.calls) == calls
+            if multiple_choice:
+                wrong_scope = copy.deepcopy(payload)
+                wrong_scope['requestId'] = 'cloze-cross-gap-id'
+                wrong_scope['mediaState']['cloze-lab']['choices'] = ['a', 'b']
+                wrong_scope['componentActivities']['cloze-lab']['events'][-1]['state']['choices'] = ['a', 'b']
+                try:
+                    api('/api/learning-agent/events', wrong_scope)
+                    raise AssertionError('接受了只属于另一空位的标识')
+                except HTTPError as error:
+                    detail = error.read().decode('utf-8')
+                    (output / 'cross-gap-rejection.json').write_text(detail, encoding='utf-8')
+                    assert error.code in (400, 409) and '当前空位' in detail, detail
+                assert len(DeepFixture.calls) == calls
 
             # 连续编辑长理由，强制触发字节上限；必须保存完整当前状态而不是拒绝整个草稿。
             focus.focus()
@@ -120,7 +139,7 @@ def main(executable, output):
             focus.focus()
             focus.select_option('1')
             second.focus()
-            second.select_option('b')
+            second.select_option('a' if multiple_choice else 'b')
             reason = lab.get_by_role('textbox', name='解释第2空的选择（可不填）')
             for index in range(110):
                 reason.fill('r' * 397 + f'{index:03d}')
@@ -141,8 +160,12 @@ def main(executable, output):
             long_call = submitted_context()
             assert long_call['event']['mediaState']['cloze-lab']['allFilled'] is True
             assert long_call['event']['mediaState']['cloze-lab']['correctness'] is None
+            assert long_call['event']['mediaState']['cloze-lab']['choices'] == ['a', 'a' if multiple_choice else 'b']
+            assert [gap['selectedText'] for gap in long_call['event']['mediaState']['cloze-lab']['gaps']] == ['because', 'although']
             long_activity = next(item['componentActivities']['cloze-lab'] for item in long_call['currentInputs'] if item.get('componentActivities', {}).get('cloze-lab'))
             assert long_activity['truncated'] is True and long_activity['lastObserved']['reasons'] == [long_first, long_second]
+            recent_summary_bytes = len(json.dumps(long_activity['recentEvents'], ensure_ascii=False, separators=(',', ':')).encode())
+            assert recent_summary_bytes <= 32000
             long_trace = read_trace()
             assert long_trace['events'][0]['observation']['reasons'] == [long_first, long_second]
             assert long_trace['events'][0]['observation']['sourceFragments'] == observed['sourceFragments']
@@ -216,9 +239,10 @@ def main(executable, output):
                 restarted.wait(timeout=20)
             if log:
                 log.close()
-    report = dict(passed=True, paidModelRequests=0, mockAIOnly=True, programBoundOriginalText=True,
+    report = dict(passed=True, mode='multiple_choice' if multiple_choice else 'word_bank', paidModelRequests=0, mockAIOnly=True, programBoundOriginalText=True,
         reasonsAndNullChoicesInContext=True, fullActivityToolRead=True, compactSummaryKeepsReasonLocations=True,
         forgedMaterialAndScoreRejected=True, longReasonTraceBytes=trace_bytes, longTraceTruncated=True,
+        recentSummaryEncodedBytes=recent_summary_bytes, recentSummaryByteLimit=32000,
         unsubmittedDraftRestoredAfterSameDatabaseRestart=True, newBrowserInitialStorageEmpty=True,
         formalEvaluationsUnchanged=True, pageErrors=errors, executableSha256=sha256(Path(executable).read_bytes()).hexdigest())
     (output / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -226,4 +250,4 @@ def main(executable, output):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], Path(sys.argv[2]).resolve())
+    main(sys.argv[1], Path(sys.argv[2]).resolve(), '--multiple-choice' in sys.argv[3:])

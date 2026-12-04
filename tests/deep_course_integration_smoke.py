@@ -399,10 +399,14 @@ class DeepFixture(fixture.FixtureAI):
                     if getattr(type(self), 'circulation_lab', False):
                         labs.append({'id':'circulation-lab','type':'circulation_lab','title':'正常成年人血液循环观察'})
                     if getattr(type(self), 'cloze_lab', False):
-                        labs.append({'id':'cloze-lab','type':'cloze_lab','title':'结合原文讨论词语选择',
+                        cloze = {'id':'cloze-lab','type':'cloze_lab','title':'结合原文讨论词语选择',
                             'datasetId':'course_cloze','sourceLabel':'课堂上传片段（协议示例）',
                             'fragments':['Lena opened the book ',' she wanted to review, ',' the bus was noisy.'],
-                            'options':[{'id':'a','text':'because'},{'id':'b','text':'although'}]})
+                            'options':[{'id':'a','text':'because'},{'id':'b','text':'although'}]}
+                        if getattr(type(self), 'cloze_choice_lab', False):
+                            cloze.update(mode='multiple_choice',gapOptions=[cloze.pop('options'),
+                                [{'id':'a','text':'although'},{'id':'c','text':'and'}]])
+                        labs.append(cloze)
                     if getattr(type(self), 'map_lab', False):
                         labs.append({'id':'map-lab','type':'map_lab','title':'课程地点经纬度比较',
                             'datasetId':'course_locations','points':[

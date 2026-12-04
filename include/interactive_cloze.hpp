@@ -44,6 +44,23 @@ inline void rejectClozeAnswers(const nlohmann::json& value) {
         if (value.contains(key)) throw std::invalid_argument("公开完形配置不能携带标准答案或评分字段");
 }
 
+inline nlohmann::json checkedClozeOptions(const nlohmann::json& options, std::size_t maximum) {
+    using Json = nlohmann::json;
+    if (!options.is_array() || options.size() < 2 || options.size() > maximum)
+        throw std::invalid_argument("候选词数量不符合当前模式范围");
+    Json result = Json::array(); std::set<std::string> ids, texts;
+    for (const auto& option : options) {
+        if (!option.is_object() || option.size() != 2 || !option.contains("id") || !option.contains("text"))
+            throw std::invalid_argument("词项只接受标识与文字，不能带正确性字段");
+        const auto id = clozeOptionId(option.at("id")), text = clozeText(option.at("text"), 120);
+        if (!ids.insert(id).second || !texts.insert(text).second || static_cast<unsigned char>(text.front()) <= 32 ||
+            static_cast<unsigned char>(text.back()) <= 32 || std::any_of(text.begin(), text.end(), [](unsigned char c) { return c < 32; }))
+            throw std::invalid_argument("同一候选组的词项重复或含首尾空白、控制字符");
+        result.push_back({{"id", id}, {"text", text}});
+    }
+    return result;
+}
+
 inline nlohmann::json checkedClozeConfig(const nlohmann::json& source) {
     using Json = nlohmann::json;
     if (!source.is_object() || source.value("type", "") != "cloze_lab") throw std::invalid_argument("完形组件类型无效");
@@ -52,26 +69,29 @@ inline nlohmann::json checkedClozeConfig(const nlohmann::json& source) {
     const auto dataset = source.value("datasetId", std::string(kClozeExampleId));
     if (dataset != kClozeExampleId && dataset != "course_cloze") throw std::invalid_argument("完形资料集未注册");
     const bool course = dataset == "course_cloze";
+    const auto mode = source.value("mode", std::string("word_bank"));
+    if (mode != "word_bank" && mode != "multiple_choice") throw std::invalid_argument("完形选词模式未注册");
+    const bool independent = mode == "multiple_choice";
+    if (independent && (!course || source.contains("options") || source.contains("allowReuse")))
+        throw std::invalid_argument("逐空独立选项须使用课程材料，不能混入共享词库或复用设置");
+    if (!independent && source.contains("gapOptions")) throw std::invalid_argument("共享词库不能混入逐空选项");
     const auto& preset = clozeExample();
     const auto fragments = source.value("fragments", course ? Json() : preset.at("fragments"));
-    if (!fragments.is_array() || fragments.size() < 2 || fragments.size() > 13) throw std::invalid_argument("完形须有2至13个原文片段，空位位于相邻片段之间");
+    if (!fragments.is_array() || fragments.size() < 2 || fragments.size() > 21) throw std::invalid_argument("完形须有2至21个原文片段，空位位于相邻片段之间");
     Json checkedFragments = Json::array(); std::size_t total = 0;
     for (const auto& value : fragments) { const auto text = clozeText(value, 800, true); total += text.size(); checkedFragments.push_back(text); }
-    if (total == 0 || total > 6000) throw std::invalid_argument("原文总长度为空或超过范围");
-    const auto options = source.value("options", course ? Json() : preset.at("options"));
-    if (!options.is_array() || options.size() < 2 || options.size() > 16) throw std::invalid_argument("词库须有2至16个词项");
-    Json checkedOptions = Json::array(); std::set<std::string> ids, texts;
-    for (const auto& option : options) {
-        if (!option.is_object() || option.size() != 2 || !option.contains("id") || !option.contains("text"))
-            throw std::invalid_argument("词项只接受标识与文字，不能带正确性字段");
-        const auto id = clozeOptionId(option.at("id")), text = clozeText(option.at("text"), 120);
-        if (!ids.insert(id).second || !texts.insert(text).second || static_cast<unsigned char>(text.front()) <= 32 ||
-            static_cast<unsigned char>(text.back()) <= 32 || std::any_of(text.begin(), text.end(), [](unsigned char c) { return c < 32; }))
-            throw std::invalid_argument("词项重复或含首尾空白、控制字符");
-        checkedOptions.push_back({{"id", id}, {"text", text}});
+    if (total == 0 || total > 16000) throw std::invalid_argument("原文总长度为空或超过范围");
+    Json checkedOptions = Json::array(), gapOptions = Json::array();
+    if (independent) {
+        const auto supplied = source.value("gapOptions", Json());
+        if (!supplied.is_array() || supplied.size() != checkedFragments.size() - 1)
+            throw std::invalid_argument("每个空位须有一组独立候选词");
+        for (const auto& options : supplied) gapOptions.push_back(checkedClozeOptions(options, 6));
+    } else {
+        checkedOptions = checkedClozeOptions(source.value("options", course ? Json() : preset.at("options")), 24);
     }
     const auto reuse = source.value("allowReuse", Json(false));
-    if (!reuse.is_boolean() || (!reuse.get<bool>() && checkedOptions.size() < checkedFragments.size() - 1))
+    if (!independent && (!reuse.is_boolean() || (!reuse.get<bool>() && checkedOptions.size() < checkedFragments.size() - 1)))
         throw std::invalid_argument("重复使用设置无效或不重复词库无法覆盖空位");
     const auto label = clozeText(source.value("sourceLabel", course ? Json() : preset.at("sourceLabel")), 240);
     const auto url = source.value("sourceUrl", Json());
@@ -85,8 +105,11 @@ inline nlohmann::json checkedClozeConfig(const nlohmann::json& source) {
     if (source.value("referenceUrl", reference) != reference) throw std::invalid_argument("不能冒用示例语法参考");
     if (!course && (checkedFragments != preset.at("fragments") || checkedOptions != preset.at("options") || label != preset.at("sourceLabel") || !url.is_null()))
         throw std::invalid_argument("课程材料须显式使用course_cloze，不能冒充自编示例");
-    return {{"type", "cloze_lab"}, {"schemaVersion", 1}, {"datasetId", dataset}, {"fragments", checkedFragments},
-        {"options", checkedOptions}, {"allowReuse", reuse}, {"sourceLabel", label}, {"sourceUrl", url}, {"referenceUrl", reference}};
+    Json result = {{"type", "cloze_lab"}, {"schemaVersion", 1}, {"datasetId", dataset}, {"mode", mode}, {"fragments", checkedFragments},
+        {"sourceLabel", label}, {"sourceUrl", url}, {"referenceUrl", reference}};
+    if (independent) result["gapOptions"] = gapOptions;
+    else { result["options"] = checkedOptions; result["allowReuse"] = reuse; }
+    return result;
 }
 
 inline nlohmann::json checkedClozeObservation(const nlohmann::json& source, const nlohmann::json& state, int version) {
@@ -97,6 +120,7 @@ inline nlohmann::json checkedClozeObservation(const nlohmann::json& source, cons
         throw std::invalid_argument("完形状态缺失或含原文、词库、结果、成绩");
     clozeInteger(state.at("schemaVersion"), 1, 1); clozeInteger(state.at("contentVersion"), version, version);
     const int count = static_cast<int>(config.at("fragments").size()) - 1;
+    const bool independent = config.at("mode") == "multiple_choice";
     if (!state.at("choices").is_array() || state.at("choices").size() != static_cast<std::size_t>(count) ||
         !state.at("reasons").is_array() || state.at("reasons").size() != static_cast<std::size_t>(count))
         throw std::invalid_argument("选择与理由数量须和原文空位一致");
@@ -108,9 +132,10 @@ inline nlohmann::json checkedClozeObservation(const nlohmann::json& source, cons
         Json chosenText = nullptr;
         if (!choice.is_null()) {
             const auto id = clozeOptionId(choice);
-            if (!config.at("allowReuse").get<bool>() && !used.insert(id).second) throw std::invalid_argument("当前词库每项最多使用一次");
-            for (const auto& option : config.at("options")) if (option.at("id") == id) chosenText = option.at("text");
-            if (chosenText.is_null()) throw std::invalid_argument("选择不属于本课固定词库");
+            if (!independent && !config.at("allowReuse").get<bool>() && !used.insert(id).second) throw std::invalid_argument("当前词库每项最多使用一次");
+            const auto& options = independent ? config.at("gapOptions").at(index) : config.at("options");
+            for (const auto& option : options) if (option.at("id") == id) chosenText = option.at("text");
+            if (chosenText.is_null()) throw std::invalid_argument("选择不属于当前空位的固定候选");
             ++filled;
         }
         const auto reason = clozeText(state.at("reasons").at(index), 480, true);
@@ -121,7 +146,9 @@ inline nlohmann::json checkedClozeObservation(const nlohmann::json& source, cons
     }
     Json result = state;
     result["datasetId"] = config.at("datasetId"); result["sourceFragments"] = config.at("fragments");
-    result["wordBank"] = config.at("options"); result["allowReuse"] = config.at("allowReuse"); result["gaps"] = gaps;
+    result["mode"] = config.at("mode"); result["gaps"] = gaps;
+    if (independent) result["gapOptions"] = config.at("gapOptions");
+    else { result["wordBank"] = config.at("options"); result["allowReuse"] = config.at("allowReuse"); }
     result["passageWithChoices"] = passage; result["filledCount"] = filled; result["gapCount"] = count; result["allFilled"] = filled == count;
     result["correctness"] = nullptr; result["reasonSource"] = "student_explanation_unverified";
     result["sourceLabel"] = config.at("sourceLabel"); result["sourceUrl"] = config.at("sourceUrl"); result["referenceUrl"] = config.at("referenceUrl");

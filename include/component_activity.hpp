@@ -74,10 +74,11 @@ inline nlohmann::json checkedComponentActivities(const nlohmann::json& lesson, c
 // 完形记录的材料与理由会在每个按键快照中重复；只在摘要去除可定位的重复字段，完整轨迹仍供工具读取。
 inline nlohmann::json componentObservationSummary(nlohmann::json observation, bool stateAvailable) {
     if (observation.value("resultSource", "") != "program_bound_text_and_selections") return observation;
-    for (const auto* field : {"sourceFragments", "wordBank", "passageWithChoices", "choices"}) observation.erase(field);
+    for (const auto* field : {"sourceFragments", "wordBank", "gapOptions", "passageWithChoices", "choices"}) observation.erase(field);
     for (auto& gap : observation.at("gaps")) gap.erase("reason");
-    if (stateAvailable) observation.erase("reasons");
-    observation["summaryProjection"] = "cloze_bound_fields_v1";
+    if (stateAvailable)
+        for (const auto* field : {"reasons", "sourceLabel", "sourceUrl", "referenceUrl"}) observation.erase(field);
+    observation["summaryProjection"] = "cloze_bound_fields_v2";
     return observation;
 }
 
@@ -87,23 +88,32 @@ inline nlohmann::json componentActivitySummaries(const nlohmann::json& activitie
     for (const auto& entry : activities.items()) {
         auto summary = entry.value();
         const auto events = summary.at("events"); summary.erase("events");
+        const bool cloze = !events.empty() && events.back().at("observation").value("resultSource", "") == "program_bound_text_and_selections";
         Json recent = Json::array();
         const auto begin = events.size() > 20 ? events.size() - 20 : 0;
-        for (std::size_t index = begin; index < events.size(); ++index) {
+        std::size_t recentBytes = 2;
+        for (std::size_t index = events.size(); index > begin;) {
+            --index;
             auto change = events[index];
             change["observation"] = componentObservationSummary(change.at("observation"), true);
+            const auto bytes = cloze ? change.dump().size() + (recent.empty() ? 0 : 1) : 0;
+            if (cloze && !recent.empty() && recentBytes + bytes > 32000) break;
+            recentBytes += bytes;
             recent.push_back(std::move(change));
         }
+        std::reverse(recent.begin(), recent.end());
         summary["recentEvents"] = recent; summary["storedEvents"] = events.size();
         summary["detailsTool"] = "read_component_activity";
-        summary["summaryTruncated"] = events.size() > 20;
+        summary["summaryTruncated"] = events.size() > recent.size();
+        if (cloze) summary["recentEventByteLimit"] = 32000;
         if (!events.empty()) {
             summary["firstObserved"] = componentObservationSummary(events.front().at("observation"), false);
             summary["lastObserved"] = componentObservationSummary(events.back().at("observation"), false);
             if (events.back().at("observation").value("resultSource", "") == "program_bound_text_and_selections")
-                summary["observationProjection"] = {{"version", "cloze_bound_fields_v1"},
-                    {"fixedMaterial", "见本课保存的组件配置，或read_component_activity完整事件"},
+                summary["observationProjection"] = {{"version", "cloze_bound_fields_v2"},
+                    {"fixedMaterial", "原文、候选、来源标签和链接见本课保存配置，或read_component_activity完整事件"},
                     {"choices", "各观察gaps中的optionId与selectedText"},
+                    {"choiceScope", "逐空独立候选以gapIndex和optionId共同定位，不能跨空位套用标识"},
                     {"recentReasons", "同一事件state.reasons，按空位索引"},
                     {"endpointReasons", "firstObserved或lastObserved的reasons，按空位索引"},
                     {"fullDetailsTool", "read_component_activity"}};

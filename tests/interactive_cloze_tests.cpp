@@ -68,12 +68,74 @@ int main() {
     assert(summary.at("recentEvents").at(0).at("state").at("reasons") == fullState.at("reasons"));
     assert(summary.at("lastObserved").at("reasons") == fullState.at("reasons"));
     assert(!summary.at("recentEvents").at(0).at("observation").contains("sourceFragments"));
-    assert(summary.at("lastObserved").at("summaryProjection") == "cloze_bound_fields_v1");
+    assert(summary.at("lastObserved").at("summaryProjection") == "cloze_bound_fields_v2");
     assert(summary.at("observationProjection").at("fullDetailsTool") == "read_component_activity");
     assert(summary.at("lastObserved").at("correctness").is_null());
     assert(activities.dump() == before && activities.at("cloze-example").at("events").at(0).at("observation").contains("sourceFragments"));
     assert(summary.dump().size() < activities.dump().size());
     const Json ordinary = {{"resultSource", "program_calculation"}, {"sourceFragments", {"普通组件保留"}}};
     assert(gangyi::componentObservationSummary(ordinary, true) == ordinary);
-    std::cout << "完形原文绑定、46种选择/复用组合、UTF8、答案拒绝及无损摘要去重通过\n";
+    const Json mc = {{"type", "cloze_lab"}, {"datasetId", "course_cloze"}, {"mode", "multiple_choice"},
+        {"sourceLabel", "自编逐空选项（协议示例）"}, {"fragments", {"A ", " B ", " C"}},
+        {"gapOptions", {{{{"id", "a"}, {"text", "before"}}, {{"id", "b"}, {"text", "while"}}},
+                        {{{"id", "a"}, {"text", "Then"}}, {{"id", "c"}, {"text", "Instead"}}}}}};
+    auto sameIds = empty; sameIds["choices"] = {"a", "a"};
+    const auto independent = gangyi::checkedClozeObservation(mc, sameIds, 3);
+    assert(independent.at("gaps").at(0).at("selectedText") == "before");
+    assert(independent.at("gaps").at(1).at("selectedText") == "Then");
+    assert(independent.at("allFilled") == true && independent.at("correctness").is_null());
+    assert(!independent.contains("wordBank") && !independent.contains("allowReuse"));
+    const auto canonical = gangyi::checkedClozeConfig(mc);
+    assert(gangyi::checkedClozeConfig(canonical) == canonical);
+    for (const auto& patch : Json::array({Json{{"mode", "unknown"}}, Json{{"options", Json::array()}},
+            Json{{"allowReuse", false}}, Json{{"gapOptions", {mc.at("gapOptions").at(0)}}}})) {
+        auto bad = mc; bad.update(patch); denied = false;
+        try { gangyi::checkedClozeConfig(bad); } catch (...) { denied = true; } assert(denied);
+    }
+    auto wrongScope = sameIds; wrongScope["choices"] = {"a", "b"}; denied = false;
+    try { gangyi::checkedClozeObservation(mc, wrongScope, 3); } catch (...) { denied = true; } assert(denied);
+    auto longConfig = mc; longConfig["fragments"] = Json::array({std::string(800, 'p')});
+    longConfig["gapOptions"] = Json::array();
+    auto longState = empty; longState["choices"] = Json::array(); longState["reasons"] = Json::array();
+    for (int index = 0; index < 20; ++index) {
+        longConfig["fragments"].push_back(std::string(760, 'q'));
+        longConfig["gapOptions"].push_back({{{"id", "a"}, {"text", "word" + std::to_string(index)}},
+                                             {{"id", "b"}, {"text", "choice" + std::to_string(index)}}});
+        longState["choices"].push_back("a"); longState["reasons"].push_back(std::string(480, 'r'));
+    }
+    longState["focusedGap"] = 19;
+    const auto longObserved = gangyi::checkedClozeObservation(longConfig, longState, 3);
+    assert(longObserved.at("gapCount") == 20 && longObserved.at("gaps").at(19).at("selectedText") == "word19");
+    auto excessive = longConfig; excessive["fragments"][1] = std::string(761, 'q'); denied = false;
+    try { gangyi::checkedClozeConfig(excessive); } catch (...) { denied = true; } assert(denied);
+    excessive = longConfig; excessive["fragments"].push_back("x"); denied = false;
+    try { gangyi::checkedClozeConfig(excessive); } catch (...) { denied = true; } assert(denied);
+    Json largeTrace = {{"events", Json::array()}, {"scoringEligible", false}};
+    for (int index = 0; index < 6; ++index) largeTrace["events"].push_back({{"seq", index + 1}, {"kind", "change"},
+        {"state", longState}, {"observation", longObserved}});
+    Json largeActivities = {{"long-cloze", largeTrace}}; const auto originalLarge = largeActivities.dump();
+    const auto compact = gangyi::componentActivitySummaries(largeActivities).at("long-cloze");
+    assert(compact.at("recentEvents").dump().size() <= 32000 && compact.at("summaryTruncated") == true);
+    assert(compact.at("recentEvents").back().at("seq") == 6 && compact.at("recentEvents").front().at("seq") > 1);
+    assert(compact.at("lastObserved").at("reasons") == longState.at("reasons"));
+    assert(!compact.at("lastObserved").contains("gapOptions") && largeActivities.dump() == originalLarge);
+    // JSON转义会增加字节数；即使理由和选项大量含引号，也按实际编码大小限制摘要。
+    auto escapedConfig = longConfig, escapedState = longState;
+    escapedConfig["sourceLabel"] = std::string(240, '"');
+    const std::string prefix = "https://example.org/?q=";
+    escapedConfig["sourceUrl"] = prefix + std::string(2048 - prefix.size(), '"');
+    for (int index = 0; index < 20; ++index) {
+        escapedConfig["gapOptions"][index] = {{{"id", std::string(48, 'a')}, {"text", std::string(119, '"') + "x"}},
+                                             {{"id", std::string(48, 'b')}, {"text", "other"}}};
+        escapedState["choices"][index] = std::string(48, 'a'); escapedState["reasons"][index] = std::string(480, '"');
+    }
+    const auto escapedObserved = gangyi::checkedClozeObservation(escapedConfig, escapedState, 3);
+    Json escapedTrace = {{"events", Json::array()}};
+    for (int index = 0; index < 3; ++index) escapedTrace["events"].push_back({{"seq", index + 1}, {"kind", "change"},
+        {"state", escapedState}, {"observation", escapedObserved}});
+    const auto escapedSummary = gangyi::componentActivitySummaries(Json{{"escaped", escapedTrace}}).at("escaped");
+    assert(escapedSummary.at("recentEvents").dump().size() <= 32000);
+    assert(!escapedSummary.at("recentEvents").back().at("observation").contains("sourceUrl"));
+    assert(escapedSummary.at("lastObserved").at("reasons") == escapedState.at("reasons"));
+    std::cout << "完形双模式、46种共享选择、逐空标识、20空边界和摘要字节限制通过\n";
 }
