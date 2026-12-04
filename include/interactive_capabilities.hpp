@@ -66,11 +66,12 @@ inline nlohmann::json interactiveCapabilities() {
            {"formalCharge","均分成键电子的记账量，不是实际电荷或氧化数"},
            {"consistentDoesNotProve","唯一结构、稳定性、真实存在、空间构型、极性或掌握"},
            {"ionsRadicalsResonanceOrbitalReactionPrediction",false}}}},
-        {{"type","cloze_lab"},{"subject","英语"},{"purpose","绑定本课原文的共享词库或逐空独立候选选词与理由讨论"},
-         {"limits",{{"datasetIds",{kClozeExampleId,"course_cloze"}},{"modes",{"word_bank","multiple_choice"}},{"fragments",{2,21}},{"fragmentUtf8Bytes",800},{"totalFragmentUtf8Bytes",16000},
+        {{"type","cloze_lab"},{"subject","英语"},{"purpose","绑定本课原文的共享词库、逐空候选或自由填写与理由讨论"},
+         {"limits",{{"datasetIds",{kClozeExampleId,"course_cloze"}},{"modes",{"word_bank","multiple_choice","free_text"}},{"fragments",{2,21}},{"fragmentUtf8Bytes",800},{"totalFragmentUtf8Bytes",16000},
            {"wordBankOptions",{2,24}},{"multipleChoiceOptionsPerGap",{2,6}},{"optionUtf8Bytes",120},{"reasonUtf8BytesPerGap",480},
            {"allowReuse","仅共享词库使用，false时每项最多使用一次"},{"choiceScope","逐空模式以空位索引和本组选项标识共同定位"},{"recentSummaryByteLimit",32000},
-           {"answersInPublicConfig",false},{"automaticCorrectnessOrScore",false},{"openClozeFreeTextOrListening",false}}}},
+           {"freeTextUtf8BytesPerGap",120},{"freeText","course_cloze固定原文，单行原字保留；choices保存文字而非候选标识，enteredText绑定空位；空白不计已填"},
+           {"answersInPublicConfig",false},{"automaticCorrectnessOrScore",false},{"automaticInflectionOrListeningEvaluation",false}}}},
         {{"type","circulation_lab"},{"subject","生物"},{"purpose","正常成年人简化双循环的心房心室、肺部与组织路线和动静脉比较"},
          {"limits",{{"datasetId",kCirculationId},{"step",{0,20}},{"vesselIds",{"pulmonary_artery","pulmonary_vein","systemic_artery","systemic_vein"}},
            {"classificationBasis","相对心脏的血流方向，不是含氧高低"},{"schematic","正常成年人闭环，省略瓣膜和支路，非解剖比例图"},
@@ -123,6 +124,8 @@ inline nlohmann::json interactiveCapabilities() {
                 {"mode", "multiple_choice"}, {"sourceLabel", "自编连词讨论（逐空独立候选示例）"}, {"fragments", material.at("fragments")},
                 {"gapOptions", Json::array({Json::array({options.at(0), options.at(1), options.at(2)}),
                                            Json::array({options.at(1), options.at(2), options.at(3)})})}});
+            item["freeTextExample"] = checkedClozeConfig({{"type","cloze_lab"},{"datasetId","course_cloze"},
+                {"mode","free_text"},{"sourceLabel","自编连词讨论（自由填写示例）"},{"fragments",material.at("fragments")}});
         }
         item["schemaVersion"] = 1;
         item["activityReading"] = {{"default","componentActivities摘要"},{"detailsTool","read_component_activity"},{"pageLimit",50},
@@ -132,7 +135,7 @@ inline nlohmann::json interactiveCapabilities() {
         item["recovery"] = "按课时、组件、内容版本保存合法状态；版本变化时不声称完整恢复";
         result.push_back(std::move(item));
     }
-    return {{"schemaVersion",1},{"revision","2026-12-04-cloze-choice-v2"},{"components",result},
+    return {{"schemaVersion",1},{"revision","2026-12-04-cloze-free-text-v3"},{"components",result},
         {"unsupportedBehavior","使用文字回退并说明限制，不生成或执行任意组件代码"}};
 }
 

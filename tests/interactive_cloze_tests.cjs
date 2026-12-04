@@ -57,3 +57,30 @@ test('20个空位、16000字节原文和共享词库扩展边界',()=>{
   assert.equal(lab.calculate(bank,{...large,choices:Array.from({length:20},(_,i)=>'w'+i)},1).allFilled,true);
   assert.throws(()=>lab.validate({...bank,options:[...bank.options,{id:'extra',text:'extra'}]}));
 });
+
+test('自由填写保留原字、大小写、空格、短语及逐空理由，填满仍不判分',()=>{
+  const source={...course,mode:'free_text'};delete source.options;
+  const input={...state,choices:[' Has been ',"don't 🌱"],reasons:['原始理由','理由二']},original=JSON.stringify(input);
+  const observed=lab.calculate(source,input,1);
+  assert.equal(JSON.stringify(input),original);assert.deepEqual(observed.choices,input.choices);
+  assert.equal(observed.gaps[0].enteredText,' Has been ');assert.equal(observed.gaps[1].reason,'理由二');
+  assert.equal(observed.passageWithChoices,"  Café 🌱\n Has been  <b>原文</b> don't 🌱。");
+  assert.equal(observed.allFilled,true);assert.equal(observed.correctness,null);assert.equal(observed.scoringEligible,false);
+  assert.ok(!Object.hasOwn(observed,'wordBank')&&!Object.hasOwn(observed,'gapOptions')&&!Object.hasOwn(observed.gaps[0],'optionId'));
+  assert.deepEqual(lab.validate(lab.validate(source)),lab.validate(source));
+  const spaces=' \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000';
+  const blank=lab.calculate(source,{...input,choices:[null,spaces]},1);assert.equal(blank.filledCount,0);assert.equal(blank.gaps[1].enteredText,spaces);
+  assert.equal(lab.calculate(source,{...input,choices:['',null]},1).filledCount,0);
+  assert.equal(lab.calculate(source,{...input,choices:['🌱'.repeat(30),'<img src=x onerror=alert(1)>']},1).filledCount,2);
+});
+
+test('自由填写拒绝候选混用、标准答案、超长、多行、伪造版本和结果',()=>{
+  const source={...course,mode:'free_text'};delete source.options;
+  for(const key of ['options','gapOptions','allowReuse','expectedResponses','correctResponses','acceptedAnswers'])assert.throws(()=>lab.validate({...source,[key]:null}));
+  assert.throws(()=>lab.validate({type:'cloze_lab',mode:'free_text'}));
+  for(const value of ['🌱'.repeat(31),'a'.repeat(121),'a\nb','a\tb','a\rb','a\u0085b','a\u2028b','a\u2029b',String.fromCharCode(0xd800),true,42])
+    assert.throws(()=>lab.calculate(source,{...state,choices:[value,null]},1));
+  for(const patch of [{mode:'word_bank'},{contentVersion:2},{correctness:true},{score:100},{fragments:['改写']}])assert.throws(()=>lab.calculate(source,{...state,...patch},1));
+  const large={...source,fragments:['p'.repeat(800),...Array(20).fill('q'.repeat(760))]};
+  assert.equal(lab.calculate(large,{schemaVersion:1,contentVersion:1,choices:Array(20).fill('🌱'.repeat(30)),reasons:Array(20).fill('r'.repeat(480)),focusedGap:19},1).filledCount,20);
+});

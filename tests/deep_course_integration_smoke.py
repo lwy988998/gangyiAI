@@ -46,6 +46,9 @@ class DeepFixture(fixture.FixtureAI):
         raw = self.rfile.read(int(self.headers['Content-Length']))
         # 【逐行批注】 计算右侧结果并赋给 request，更新脚本状态。
         request = json.loads(raw)
+        if getattr(type(self),'cloze_free_text_lab',False) and any(message.get('role')=='system' and
+                '每空单行原始文字最多120个UTF8字节' in str(message.get('content','')) for message in request.get('messages',[])):
+            type(self).cloze_free_text_rule_seen=True
         # 【逐行批注】 计算右侧结果并赋给 context，更新脚本状态。
         context = None
         # 【逐行批注】 遍历数据并重复执行循环体：for entry in request['messages']:。
@@ -427,6 +430,9 @@ class DeepFixture(fixture.FixtureAI):
                         if getattr(type(self), 'cloze_choice_lab', False):
                             cloze.update(mode='multiple_choice',gapOptions=[cloze.pop('options'),
                                 [{'id':'a','text':'although'},{'id':'c','text':'and'}]])
+                        if getattr(type(self), 'cloze_free_text_lab', False):
+                            cloze['mode']='free_text'
+                            cloze.pop('options',None)
                         if getattr(type(self), 'cloze_activity_page_stress', False):
                             sentence = 'This is self-authored protocol material, not a teaching assessment. '
                             cloze.update(mode='multiple_choice',sourceLabel='自编20空长原文（分页负载协议验证）',

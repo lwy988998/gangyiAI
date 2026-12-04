@@ -72,13 +72,17 @@ inline nlohmann::json checkedComponentActivities(const nlohmann::json& lesson, c
 }
 
 // 完形记录的材料与理由会在每个按键快照中重复；只在摘要去除可定位的重复字段，完整轨迹仍供工具读取。
+inline bool isClozeObservation(const nlohmann::json& observation) {
+    const auto source=observation.value("resultSource", "");
+    return source=="program_bound_text_and_selections" || source=="program_bound_text_and_student_entries";
+}
 inline nlohmann::json componentObservationSummary(nlohmann::json observation, bool stateAvailable) {
-    if (observation.value("resultSource", "") != "program_bound_text_and_selections") return observation;
+    if (!isClozeObservation(observation)) return observation;
     for (const auto* field : {"sourceFragments", "wordBank", "gapOptions", "passageWithChoices", "choices"}) observation.erase(field);
     for (auto& gap : observation.at("gaps")) gap.erase("reason");
     if (stateAvailable)
         for (const auto* field : {"reasons", "sourceLabel", "sourceUrl", "referenceUrl"}) observation.erase(field);
-    observation["summaryProjection"] = "cloze_bound_fields_v2";
+    observation["summaryProjection"] = observation.value("mode","")=="free_text" ? "cloze_bound_fields_v3" : "cloze_bound_fields_v2";
     return observation;
 }
 
@@ -88,7 +92,7 @@ inline nlohmann::json componentActivitySummaries(const nlohmann::json& activitie
     for (const auto& entry : activities.items()) {
         auto summary = entry.value();
         const auto events = summary.at("events"); summary.erase("events");
-        const bool cloze = !events.empty() && events.back().at("observation").value("resultSource", "") == "program_bound_text_and_selections";
+        const bool cloze = !events.empty() && isClozeObservation(events.back().at("observation"));
         Json recent = Json::array();
         const auto begin = events.size() > 20 ? events.size() - 20 : 0;
         std::size_t recentBytes = 2;
@@ -109,11 +113,12 @@ inline nlohmann::json componentActivitySummaries(const nlohmann::json& activitie
         if (!events.empty()) {
             summary["firstObserved"] = componentObservationSummary(events.front().at("observation"), false);
             summary["lastObserved"] = componentObservationSummary(events.back().at("observation"), false);
-            if (events.back().at("observation").value("resultSource", "") == "program_bound_text_and_selections")
-                summary["observationProjection"] = {{"version", "cloze_bound_fields_v2"},
+            const bool freeText=cloze && events.back().at("observation").value("mode","")=="free_text";
+            if (cloze)
+                summary["observationProjection"] = {{"version", freeText ? "cloze_bound_fields_v3" : "cloze_bound_fields_v2"},
                     {"fixedMaterial", "原文、候选、来源标签和链接见本课保存配置，或read_component_activity完整事件"},
-                    {"choices", "各观察gaps中的optionId与selectedText"},
-                    {"choiceScope", "逐空独立候选以gapIndex和optionId共同定位，不能跨空位套用标识"},
+                    {"choices", freeText ? "各观察gaps.enteredText为原始填写，近期state.choices也保留原字" : "各观察gaps中的optionId与selectedText"},
+                    {"choiceScope", freeText ? "gapIndex绑定填写与理由，文字不是候选标识，不能擅自裁剪或改写" : "逐空独立候选以gapIndex和optionId共同定位，不能跨空位套用标识"},
                     {"recentReasons", "同一事件state.reasons，按空位索引"},
                     {"endpointReasons", "firstObserved或lastObserved的reasons，按空位索引"},
                     {"fullDetailsTool", "read_component_activity"}};
