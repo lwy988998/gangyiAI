@@ -229,14 +229,15 @@ class DeepFixture(fixture.FixtureAI):
         elif event['type'] == 'chat' and any(item.get('componentActivities') for item in context.get('currentInputs', [])):
             actual = next(item for item in context['currentInputs'] if item.get('componentActivities'))
             component_id = next(iter(actual['componentActivities']))
+            trace_offset = max(0, actual['componentActivities'][component_id]['storedEvents'] - 1) if getattr(type(self), 'read_latest_activity', False) else 0
             trace = next((item.get('result') for item in results if item.get('result', {}).get('componentId') == component_id), None)
             if trace is None:
                 actions = [{'id': 'fixture-read-trace', 'tool': 'read_component_activity', 'args': {
                     'lessonId': event['lessonId'], 'interactionId': actual['interactionId'],
-                    'componentId': component_id, 'offset': 0, 'limit': 1}}]
+                    'componentId': component_id, 'offset': trace_offset, 'limit': 1}}]
                 state, message = 'continue', ''
             else:
-                assert len(trace['events']) == 1 and trace['offset'] == 0
+                assert len(trace['events']) == 1 and trace['offset'] == trace_offset
                 assert trace['events'][0]['observation']['scoringEligible'] is False
                 type(self).calls.append({'traceRead': trace, 'requestId': event['requestId']})
                 state, message = 'waiting_student', '隔离夹具已通过实际工具读取本课活动；这不证明真实模型教学质量。'
@@ -391,6 +392,10 @@ class DeepFixture(fixture.FixtureAI):
                     if getattr(type(self), 'ecology_lab', False):
                         labs.append({'id':'ecology-lab','type':'ecology_lab','title':'生态能量教学假设',
                                      'levels':3,'producerEnergy':10000,'transferPercents':[10,20]})
+                    if getattr(type(self), 'energy_lab', False):
+                        labs.append({'id':'energy-lab','type':'energy_lab','title':'机械能预算教学假设',
+                                     'massKg':2,'gravityMps2':9.8,'initialHeightM':10,'initialSpeedMps':0,
+                                     'zeroHeightM':0,'heightM':0,'nonConservativeWorkJ':0})
                     if getattr(type(self), 'wave_lab', False):
                         labs.append({'id':'wave-lab','type':'wave_lab','title':'波形与质点',
                                      'amplitudeM':1,'waveSpeedMps':2,'periodSeconds':2,'timeSeconds':0,'probeXM':1})
