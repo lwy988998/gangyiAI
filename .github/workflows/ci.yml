@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      circulation_core_diagnostic:
+        description: '仅验证双循环核心Linux普通/内存检查、JS与事实表构建保护'
+        type: boolean
+        default: false
       map_core_diagnostic:
         description: '仅验证地图核心Linux普通/内存检查、JS与来源构建保护'
         type: boolean
@@ -34,7 +38,7 @@ permissions:
 
 jobs:
   windows:
-    if: ${{ !inputs.map_core_diagnostic && !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
+    if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -68,7 +72,7 @@ jobs:
           if (-not $compiler) { throw '未找到 MinGW g++' }
           Split-Path -Parent $compiler.FullName | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
       - name: 验证标签与项目版本一致
-        if: ${{ !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
         shell: pwsh
         run: |
           $text = Get-Content -Raw CMakeLists.txt
@@ -150,6 +154,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '生态能量状态回传、活动读取和重启恢复失败' }
           python -B -X utf8 tests/energy_classroom_smoke.py dist/windows/gangyiAI.exe verification/energy-classroom
           if ($LASTEXITCODE -ne 0) { throw '机械能预算、不可行空值、活动读取和重启恢复失败' }
+          python -B -X utf8 tests/circulation_browser_smoke.py verification/circulation-browser
+          if ($LASTEXITCODE -ne 0) { throw '双循环流程、血管比较、主题与键盘回归失败' }
+          python -B -X utf8 tests/circulation_classroom_smoke.py dist/windows/gangyiAI.exe verification/circulation-classroom
+          if ($LASTEXITCODE -ne 0) { throw '双循环活动读取、血管事实和同库草稿恢复失败' }
           python -B -X utf8 tests/map_browser_smoke.py verification/map-browser
           if ($LASTEXITCODE -ne 0) { throw '地图组件宽窄屏、主题、输入和卸载回归失败' }
           python -B -X utf8 tests/map_classroom_smoke.py dist/windows/gangyiAI.exe verification/map-classroom
@@ -198,7 +206,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    if: ${{ !inputs.map_core_diagnostic && !inputs.windows_only && !inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.windows_only && !inputs.prompt_build_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -272,8 +280,59 @@ jobs:
           wait "$pid"
           trap - EXIT
 
+  circulation-core:
+    if: ${{ inputs.circulation_core_diagnostic }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: 获取与产品相同版本的JSON头文件
+        uses: actions/checkout@v4
+        with:
+          repository: nlohmann/json
+          ref: 9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03
+          path: circulation-json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 生成与产品共用的循环事实头
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          root=Path.cwd()
+          project=root/'verification/circulation-core/source'
+          (project/'public').mkdir(parents=True)
+          shutil.copy2(root/'public/circulation-data.js',project/'public/circulation-data.js')
+          (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.20)\nproject(circulation_core NONE)\n'+f'include("{(root/"cmake/CirculationData.cmake").as_posix()}")\n',encoding='utf-8')
+          PY
+          cmake -S verification/circulation-core/source -B verification/circulation-core/build
+      - name: 双循环普通运行与ASan、UBSan
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -Iinclude -Icirculation-json/include -Iverification/circulation-core/build/generated tests/interactive_circulation_tests.cpp -o verification/circulation-core/circulation-normal
+          verification/circulation-core/circulation-normal
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Wpedantic -Werror -Iinclude -Icirculation-json/include -Iverification/circulation-core/build/generated tests/interactive_circulation_tests.cpp -o verification/circulation-core/circulation-sanitize
+          verification/circulation-core/circulation-sanitize
+      - name: 双循环JS与事实表构建保护
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/interactive_circulation_tests.cjs
+          python -B -X utf8 tests/circulation_data_build_tests.py -v
+
   map-core:
-    if: ${{ inputs.map_core_diagnostic }}
+    if: ${{ !inputs.circulation_core_diagnostic && inputs.map_core_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -311,7 +370,7 @@ jobs:
           python -B -X utf8 tests/geography_assets_tests.py -v
 
   prompt-build:
-    if: ${{ !inputs.map_core_diagnostic && inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && inputs.prompt_build_diagnostic }}
     strategy:
       matrix:
         os: [ubuntu-24.04, windows-2022]
@@ -326,7 +385,7 @@ jobs:
         run: python -B -X utf8 tests/teaching_prompt_build_tests.py -v
 
   release:
-    if: ${{ !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
     needs: [windows, linux]
     runs-on: ubuntu-24.04
     permissions:
