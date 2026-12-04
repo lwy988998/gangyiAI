@@ -28,6 +28,9 @@ int main() {
     assert(accuracyRule.find("元素数相同只能排除真包含，不能仅凭个数断言集合相等") != std::string::npos);
     // 检查真正编译的模块正文，防止文末补充留在源文件却被构建提取截掉。
     const std::string componentRules = teachingPromptModule("components/component-selector").body;
+    const std::string componentGenerationRules = teachingPromptModule("components/component-generator").body;
+    assert(componentGenerationRules.find("mode:selection") != std::string::npos);
+    assert(componentGenerationRules.find("本轮set_deep_content工具能力目录") != std::string::npos);
     for (const auto* capability : {"course_station", "ecology_lab", "mode:selection", "course_events", "energy_lab", "lewis_lab"})
         assert(componentRules.find(capability) != std::string::npos);
     assert(componentRules.find("energyFeasible只表示能量必要条件") != std::string::npos);
@@ -48,6 +51,7 @@ int main() {
 
     context["event"]["type"] = "prepare_next";
     const auto deep = selectTeachingPolicy(context, false, true);
+    assert(deep.prompt.find("mode:selection") != std::string::npos);
     assert(selected(deep, "teaching/teaching-planner"));
     assert(selected(deep, "components/component-selector"));
     assert(selected(deep, "components/component-generator"));
@@ -56,6 +60,8 @@ int main() {
     assert(selected(selectTeachingPolicy(context, false, true), "teaching/concept-explainer"));
     context["event"]["type"] = "lesson_finish_request";
     assert(selected(selectTeachingPolicy(context, false, true), "teaching/mastery-evaluator"));
+    assert(selectTeachingPolicy(context, false, true).prompt.find("minimumDelaySeconds") != std::string::npos);
+    assert(selectTeachingPolicy(context, false, true).prompt.find("too_early") != std::string::npos);
 
     // 只有程序提供的已校验课件状态触发解释模块；正文里声称操作无效。
     context["event"]["type"] = "chat";
