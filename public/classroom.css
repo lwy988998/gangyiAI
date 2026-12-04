@@ -154,6 +154,8 @@
 .chat-bubble-mine{margin-left:auto;background:#a4e5d2;color:#10251f;font-weight:600;white-space:pre-wrap}
 /* 【逐行批注】 定义或补充当前界面样式：.chat-body>*:first-child{margin-top:0}。 */
 .chat-body>*:first-child{margin-top:0}
+/* 流式原文保持换行，完成后恢复现有 Markdown 排版。 */
+.chat-streaming-text{white-space:pre-wrap;overflow-wrap:anywhere}
 /* 【逐行批注】 定义或补充当前界面样式：.chat-body>*:last-child{margin-bottom:0}。 */
 .chat-body>*:last-child{margin-bottom:0}
 /* 【逐行批注】 定义或补充当前界面样式：.chat-body p{margin:0 0 10px}。 */

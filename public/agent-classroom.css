@@ -95,6 +95,7 @@ button.secondary{background:transparent;border-color:#48625a;color:var(--mint)}b
 .gy-chat-classroom .chat-partial{font-size:11px;color:#d7bd83;padding-top:8px;margin:8px 0 0;border-top:1px dashed #536351}
 /* 【逐行批注】 定义或补充当前界面样式：.gy-chat-classroom :is(.chat-message-body,.lesson-body){white-space:normal;min-width:0}。 */
 .gy-chat-classroom :is(.chat-message-body,.lesson-body){white-space:normal;min-width:0}
+.gy-chat-classroom .chat-message-body.chat-streaming-text{white-space:pre-wrap;overflow-wrap:anywhere}
 /* 【逐行批注】 定义或补充当前界面样式：.gy-chat-classroom :is(.chat-message-body,.lesson-body) :is(pre,.katex-display,.chat-code…。 */
 .gy-chat-classroom :is(.chat-message-body,.lesson-body) :is(pre,.katex-display,.chat-code){max-width:100%;overflow:auto}
 /* 【逐行批注】 定义或补充当前界面样式：.gy-chat-classroom :is(.chat-message-body,.lesson-body) pre{white-space:pre}。 */
