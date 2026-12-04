@@ -882,6 +882,8 @@ if(BUILD_TESTING)
         add_test(NAME agent-watch COMMAND ${GANGYI_NODE_EXECUTABLE}
             # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/tests/agent_watch_tests.cjs)。
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/agent_watch_tests.cjs)
+        add_test(NAME exposure-queue COMMAND ${GANGYI_NODE_EXECUTABLE}
+            --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/exposure_queue_tests.cjs)
         # 【逐行批注】 注册自动化测试：add_test(NAME agent-status-panel COMMAND ${GANGYI_NODE_EXECUTABLE}。
         add_test(NAME agent-status-panel COMMAND ${GANGYI_NODE_EXECUTABLE}
             # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/tests/agent_status_panel_tests.cjs)。

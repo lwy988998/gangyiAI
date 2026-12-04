@@ -2720,14 +2720,14 @@ Json agentExposeTask(Database& db, const AgentAccess& access, const Json& body) 
         // 【逐行批注】 计算右侧结果并写入 result，更新当前运行状态。
         result = {{"seq", std::max(sequence, old)}, {"taskId", taskId}};
         // 任务只保留最近一段事件；较早但仍已提交的流式正文在归档表中。
-        // 【逐行批注】 计算右侧结果并写入 auto visibleMessage，更新当前运行状态。
+        const auto recentEvents = task.value("events", Json::array());
+        std::set<int> visibleMessages;
+        // 一次建立当前窗口的索引，不能为每个展示序号复制、遍历整段事件 JSON。
+        for (const auto& item : recentEvents)
+            if (item.value("type", "") == "delta" && item.value("field", "") == "message")
+                visibleMessages.insert(item.at("seq").get<int>());
         const auto visibleMessage = [&](int wanted) {
-            // 【逐行批注】 按循环规则重复处理：for (const auto& item : task.value("events", Json::array()))。
-            for (const auto& item : task.value("events", Json::array()))
-                // 【逐行批注】 判断条件 (item.value("seq", 0) == wanted && item.value("type", "") == "de…，成立时执行对应分支。
-                if (item.value("seq", 0) == wanted && item.value("type", "") == "delta" &&
-                    // 【逐行批注】 执行当前声明或表达式：item.value("field", "") == "message") return true;。
-                    item.value("field", "") == "message") return true;
+            if (visibleMessages.count(wanted)) return true;
             // 【逐行批注】 按循环规则重复处理：for (const auto& raw : db.agentRunEvents(taskId, wanted - 1, 1)) {。
             if (const auto raw = db.agentRunEvent(taskId, wanted)) {
                 // 【逐行批注】 计算右侧结果并写入 auto item，更新当前运行状态。
@@ -2735,7 +2735,11 @@ Json agentExposeTask(Database& db, const AgentAccess& access, const Json& body) 
                 // 【逐行批注】 判断条件 (item.is_object() && item.value("seq", 0) == wanted &&，成立时执行对应分支。
                 if (item.is_object() && item.value("seq", 0) == wanted &&
                     // 【逐行批注】 执行当前声明或表达式：item.value("type", "") == "delta" && item.value("field", "") == "message") return tr…。
-                    item.value("type", "") == "delta" && item.value("field", "") == "message") return true;
+                    item.value("type", "") == "delta" && item.value("field", "") == "message") {
+                    // 同批的完整阅读核查复用已验证的归档序号，仍不接受其他字段或未来事件。
+                    visibleMessages.insert(wanted);
+                    return true;
+                }
             // 【逐行批注】 结束当前代码块。
             }
             // 【逐行批注】 结束当前函数并返回结果：return false;。
@@ -2754,7 +2758,7 @@ Json agentExposeTask(Database& db, const AgentAccess& access, const Json& body) 
             // 【逐行批注】 判断条件 (previous.is_object() && !previous.contains("displayedSequences"…，成立时执行对应分支。
             if (previous.is_object() && !previous.contains("displayedSequences"))
                 // 【逐行批注】 按循环规则重复处理：for (const auto& item : task.value("events", Json::array()))。
-                for (const auto& item : task.value("events", Json::array()))
+                for (const auto& item : recentEvents)
                     // 【逐行批注】 判断条件 (item.value("type", "") == "delta" && item.value("field", "") ==…，成立时执行对应分支。
                     if (item.value("type", "") == "delta" && item.value("field", "") == "message" && item.value("seq", 0) <= old)
                         // 【逐行批注】 执行当前声明或表达式：displayed.push_back(item.at("seq"));。
@@ -2787,7 +2791,7 @@ Json agentExposeTask(Database& db, const AgentAccess& access, const Json& body) 
         // 【逐行批注】 判断条件 (!complete.is_array() || !incomingComplete.is_array()) throw std…，成立时执行对应分支。
         if (!complete.is_array() || !incomingComplete.is_array()) throw std::invalid_argument("完整展示序号列表无效");
         // 【逐行批注】 判断条件 (body.value("complete", false)) for (const auto& item : task.val…，成立时执行对应分支。
-        if (body.value("complete", false)) for (const auto& item : task.value("events", Json::array()))
+        if (body.value("complete", false)) for (const auto& item : recentEvents)
             // 【逐行批注】 判断条件 (item.value("type", "") == "delta" && item.value("field", "") ==…，成立时执行对应分支。
             if (item.value("type", "") == "delta" && item.value("field", "") == "message" && item.value("seq", 0) <= sequence &&
                 // 【逐行批注】 调用 find 完成本行所需操作：(!result.contains("displayedSequences") || std::find(result["displaye…。
