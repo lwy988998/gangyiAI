@@ -18,7 +18,7 @@
 | curl | 8.22.0 | 官方发行摘要 |
 | trurl | 0.16.1 | 官网与官方GitHub附件一致 |
 
-Brotli 的五个、libssh2 的三个、LibreSSL 的六十八个源码头文件与官方二进制分发 BUILD-HASHES 一致。zlib-ng 的公开头文件由构建生成，其配置映射尚待核对。标签归档与 Git 导出的比较保留原始字节和可执行位；Windows 导出只对该命令关闭 autocrlf，没有改变用户全局配置。
+Brotli 的五个、libssh2 的三个、LibreSSL 的六十八个源码头文件与官方二进制分发 BUILD-HASHES 一致。zlib-ng 三份生成头文件已按固定源码模板和上游规则映射，与分发SDK及BUILD-HASHES逐字节一致，见[生成头文件映射](dependency-zlibng-header-mapping-20261203.json)。这只证明头文件生成映射；配置是与SDK结果一致的推断，尚未核验实际上游构建命令，也没有重建二进制。标签归档与 Git 导出的比较保留原始字节和可执行位；Windows 导出只对该命令关闭 autocrlf，没有改变用户全局配置。
 
 部分旧发行缺少官方资产摘要：libssh2、trurl 分别核对官网和官方 GitHub 附件的原字节，并保留签名文件；没有将这种一致性核对写成 PGP 验证通过。Brotli、zlib-ng 和公共后缀表绑定固定提交并逐文件比较导出；Firefox 证书数据沿固定提交的树路径核对 Git blob 身份，保留内嵌许可证。
 
