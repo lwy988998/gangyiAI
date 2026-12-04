@@ -8,6 +8,7 @@
 #include "teaching_evidence.hpp"
 #include "learning_state.hpp"
 #include "component_activity.hpp"
+#include "component_activity_page.hpp"
 #include "set_exercise.hpp"
 // 【逐行批注】 引入头文件 "agent_curriculum.hpp"，为后续实现提供类型或接口声明。
 #include "agent_curriculum.hpp"
@@ -690,7 +691,7 @@ AgentJson agentSectionLocation(const Json& lesson, const Json& section, const Js
 
 // 【逐行批注】 定义函数 registerAgentLessonTools，执行该函数声明的职责。
 void registerAgentLessonTools(LearningAgent& agent) {
-    agent.registerTool("read_component_activity", {u8"按需读取本课真实组件操作轨迹，不评分。参数lessonId,interactionId（currentInputs提供的真实输入ID）,componentId,offset:非负整数默认0,limit:1至50默认50。只返回已保存并校验的原始操作及程序重算结果；用于复核摘要、连续错误、异常或学生要求分析。不能把点击/重置当作掌握证据。", true,
+    agent.registerTool("read_component_activity", {u8"按需读取本课真实组件操作轨迹，不评分。参数lessonId,interactionId（currentInputs提供的真实输入ID）,componentId,offset:已保留事件的位置索引，非负整数默认0，limit:1至50默认50。结果分页版本2，按96000字节紧凑UTF8结果预算返回，可能少于limit；hasMore为true时必须使用nextOffset继续，不按旧limit或事件seq递增。单个完整事件仍超预算时只返回该项并标记oversizedEvent，游标前进，不截断事件。预算不包括其它模型上下文或外层请求。只读取实际保存并校验的原始操作及程序结果，不能恢复此前已截断删除的历史；用于复核摘要、连续错误、异常或学生要求分析。不能把点击/重置当作掌握证据。", true,
         [](Database& db, const Json& args, const Json& task, const AIResult&) {
             const auto access = accessFor(task);
             const auto lessonId = text(args, "lessonId");
@@ -711,7 +712,9 @@ void registerAgentLessonTools(LearningAgent& agent) {
             };
             const auto offset = pageValue(args.value("offset", Json(0)), 0, 200);
             const auto limit = pageValue(args.value("limit", Json(50)), 1, 50);
-            for (const auto& record : db.listInteractions()) if (record.id == interactionId && record.kind == "chat-user") {
+            const auto found = db.getLearningInteraction(interactionId);
+            if (found && found->kind == "chat-user") {
+                const auto& record = *found;
                 const auto value = Json::parse(record.payload);
                 if (value.value("scopeId", "") != access.scopeId || value.value("lessonId", "") != lessonId ||
                     !record.courseId || *record.courseId != lesson.at("courseId").get<std::string>() ||
@@ -719,13 +722,7 @@ void registerAgentLessonTools(LearningAgent& agent) {
                     throw std::invalid_argument("无权读取其他课堂轨迹");
                 const auto activities = value.value("componentActivities", Json::object());
                 if (!activities.contains(componentId)) throw std::invalid_argument("本次输入没有该组件活动");
-                auto result = activities.at(componentId); const auto events = result.at("events");
-                result["events"] = Json::array();
-                for (std::size_t index = static_cast<std::size_t>(offset); index < events.size() && index < static_cast<std::size_t>(offset + limit); ++index)
-                    result["events"].push_back(events[index]);
-                result["interactionId"] = interactionId; result["offset"] = offset; result["storedEvents"] = events.size();
-                result["hasMore"] = static_cast<std::size_t>(offset + limit) < events.size();
-                return PreparedAgentTool{result, {}};
+                return PreparedAgentTool{componentActivityPage(activities.at(componentId), interactionId, offset, limit), {}};
             }
             throw std::invalid_argument("组件活动输入不存在");
         }});

@@ -125,7 +125,9 @@ inline nlohmann::json interactiveCapabilities() {
                                            Json::array({options.at(1), options.at(2), options.at(3)})})}});
         }
         item["schemaVersion"] = 1;
-        item["activityReading"] = {{"default","componentActivities摘要"},{"detailsTool","read_component_activity"},{"pageLimit",50}};
+        item["activityReading"] = {{"default","componentActivities摘要"},{"detailsTool","read_component_activity"},{"pageLimit",50},
+            {"paginationVersion",2},{"pageByteLimit",96000},{"cursor","nextOffset：保留事件的位置，不是seq"},
+            {"oversizedEvent","单项超预算时完整返回该项，游标仍前进"}};
         item["scoringEligible"] = false;
         item["recovery"] = "按课时、组件、内容版本保存合法状态；版本变化时不声称完整恢复";
         result.push_back(std::move(item));

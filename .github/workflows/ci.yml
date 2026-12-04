@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      activity_pages_diagnostic:
+        description: '仅验证活动详情字节分页与单条数据库读取，不重复课堂及学科测试'
+        type: boolean
+        default: false
       cloze_core_diagnostic:
         description: '仅验证完形核心及活动摘要的Linux普通/内存检查、JS与构建保护'
         type: boolean
@@ -41,8 +45,37 @@ permissions:
   contents: read
 
 jobs:
+  activity-pages:
+    if: ${{ inputs.activity_pages_diagnostic }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: nlohmann/json
+          ref: 9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03
+          path: activity-json
+      - name: 安装SQL兼容性检查依赖
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - name: 分页和单条读取的普通及内存检查
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p verification/activity-pages
+          for mode in normal sanitize; do
+            flags=(-O2)
+            if [ "$mode" = sanitize ]; then flags=(-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer); fi
+            g++ -std=c++17 "${flags[@]}" -Wall -Wextra -Wpedantic -Werror -Iinclude -Iactivity-json/include tests/component_activity_page_tests.cpp -o "verification/activity-pages/page-$mode"
+            "verification/activity-pages/page-$mode"
+            g++ -std=c++17 "${flags[@]}" -Wall -Wextra -Wpedantic -Werror -Iinclude -Iactivity-json/include tests/db_interaction_lookup_tests.cpp src/db.cpp -lsqlite3 -o "verification/activity-pages/db-$mode"
+            "verification/activity-pages/db-$mode"
+          done
   windows:
-    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
+    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.prompt_build_diagnostic && (inputs.windows_only || (!inputs.linux_api_diagnostic && !inputs.linux_socket_diagnostic)) }}
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -220,7 +253,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.windows_only && !inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && !inputs.windows_only && !inputs.prompt_build_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -295,7 +328,7 @@ jobs:
           trap - EXIT
 
   cloze-core:
-    if: ${{ inputs.cloze_core_diagnostic }}
+    if: ${{ !inputs.activity_pages_diagnostic && inputs.cloze_core_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -350,7 +383,7 @@ jobs:
           python -B -X utf8 tests/cloze_example_build_tests.py -v
 
   circulation-core:
-    if: ${{ !inputs.cloze_core_diagnostic && inputs.circulation_core_diagnostic }}
+    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && inputs.circulation_core_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -401,7 +434,7 @@ jobs:
           python -B -X utf8 tests/circulation_data_build_tests.py -v
 
   map-core:
-    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && inputs.map_core_diagnostic }}
+    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && inputs.map_core_diagnostic }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -439,7 +472,7 @@ jobs:
           python -B -X utf8 tests/geography_assets_tests.py -v
 
   prompt-build:
-    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && inputs.prompt_build_diagnostic }}
+    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && inputs.prompt_build_diagnostic }}
     strategy:
       matrix:
         os: [ubuntu-24.04, windows-2022]
@@ -454,7 +487,7 @@ jobs:
         run: python -B -X utf8 tests/teaching_prompt_build_tests.py -v
 
   release:
-    if: ${{ !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !inputs.activity_pages_diagnostic && !inputs.cloze_core_diagnostic && !inputs.circulation_core_diagnostic && !inputs.map_core_diagnostic && startsWith(github.ref, 'refs/tags/v') }}
     needs: [windows, linux]
     runs-on: ubuntu-24.04
     permissions:
