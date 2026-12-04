@@ -7,6 +7,7 @@ project(gangyiAI VERSION 5.7.2 LANGUAGES C CXX)
 # 提示词编译进程序，并以源码摘要追踪每次请求实际使用的模块。
 include(cmake/TeachingPrompts.cmake)
 include(cmake/PeriodicElements.cmake)
+include(cmake/LewisMolecules.cmake)
 
 # 【逐行批注】 根据构建条件选择配置：if(WIN32)。
 if(WIN32)
@@ -531,6 +532,10 @@ if(BUILD_TESTING)
     target_include_directories(interactive-energy-tests PRIVATE include)
     target_link_libraries(interactive-energy-tests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME interactive-energy COMMAND interactive-energy-tests)
+    add_executable(interactive-lewis-tests tests/interactive_lewis_tests.cpp)
+    target_include_directories(interactive-lewis-tests PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(interactive-lewis-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME interactive-lewis COMMAND interactive-lewis-tests)
     add_executable(teaching-policy-tests tests/teaching_policy_tests.cpp)
     target_include_directories(teaching-policy-tests PRIVATE include)
     target_link_libraries(teaching-policy-tests PRIVATE gangyi-teaching-prompts nlohmann_json::nlohmann_json)

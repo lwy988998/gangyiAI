@@ -3609,6 +3609,261 @@
         "scoringEligible": false,
         "energyUnit": "J"
       }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "h2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1
+        ],
+        "lonePairs": [
+          0,
+          0
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 2,
+        "assignedElectrons": 2,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "n2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          3
+        ],
+        "lonePairs": [
+          1,
+          1
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 10,
+        "assignedElectrons": 10,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "o2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          2
+        ],
+        "lonePairs": [
+          2,
+          2
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 12,
+        "assignedElectrons": 12,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "h2o"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1,
+          1
+        ],
+        "lonePairs": [
+          2,
+          0,
+          0
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 8,
+        "assignedElectrons": 8,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "nh3"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1,
+          1,
+          1
+        ],
+        "lonePairs": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 8,
+        "assignedElectrons": 8,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "ch4"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "lonePairs": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 8,
+        "assignedElectrons": 8,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "co2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          2,
+          2
+        ],
+        "lonePairs": [
+          0,
+          2,
+          2
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 16,
+        "assignedElectrons": 16,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "co2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1,
+          3
+        ],
+        "lonePairs": [
+          0,
+          3,
+          1
+        ],
+        "selectedAtom": 1
+      },
+      "expected": {
+        "assignedElectrons": 16,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": true,
+        "formalChargeSum": 0
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          2,
+          1
+        ],
+        "lonePairs": [
+          2,
+          0,
+          0
+        ],
+        "selectedAtom": 1
+      },
+      "expected": {
+        "assignedElectrons": 10,
+        "electronDifference": 2,
+        "lewisBookkeepingConsistent": false,
+        "allShellTargetsMet": false,
+        "formalChargeSum": -2
+      }
     }
   ],
   "invalidHistoryConfigs": [

@@ -4,6 +4,17 @@ const assert = require('node:assert/strict');
 const labs = require('../public/interactive-labs.js');
 const fixtures = require('./fixtures/interactive-labs-v1.json');
 
+test('Lewis按固定分子核对电子总数和形式电荷，记账一致不等于唯一结构',()=>{
+  const config={type:'lewis_lab',moleculeId:'co2'},state={schemaVersion:1,contentVersion:1,bondOrders:[1,3],lonePairs:[0,3,1],selectedAtom:1};
+  const result=labs.calculate(config,state,1);
+  assert.equal(result.lewisBookkeepingConsistent,true);assert.equal(result.hasFormalChargeSeparation,true);
+  assert.equal(result.selectedAtomFacts.formalCharge,-1);assert.equal(result.formalChargeSum,0);assert.equal(result.scoringEligible,false);
+  for(const patch of [{moleculeId:'h2'},{score:100},{atoms:[]},{bondOrders:[true,3]},{lonePairs:[0,3]},{selectedAtom:3},{contentVersion:2}])assert.throws(()=>labs.calculate(config,{...state,...patch},1));
+  assert.throws(()=>labs.validate({type:'lewis_lab',moleculeId:'unknown'}));
+  const canonical=labs.validate(config);canonical.initialBondOrders[0]=0;
+  assert.equal(labs.validate(config).initialBondOrders[0],2,'调用者不得改写共享分子资料');
+});
+
 test('机械能预算保留参考不变性、非保守功和不可行状态，不接受固定配置或结果伪造',()=>{
   const config={type:'energy_lab'},state={schemaVersion:1,contentVersion:1,massKg:2,heightM:0,nonConservativeWorkJ:0};
   const initial=labs.calculate(config,state,1);

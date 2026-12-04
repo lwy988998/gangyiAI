@@ -997,6 +997,231 @@
           "maximum": 1000000
         }
       }
+    },
+    {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "lewis_lab"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "datasetId": {
+          "const": "lewis-molecules-20261204-v1"
+        },
+        "moleculeId": {
+          "enum": [
+            "h2",
+            "n2",
+            "o2",
+            "h2o",
+            "nh3",
+            "ch4",
+            "co2"
+          ]
+        },
+        "initialBondOrders": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          }
+        },
+        "initialLonePairs": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "moleculeId"
+            ],
+            "properties": {
+              "moleculeId": {
+                "const": "h2"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "initialBondOrders": {
+                "minItems": 1,
+                "maxItems": 1
+              },
+              "initialLonePairs": {
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "moleculeId"
+            ],
+            "properties": {
+              "moleculeId": {
+                "const": "n2"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "initialBondOrders": {
+                "minItems": 1,
+                "maxItems": 1
+              },
+              "initialLonePairs": {
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "moleculeId"
+            ],
+            "properties": {
+              "moleculeId": {
+                "const": "o2"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "initialBondOrders": {
+                "minItems": 1,
+                "maxItems": 1
+              },
+              "initialLonePairs": {
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "moleculeId"
+                ],
+                "properties": {
+                  "moleculeId": {
+                    "const": "h2o"
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "moleculeId"
+                  ]
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "initialBondOrders": {
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "initialLonePairs": {
+                "minItems": 3,
+                "maxItems": 3
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "moleculeId"
+            ],
+            "properties": {
+              "moleculeId": {
+                "const": "nh3"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "initialBondOrders": {
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "initialLonePairs": {
+                "minItems": 4,
+                "maxItems": 4
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "moleculeId"
+            ],
+            "properties": {
+              "moleculeId": {
+                "const": "ch4"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "initialBondOrders": {
+                "minItems": 4,
+                "maxItems": 4
+              },
+              "initialLonePairs": {
+                "minItems": 5,
+                "maxItems": 5
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "moleculeId"
+            ],
+            "properties": {
+              "moleculeId": {
+                "const": "co2"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "initialBondOrders": {
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "initialLonePairs": {
+                "minItems": 3,
+                "maxItems": 3
+              }
+            }
+          }
+        }
+      ]
     }
   ]
 }
