@@ -1,0 +1,71 @@
+{
+  "schema": "gangyi-zlibng-generated-header-mapping-v1",
+  "observedAt": "2026-12-03T15:20:08.656386+00:00",
+  "component": "zlibng",
+  "version": "2.3.3",
+  "sourceCommit": "12731092979c6d07f42da27da673a9f6c7b13586",
+  "sourceRepository": "https://github.com/zlib-ng/zlib-ng",
+  "sourceArchive": "zlibng-2.3.3-upstream-tag.tar.gz",
+  "sourceArchiveSha256": "92c0dd38b1548debf6c4b2d7b5aa16e4416ce5df6ddd405fa96431eb7aaa4a09",
+  "sourceTemplatesMatchedArchiveAndGit": true,
+  "upstreamBuildHashesSha256": "845f3d62f17bbaed04e5101591056d696436c626943720bc41db23e7989e4669",
+  "configurationConsistentWithSdk": {
+    "ZLIB_COMPAT": true,
+    "ZLIB_SYMBOL_PREFIX": "",
+    "HAVE_UNISTD_H": true,
+    "NEED_PTRDIFF_T": false
+  },
+  "configurationInferenceOnly": true,
+  "actualBuilderCommandVerified": false,
+  "headers": [
+    {
+      "sourcePath": "zlib.h.in",
+      "sourceSha256": "6f26e7087dca385c181b6dfa3760dbfdc37a703cddfb682ce494577183669678",
+      "binarySdkPath": "include/zlib.h",
+      "generatedSha256": "8bc935aeb8909d05fe58f9286a0fe2c674a41638c374786ee888485ab5ff4409",
+      "sdkSha256": "8bc935aeb8909d05fe58f9286a0fe2c674a41638c374786ee888485ab5ff4409",
+      "byteExact": true,
+      "matchesOfficialBuildHashes": true,
+      "transform": "将ZLIB_SYMBOL_PREFIX替换为空字符串"
+    },
+    {
+      "sourcePath": "zconf.h.in",
+      "sourceSha256": "df1730a639dc0efa42fbc81aff55e09e14843a08b61f5fc30affc22b9df3f275",
+      "binarySdkPath": "include/zconf.h",
+      "generatedSha256": "dcb0a2b20ac38181012fbc430d1c229cf6eb7758ce8ab26a618c8a0808c3e76e",
+      "sdkSha256": "dcb0a2b20ac38181012fbc430d1c229cf6eb7758ce8ab26a618c8a0808c3e76e",
+      "byteExact": true,
+      "matchesOfficialBuildHashes": true,
+      "transform": "将HAVE_UNISTD_H配置行按上游规则改为#if 1，其他字节保持"
+    },
+    {
+      "sourcePath": "zlib_name_mangling.h.empty",
+      "sourceSha256": "38e51a846d6c2bd6100298c55328dba4437c08fa1dceda4eb2e06ecb1d142058",
+      "binarySdkPath": "include/zlib_name_mangling.h",
+      "generatedSha256": "38e51a846d6c2bd6100298c55328dba4437c08fa1dceda4eb2e06ecb1d142058",
+      "sdkSha256": "38e51a846d6c2bd6100298c55328dba4437c08fa1dceda4eb2e06ecb1d142058",
+      "byteExact": true,
+      "matchesOfficialBuildHashes": true,
+      "transform": "复制空符号前缀模板"
+    }
+  ],
+  "generationRules": [
+    {
+      "path": "CMakeLists.txt",
+      "sha256": "095dfb3b21c4402d39cfc1e928893d2ffc53713ea897048617818a7a8b6eaec9",
+      "sourceUrl": "https://github.com/zlib-ng/zlib-ng/blob/12731092979c6d07f42da27da673a9f6c7b13586/CMakeLists.txt"
+    },
+    {
+      "path": "configure",
+      "sha256": "787f3018c2abb144a709058f3fc7a06a408fe9bfce16d58014b06da99a56d19a",
+      "sourceUrl": "https://github.com/zlib-ng/zlib-ng/blob/12731092979c6d07f42da27da673a9f6c7b13586/configure"
+    }
+  ],
+  "generatedHeaderMappingVerified": true,
+  "tamperedSameLengthHeaderRejected": true,
+  "scriptsExecuted": false,
+  "binaryReproduced": false,
+  "completeCorrespondingSourceVerified": false,
+  "allDependencyFreezeComplete": false,
+  "paidModelRequests": 0
+}

@@ -44,8 +44,12 @@
       "sourceCommit": "12731092979c6d07f42da27da673a9f6c7b13586",
       "gitExportMatchesArchive": true,
       "officialReleaseDigestVerified": false,
-      "sourceHeaderMatchesBinarySdk": false,
-      "acquiredBytes": 2447500
+      "sourceHeaderMatchesBinarySdk": true,
+      "acquiredBytes": 2447500,
+      "sourceHeaderMatchMethod": "generated_from_pinned_templates",
+      "generatedHeaderMappingVerified": true,
+      "generatedHeaderMappingReport": "dependency-zlibng-header-mapping-20261203.json",
+      "configurationInferenceOnly": true
     },
     {
       "component": "zstd",
@@ -207,5 +211,6 @@
     "zlib-ng构建生成头文件的逐字节配置映射",
     "整个产品的构建依赖、运行依赖和网页资源统一冻结核对",
     "仅已取得PGP签名文件的组件尚未执行签名验证；不能声称已认证签名"
-  ]
+  ],
+  "zlibngHeaderMappingUpdatedAt": "2026-12-03T15:20:08.656386+00:00"
 }
