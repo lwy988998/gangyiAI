@@ -521,12 +521,27 @@ jobs:
           path: release-artifacts
       - name: 生成并校验上一版源码补丁
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          previous_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD^)
-          [[ "$previous_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          private_paths=$(git diff --name-only "$previous_tag" HEAD -- ':(icase,glob)**/agent.md' ':(icase,glob)**/agents.md')
+          # 按实际已发布版本选择补丁基线，也支持同一标签重跑。
+          published_tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select(.draft == false and .prerelease == false and .tag_name != env.RELEASE_TAG) | .tag_name')
+          previous_tag=''
+          while IFS= read -r candidate; do
+            [[ "$candidate" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+            if git merge-base --is-ancestor "refs/tags/$candidate" HEAD^; then
+              previous_tag="$candidate"
+              break
+            fi
+          done <<< "$published_tags"
+          if [[ -z "$previous_tag" ]]; then
+            echo '找不到已发布且属于当前版本历史的补丁基线。' >&2
+            exit 1
+          fi
+          private_paths=$(git ls-tree -r --name-only HEAD | grep -Ei '(^|/)(agent|agents)\.md$' || true)
+          private_paths+=$(git diff --name-only "$previous_tag" HEAD -- ':(icase,glob)**/agent.md' ':(icase,glob)**/agents.md')
           if [[ -n "$private_paths" ]]; then
             echo '源码差异含本地工作文件，停止发布。' >&2
             exit 1

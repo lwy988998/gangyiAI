@@ -1285,15 +1285,16 @@ def main(executable, output):
                 assert completed['status'] == 'waiting_student'
                 assert round_state['status'] == 'completed' and round_state['feedbackCount'] == round_state['questionCount'] == 2
                 assert DeepFixture.saw_feedback_stage_prompt and DeepFixture.saw_early_finish_error
-                # 原始流式事件保留审计；正常对话只读更正后的正文，旧文案放入更正记录。
+                # 更正事件必须保留原文。对话里的可见记录取决于浏览器实际展示过的分片。
                 assert '不应显示的提前' not in completed.get('message', '')
                 corrected_lesson = api(lesson_url)['lesson']
                 corrected_dialog = corrected_lesson.get('teachingDialog', [])
                 for section in corrected_lesson['sections']:
                     corrected_dialog += section.get('dialog', [])
                 assert all('不应显示的提前' not in item.get('text', '') for item in corrected_dialog)
-                assert any('不应显示的提前结束' in item.get('revisions', []) for item in corrected_dialog)
-                assert any(event.get('type') == 'stream_status' and event.get('correctedSteps')
+                assert any(event.get('type') == 'stream_status' and event.get('state') == 'confirmed'
+                           and event.get('correctedSteps')
+                           and '不应显示的提前结束' in event.get('revisions', {}).get('message', [])
                            for event in completed['events'])
                 assert not tab.get_by_text('这道题不应在反馈前保存。', exact=True).count()
                 tab.reload()

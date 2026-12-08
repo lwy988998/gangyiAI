@@ -101,8 +101,6 @@ class FixtureServer(BaseHTTPRequestHandler):
     data = copy.deepcopy(FIXTURE)
     # 【逐行批注】 计算右侧结果并赋给 requests，更新脚本状态。
     requests = []
-    # 【逐行批注】 计算右侧结果并赋给 reads，更新脚本状态。
-    reads = []
     # 【逐行批注】 计算右侧结果并赋给 retry_mode，更新脚本状态。
     retry_mode = 'immediate'
     # 【逐行批注】 计算右侧结果并赋给 media_tasks，更新脚本状态。
@@ -159,8 +157,6 @@ class FixtureServer(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         # 【逐行批注】 判断条件 path == '/api/deep-course':，成立时执行对应分支。
         if path == '/api/deep-course':
-            # 【逐行批注】 调用 type 完成当前脚本或测试步骤：type(self).reads.append(self.path)。
-            type(self).reads.append(self.path)
             # 【逐行批注】 计算右侧结果并赋给 topic_id，更新脚本状态。
             topic_id = parse_qs(urlsplit(self.path).query).get('topicId', [''])[0]
             # 【逐行批注】 计算右侧结果并赋给 value，更新脚本状态。
@@ -448,7 +444,11 @@ def run(output):
             tab.locator('#dc-chat-dock').click()
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-answer-panel').is_visible()。
             assert tab.locator('#dc-answer-panel').is_visible()
-            # 【逐行批注】 执行当前 Python 语句：tab.keyboard.press('Escape')。
+            # 焦点位于答疑输入框时，先关闭答疑，再退出课堂全屏。
+            tab.keyboard.press('Escape')
+            assert not tab.locator('#dc-answer-panel').is_visible()
+            assert tab.locator('#dc-chat-dock').is_visible()
+            assert tab.locator('html.gy-classroom-fullscreen').count() == 1
             tab.keyboard.press('Escape')
             # 【逐行批注】 执行当前 Python 语句：tab.wait_for_function("!document.documentElement.classList.contains('gy-classroom-fullscr…。
             tab.wait_for_function("!document.documentElement.classList.contains('gy-classroom-fullscreen')")
@@ -472,6 +472,10 @@ def run(output):
               return {left:box.left,right:box.right,width:box.width,viewport:innerWidth}; }''')
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert drawer['right'] <= drawer['viewport'] + 1 and drawer['width'] <= 380。
             assert drawer['right'] <= drawer['viewport'] + 1 and drawer['width'] <= 380
+            # 窄窗口优先关闭覆盖课堂的答疑抽屉。
+            tab.keyboard.press('Escape')
+            assert not tab.locator('#dc-answer-panel').is_visible()
+            assert tab.locator('html.gy-classroom-fullscreen').count() == 1
             # 【逐行批注】 执行当前 Python 语句：tab.keyboard.press('Escape')。
             tab.keyboard.press('Escape')
             # 【逐行批注】 执行当前 Python 语句：tab.wait_for_function("!document.documentElement.classList.contains('gy-classroom-fullscr…。
@@ -647,10 +651,9 @@ def run(output):
             chat_send.click()
             # 【逐行批注】 执行当前 Python 语句：tab.wait_for_function("document.getElementById('dc-chat-input').value === ''")。
             tab.wait_for_function("document.getElementById('dc-chat-input').value === ''")
+            tab.locator('#dc-chat-scroll').get_by_text('这是独立的测试回复。').last.wait_for(state='visible')
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert len([entry for entry in FixtureServer.requests if entry['path'] == '/api…。
             assert len([entry for entry in FixtureServer.requests if entry['path'] == '/api/independent-chat/send']) == chats_before + 1
-            # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-chat-scroll').get_by_text('这是独立的测试回复。').last.is_visible…。
-            assert tab.locator('#dc-chat-scroll').get_by_text('这是独立的测试回复。').last.is_visible()
             # 【逐行批注】 计算右侧结果并赋给 starts_before，更新脚本状态。
             starts_before = len([entry for entry in FixtureServer.requests if entry['path'] == '/api/deep-course/start'])
             # 【逐行批注】 计算右侧结果并赋给 tab.goto(f'http://127.0.0.1:{server.server_p…，更新脚本状态。
@@ -680,14 +683,15 @@ def run(output):
             # 【逐行批注】 执行当前 Python 语句：FixtureServer.unprepared_topics.clear()。
             FixtureServer.unprepared_topics.clear()
 
-            # 【逐行批注】 计算右侧结果并赋给 before_reads，更新脚本状态。
-            before_reads = len(FixtureServer.reads)
-            # 【逐行批注】 计算右侧结果并赋给 tab.goto(f'http://127.0.0.1:{server.server_p…，更新脚本状态。
-            tab.goto(f'http://127.0.0.1:{server.server_port}/deep?courseId=fixture-course&phaseIndex=1.5&topicIndex=2')
-            # 【逐行批注】 校验关键条件，测试失败时立即报错：assert '课程位置无效' in tab.locator('#dc-status').inner_text()。
-            assert '课程位置无效' in tab.locator('#dc-status').inner_text()
-            # 【逐行批注】 校验关键条件，测试失败时立即报错：assert len(FixtureServer.reads) == before_reads。
-            assert len(FixtureServer.reads) == before_reads
+            # 单独观察无效位置页面，上一页的异步读取可能仍在结束。
+            invalid_tab = context.new_page()
+            invalid_reads = []
+            invalid_tab.on('request', lambda request: invalid_reads.append(request.url)
+                           if urlsplit(request.url).path == '/api/deep-course' else None)
+            invalid_tab.goto(f'http://127.0.0.1:{server.server_port}/deep?courseId=fixture-course&phaseIndex=1.5&topicIndex=2')
+            assert '课程位置无效' in invalid_tab.locator('#dc-status').inner_text()
+            assert not invalid_reads, invalid_reads
+            invalid_tab.close()
             # 等待离开页面的上一跳可见性请求结束，避免把旧页面请求归到下一场景。
             # 【逐行批注】 执行当前 Python 语句：tab.wait_for_timeout(250)。
             tab.wait_for_timeout(250)
@@ -935,6 +939,9 @@ def run(output):
             # 【逐行批注】 计算右侧结果并赋给 events_before，更新脚本状态。
             events_before = len([entry for entry in FixtureServer.requests if entry['path'] == '/api/learning-agent/events'])
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-continue').click()。
+            # 窄屏答疑抽屉会覆盖课堂，继续下一课前先收起答疑。
+            if tab.locator('#dc-answer-panel').is_visible():
+                tab.locator('#dc-answer-panel').get_by_role('button', name='收起 AI 聊天').click()
             tab.locator('#dc-continue').click()
             # 【逐行批注】 计算右侧结果并赋给 tab.locator('[data-action，更新脚本状态。
             tab.locator('[data-action=start]').wait_for()
