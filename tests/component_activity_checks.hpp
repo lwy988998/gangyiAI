@@ -4,6 +4,9 @@
 #include "interactive_capabilities.hpp"
 #include <cassert>
 #include <functional>
+#include <fstream>
+#include <filesystem>
+#include <set>
 
 inline void runComponentActivityChecks() {
     using Json = nlohmann::json;
@@ -37,11 +40,22 @@ inline void runComponentActivityChecks() {
     bad = event; bad["componentActivities"]["sets-1"]["events"][0]["state"]["score"] = 100; rejects(bad);
 
     const auto capabilities = gangyi::interactiveCapabilities();
-    assert(capabilities.at("components").size() == 15);
+    // 集合与自主生成互动有各自的校验入口，其余类型由实验组件 Schema 声明。
+    const auto schemaPath = std::filesystem::u8path(__FILE__).parent_path().parent_path() / "schemas/interactive-labs-v1.schema.json";
+    std::ifstream input(schemaPath); assert(input.good());
+    Json schema; input >> schema;
+    std::set<std::string> declared{"sets", "generated_lab"}, described;
+    for (const auto& entry : schema.at("oneOf")) {
+        const auto type = entry.at("properties").at("type").at("const").get<std::string>();
+        assert(gangyi::isInteractiveLab(type));
+        assert(declared.insert(type).second);
+    }
     for (const auto& capability : capabilities.at("components")) {
+        assert(described.insert(capability.at("type").get<std::string>()).second);
         assert(capability.at("activityReading").at("detailsTool") == "read_component_activity");
         assert(capability.at("scoringEligible") == false);
     }
+    assert(described == declared);
 }
 
 // 通过正式主控调用轨迹工具；固定模型只验证权限与分页，不评价教学质量。

@@ -1,0 +1,32 @@
+/* 与课堂同色的通用生成表面；模型只决定内容与规则。 */
+.generated-interaction{min-width:0;color:var(--dc-text,#21324b)}
+.gi-objective{margin:0 0 16px;line-height:1.7}
+.gi-scene{display:block;width:100%;max-height:420px;background:var(--dc-surface-alt,#eef3fc);border-radius:12px;overflow:hidden;touch-action:pan-y}
+.gi-shape{fill:currentColor;stroke:currentColor;stroke-width:2;vector-effect:non-scaling-stroke}
+.gi-shape:is(line,polyline){fill:none}
+.gi-shape:is(polygon,rect,circle){fill-opacity:.16}
+.gi-shape:is(text){stroke:none;font:16px "Segoe UI","Microsoft YaHei UI",sans-serif}
+.gi-primary{color:var(--dc-primary,#3d61ce)}
+.gi-muted{color:var(--dc-muted,#5e6d82)}
+.gi-accent{color:var(--dc-text,#21324b)}
+.gi-draggable{cursor:grab;touch-action:none}
+.gi-draggable:focus-visible{outline:3px solid var(--dc-primary,#3d61ce);outline-offset:3px}
+.gi-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;margin:20px 0}
+.gi-control{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.gi-control input,.gi-control select{min-width:0;max-width:100%;accent-color:var(--dc-primary,#3d61ce);font:inherit;color:inherit}
+.gi-control input[type=number],.gi-control select{width:100%;box-sizing:border-box;padding:8px 10px;background:var(--dc-surface,#fff);border:1px solid var(--dc-border,#dfe6ef);border-radius:8px}
+.gi-control input:focus-visible,.gi-control select:focus-visible{outline:2px solid var(--dc-primary,#3d61ce);outline-offset:3px}
+.gi-toggle{flex-direction:row;align-items:center;min-height:40px;align-self:end;cursor:pointer}
+.gi-toggle input{width:18px;height:18px;margin:0 4px 0 0;flex-shrink:0}
+.gi-control span{overflow-wrap:anywhere}
+.gi-text-inputs{display:grid;gap:14px;margin:20px 0}
+.gi-text-inputs textarea{width:100%;min-height:82px;max-height:280px;box-sizing:border-box;padding:8px 10px;resize:vertical;font:inherit;line-height:1.6;color:inherit;background:var(--dc-surface,#fff);border:1px solid var(--dc-border,#dfe6ef);border-radius:9px}
+.gi-text-inputs textarea:focus-visible{outline:2px solid var(--dc-primary,#3d61ce);outline-offset:3px}
+.gi-text-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.gi-text-status{font-size:14px;overflow-wrap:anywhere}
+.gi-readouts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 16px;font-size:14px;font-variant-numeric:tabular-nums}
+.gi-readouts dt,.gi-readouts dd{margin:0;overflow-wrap:anywhere}
+.gi-readouts dd{text-align:right}
+.gi-assumptions,.gi-provenance{font-size:13px;line-height:1.7;color:var(--dc-muted,#5e6d82);overflow-wrap:anywhere}
+.gi-error{color:var(--dc-danger,#a4373e);font-size:14px;line-height:1.7}
+.gi-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}

@@ -217,6 +217,8 @@ public:
     bool insert(const LearningSession&); std::optional<LearningSession> getLearningSession(const std::string&) const; std::vector<LearningSession> listLearningSessions() const; bool update(const LearningSession&); bool deleteLearningSession(const std::string&); std::optional<LearningSession> findLearningSession(const std::string&, int, int) const;
     // 【逐行批注】 声明对象 insert，并通过构造函数初始化其状态。
     bool insert(const LearningInteraction&); std::vector<LearningInteraction> listInteractions() const;
+    // 按主键读取单次输入，避免工具读取一条轨迹时加载全部历史；调用方继续核对归属。
+    std::optional<LearningInteraction> getLearningInteraction(const std::string& id) const;
     // 【逐行批注】 声明对象 upsert，并通过构造函数初始化其状态。
     bool upsert(const ClassroomActivity&); std::optional<ClassroomActivity> getClassroomActivity(const std::string&) const;
     // 执行轨迹单独追加保存，避免每次流式事件都重写整份任务 JSON。

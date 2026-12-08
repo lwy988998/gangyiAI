@@ -157,7 +157,7 @@ body.gy-compact-workspace { --gy-learning-bar-height: 48px; }
   white-space: nowrap;
 }
 .gy-learning-menu-toggle,
-.gy-compact-workspace > .site-header #dc-fullscreen {
+.gy-compact-workspace > .site-header :is(#dc-fullscreen, #dc-chat-toggle) {
   flex: none;
   min-height: 36px;
   padding: 5px 10px;
@@ -168,10 +168,11 @@ body.gy-compact-workspace { --gy-learning-bar-height: 48px; }
   font-size: 13px;
   white-space: nowrap;
 }
-.gy-compact-workspace > .site-header #dc-fullscreen svg { width: 15px; height: 15px; }
+.gy-compact-workspace > .site-header :is(#dc-fullscreen, #dc-chat-toggle) svg { width: 15px; height: 15px; }
 .gy-learning-menu-toggle:hover,
 .gy-learning-menu-toggle[aria-expanded=true],
-.gy-compact-workspace > .site-header #dc-fullscreen:hover {
+.gy-compact-workspace > .site-header :is(#dc-fullscreen, #dc-chat-toggle):hover,
+.gy-compact-workspace > .site-header #dc-chat-toggle[aria-expanded=true] {
   background: var(--gy-surface-alt);
   color: var(--gy-accent);
 }
@@ -281,9 +282,6 @@ body.gy-compact-workspace { --gy-learning-bar-height: 48px; }
   height: calc(100dvh - var(--gy-learning-bar-height));
 }
 .gy-classroom-fullscreen .gy-compact-workspace :is(.dc-fullscreen-bar,.dc-chat-dock) { display: none !important; }
-.gy-classroom-fullscreen .gy-compact-workspace .deep-course-shell[data-overlay-chat=true] .dc-answer-panel {
-  top: var(--gy-learning-bar-height);
-}
 .gy-context-information .gy-agent-trace { margin: 0; }
 .gy-context-information .gy-trace-head {
   display: grid;
@@ -362,7 +360,12 @@ body.gy-compact-workspace { --gy-learning-bar-height: 48px; }
 
 @media (max-width: 700px) {
   .gy-learning-menu-toggle,
-  .gy-compact-workspace > .site-header #dc-fullscreen { min-height: 42px; }
+  .gy-compact-workspace > .site-header :is(#dc-fullscreen, #dc-chat-toggle) { min-height: 42px; }
   .gy-learning-menu :is(a, button, summary) { min-height: 40px; }
   .gy-compact-workspace .exam-chat-messages { padding: 12px; }
+}
+
+@media (max-width: 420px) {
+  .deep-course-body.gy-compact-workspace > .site-header .dark-nav-shell { gap: 6px; padding-inline: 8px; }
+  .deep-course-body.gy-compact-workspace > .site-header #dc-fullscreen .dc-action-label { display: none; }
 }

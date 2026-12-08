@@ -145,6 +145,8 @@ def local_assets(directory, tag):
     checksum = directory/'SHA256SUMS.txt'
     # 【逐行批注】 计算右侧结果并赋给 expected，更新脚本状态。
     expected = {}
+    windows_asset = r'gangyiAI-(?:setup|portable|learning-preview1|teaching-preview1)-'+re.escape(tag)+r'-x64\.(?:exe|zip)'
+    source_patch = r'gangyiAI-v\d+\.\d+\.\d+-to-'+re.escape(tag)+r'\.patch'
     # 【逐行批注】 遍历数据并重复执行循环体：for line in checksum.read_text(encoding='utf-8-sig').splitlines():。
     for line in checksum.read_text(encoding='utf-8-sig').splitlines():
         # 【逐行批注】 计算右侧结果并赋给 match，更新脚本状态。
@@ -159,8 +161,7 @@ def local_assets(directory, tag):
         if Path(name).name != name or '/' in name or '\\' in name or '#' in name or name.startswith('-'):
             # 【逐行批注】 在错误情形抛出异常：raise ValueError('发布附件名称无效')。
             raise ValueError('发布附件名称无效')
-        # 【逐行批注】 判断条件 not re.fullmatch(r'gangyiAI-(?:setup|portable|learning-preview1|…，成立时执行对应分支。
-        if not re.fullmatch(r'gangyiAI-(?:setup|portable|learning-preview1|teaching-preview1)-'+re.escape(tag)+r'-x64\.(?:exe|zip)', name):
+        if not re.fullmatch(f'{windows_asset}|{source_patch}', name):
             # 【逐行批注】 在错误情形抛出异常：raise ValueError('附件名称与版本不一致')。
             raise ValueError('附件名称与版本不一致')
         # 【逐行批注】 计算右侧结果并赋给 path，更新脚本状态。

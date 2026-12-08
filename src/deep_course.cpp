@@ -1,5 +1,6 @@
 // 【逐行批注】 引入头文件 "deep_course.hpp"，为后续实现提供类型或接口声明。
 #include "deep_course.hpp"
+#include "generated_interaction_recovery.hpp"
 #include "interactive_capabilities.hpp"
 #include "interactive_sets.hpp"
 #include "interactive_labs.hpp"
@@ -174,6 +175,21 @@ Json mediaIds(const Json& block) {
 // 【逐行批注】 结束当前代码块。
 }
 // 【逐行批注】 定义函数 bindDeepSections，执行该函数声明的职责。
+void validateGeneratedStart(const Json& media, int version) {
+    Json values = Json::object();
+    for (const auto& variable : media.at("variables"))
+        values[variable.at("id").get<std::string>()] = variable.at("initial");
+    Json state = {{"schemaVersion", 1}, {"contentVersion", version}, {"values", values}};
+    if (media.contains("textInputs")) {
+        auto& answers = state["textValues"] = Json::object();
+        for (const auto& input : media.at("textInputs")) answers[input.at("id").get<std::string>()] = "";
+    }
+    const auto check = checkedGeneratedObservation(media, state, version);
+    if (check.at("evaluationStatus") != "ready")
+        throw GeneratedProgramValidationError("互动 " + media.at("id").get<std::string>() +
+            " 初始运行失败：" + check.value("error", "未知错误"));
+}
+
 Json bindDeepSections(const Json& lesson, Json input) {
     // 【逐行批注】 判断条件 (!input.is_object()) throw std::invalid_argument("课件内容须为对象");，成立时执行对应分支。
     if (!input.is_object()) throw std::invalid_argument("课件内容须为对象");
@@ -583,6 +599,18 @@ std::string componentDraftId(const AgentAccess& access, const Json& lesson, cons
     return "component-draft:" + resourceDigest(Json::array({access.scopeId, lesson.at("id"), componentId}).dump());
 }
 
+std::string readingPositionKey(const AgentAccess& access, const Json& lesson) {
+    return "deep-reading-position:" + resourceDigest(Json::array({access.scopeId, lesson.at("id")}).dump());
+}
+
+Json readingPosition(Database& db, const AgentAccess& access, const Json& lesson, const Json& content) {
+    if (!content.is_object()) return Json::object();
+    const auto saved = Json::parse(db.profileMeta(readingPositionKey(access, lesson)), nullptr, false);
+    if (saved.is_object() && saved.value("contentVersion", Json()) == content.value("version", Json()) &&
+        saved.value("position", Json()).is_object()) return saved.at("position");
+    return Json::object();
+}
+
 void validateComponentDraft(const Json& lesson, const Json& draft) {
     const auto componentId = text(draft, "componentId", 100);
     const auto state = draft.at("state"), trace = draft.at("trace");
@@ -747,7 +775,16 @@ Json normalizeDeepContent(const Json& input) {
             }
         // 【逐行批注】 执行当前声明或表达式：} else if (type == "forces") {。
         } else if (isInteractiveLab(type)) {
-            const auto lab = checkedLabConfig(source);
+            Json lab;
+            try {
+                lab = checkedLabConfig(source);
+            } catch (const std::invalid_argument& error) {
+                if (type != "generated_lab") throw;
+                throw GeneratedProgramValidationError("互动 " + id + " 校验失败：" + error.what());
+            } catch (const Json::exception& error) {
+                if (type != "generated_lab") throw;
+                throw GeneratedProgramValidationError("互动 " + id + " 校验失败：" + error.what());
+            }
             for (const auto& field : lab.items()) item[field.key()] = field.value();
         } else if (type == "sets") {
             const auto sets = checkedSetConfig(source);
@@ -895,6 +932,7 @@ Json deepCourseView(Database& db, const AgentAccess& access, const Json& scope) 
     if (!lesson.empty()) {
         result["lesson"] = agentLessonView(db, access, lesson.at("id"));
         result["content"] = publicContent(lesson);
+        result["readingPosition"] = readingPosition(db, access, lesson, result.at("content"));
         result["componentRecovery"] = submittedComponentRecovery(db, access, lesson);
         result["componentDrafts"] = componentDrafts(db, access, lesson);
     }
@@ -906,13 +944,42 @@ Json deepCourseView(Database& db, const AgentAccess& access, const Json& scope) 
 // 【逐行批注】 结束当前代码块。
 }
 
-Json deepCourseSaveComponentDraft(Database& db, const AgentAccess& access, const Json& body) {
+Json deepCourseSaveReadingPosition(Database& db, const AgentAccess& access, const Json& body) {
+    const auto patch = body.at("position");
+    if (!patch.is_object() || patch.empty() || !body.at("contentVersion").is_number_integer())
+        throw std::invalid_argument("阅读位置格式无效");
+    for (const auto& [field, value] : patch.items()) {
+        if (field == "view" && (value == "lecture" || value == "slides")) continue;
+        const int limit = field == "slide" ? 79 : field == "lectureTop" || field == "slidesTop" ? 10000000 : -1;
+        if (limit >= 0 && value.is_number_integer() && value >= 0 && value <= limit) continue;
+        throw std::invalid_argument("阅读位置字段无效");
+    }
+    Json position;
+    db.transaction([&] {
+        const auto lesson = savedLesson(db, access, text(body, "lessonId", 100));
+        const auto content = lesson.value("deepContent", Json::object());
+        if (lesson.value("status", "") != "ready" || !content.is_object() ||
+            body.at("contentVersion") != content.value("version", Json()))
+            throw std::invalid_argument("课件已更新，请刷新页面");
+        const auto previous = readingPosition(db, access, lesson, content);
+        position = previous;
+        position.update(patch);
+        if (position != previous)
+            db.setProfileMeta(readingPositionKey(access, lesson),
+                Json{{"contentVersion", content.at("version")}, {"position", position}}.dump());
+    });
+    return {{"position", position}};
+}
+
+Json deepCourseSaveComponentDraft(Database& db, const AgentAccess& access, const Json& body, ComponentDraftTiming* timing) {
     if (!body.is_object() || body.dump().size() > 160000 || !body.value("expectedRevision", Json()).is_number_integer())
         throw std::invalid_argument("组件草稿格式或版本无效");
     const auto expected = body.at("expectedRevision").get<long long>();
     if (expected < 0 || expected > 1000000) throw std::invalid_argument("组件草稿版本无效");
     Json result;
+    if (timing) timing->waitBegan = ComponentDraftTiming::Clock::now();
     db.transaction([&] {
+        if (timing) timing->writeBegan = ComponentDraftTiming::Clock::now();
         const auto lesson = savedLesson(db, access, text(body, "lessonId", 100));
         if (lesson.value("status", "") != "ready") throw std::invalid_argument("课时尚未准备好");
         const auto componentId = text(body, "componentId", 100);
@@ -1021,14 +1088,18 @@ Json deepCourseStart(Database& db, const AgentAccess& access, const Json& scope)
     // 同一知识点在课时尚未创建前也使用固定请求身份，跨窗口点击不重复备课。
     // 【逐行批注】 计算右侧结果并写入 auto requestId，更新当前运行状态。
     const auto requestId = "deep-prepare:" + libraryDigest(courseId + ":" + selected.at("id").get<std::string>() + (lesson.empty() ? "" : ":resume:" + lesson.at("id").get<std::string>()));
-    // 【逐行批注】 计算右侧结果并写入 Json event，更新当前运行状态。
-    Json event = {{"type", "prepare_next"}, {"courseId", courseId}, {"topicId", selected.at("id")}, {"phaseIndex", selected.at("legacyPhaseIndex")}, {"topicIndex", selected.at("legacyTopicIndex")}, {"requestId", requestId}, {"navigate", false}, {"text", "请按当前课程主线，为指定topicId准备这一课的完整深度讲义与翻页课件；用create_lesson(intent=advance)保存稳定知识点。按教学需要选择图片、时间轴或互动图，不要求每课配齐。先保存可用内容，媒体失败单独保留重试状态；不更改课程主线，不替我作答。"}};
+    Json event = {{"type", "prepare_next"}, {"courseId", courseId}, {"topicId", selected.at("id")},
+        {"phaseIndex", selected.at("legacyPhaseIndex")}, {"topicIndex", selected.at("legacyTopicIndex")},
+        {"requestId", requestId}, {"navigate", false},
+        {"text", "请按当前课程主线，为指定topicId准备完整深度讲义与翻页课件，用create_lesson(intent=advance)保存稳定知识点。"
+                 "默认设计并嵌入一个学生可操作的互动，图片和静态图示按需选用。生成失败时先保存可用内容，不更改课程主线，不替我作答。"}};
     // 【逐行批注】 判断条件 (!lesson.empty()) {，成立时执行对应分支。
     if (!lesson.empty()) {
         // 【逐行批注】 计算右侧结果并写入 event["lessonId"]，更新当前运行状态。
         event["lessonId"] = lesson.at("id"); event["resumeDraft"] = true;
-        // 【逐行批注】 计算右侧结果并写入 event["text"]，更新当前运行状态。
-        event["text"] = "继续本次事件lessonId指定的已保存深度课时草稿，不创建课程或新课时，不重复已有讲解与题目。先核对现有板块，使用本课真实sectionId补充尚未保存的set_deep_content讲义、课件和适用图示，再finish_lesson。保留已有教学内容与私有题目标准，不替学生作答。";
+        event["text"] = "继续本次事件lessonId指定的已保存深度课时草稿，不创建课程或新课时，不重复已有讲解与题目。"
+                        "先核对现有板块，用本课真实sectionId补齐讲义与课件。默认补齐一个学生可操作的互动，已有合适互动则复用。"
+                        "用set_deep_content保存后再finish_lesson。保留已有教学内容与私有题目标准，不替学生作答。";
     // 【逐行批注】 结束当前代码块。
     }
     // 【逐行批注】 结束当前函数并返回结果：return {{"task", agentSubmit(db, access, event)}};。
@@ -1108,7 +1179,7 @@ void registerDeepCourseTools(LearningAgent& agent) {
             return PreparedAgentTool{result,{}};
         }});
     // 【逐行批注】 注册可由 AI 主控调用的工具：agent.registerTool("set_deep_content", {u8"保存当前深度课时的真实AI讲义、翻页课件与受控图示。参数 lessonId,con…。
-    agent.registerTool("set_deep_content", {u8"保存当前深度课时的真实AI讲义、翻页课件与受控图示。参数 lessonId,content:{lecture:[{sectionId,mediaIds:[]}],slides:[{id,title,sourceSectionIds:[],mediaIds:[]}],media:[{id,type,title,caption,...}]}。讲义的sectionId必须使用append_section返回的本课explanation板块ID，标题正文由程序读取已保存原文；课件sourceSectionIds引用本课已保存公开讲解或小结，正文由这些板块组合。先保存完整真实讲解再组织课件，不能假借私有题目或另一课时的板块。课件按教学需要组织而非切碎长文。图示类型及字段：cell_lab.cellType:plant|animal,selectedPart:membrane|cytoplasm|nucleus|mitochondrion，plant另有wall|chloroplast|vacuole，用于典型真核细胞结构功能探索，非比例图；history_lab.datasetId:apollo11,order:[launch,landing,return的一个排列],selectedEvent:三事件之一，使用NASA核对的日期，不能自造历史数据集或把时间先后当因果；climate_lab.datasetId:illustrative_north,month/compareMonth:1至12整数，仅自编教学数据，不冒充真实城市；annotation_lab.fragments:[2至16个本课原文片段，每项最多240字节，总计2400字节],marks:[同数量0至3整数，0未标注/1意象/2表达/3疑问]用于学生阅读标注，无唯一标准；annotation_lab可选mode:selection，原文为fragments直接拼接，selections:[{start,end,label:1至3,reason}]最多16条；start/end采用Unicode码点索引，含start不含end，reason最多480字节。该模式状态只提交selections，服务器从原文重新截取引文，允许交叠与不同解读，不自动评分；sentence_lab.fragments同上,roles:[同数量0至4整数，0未标注/1主语/2谓语动词/3宾语/4修饰或状语]用于句法分析；algorithm_lab.values:[2至8项0至99整数]，algorithm:bubble_sort(默认)|binary_search；默认排序的step为0至n*(n-1)/2；二分查找须提供升序values和target:0至99整数，step限实际查找路径内，重复值只返回本次命中索引；只接受步数状态，结果由程序重算，不执行任意代码；这六种组件仅在符合当前目标时选择，均为探索不评分。statistics_lab.values:[1至32项-100至100的数，步长0.5，重复项保留],varianceBasis:population(默认，除以n)|sample(除以n-1，n=1无定义)。探索平均数、中位数、众数、极差和方差，服务端重算并保留精确分数；所有值只出现一次时此处记为无众数；学生状态只含values、varianceBasis和版本。仅有限单变量描述统计，不进行总体推断或自动评分；equation_lab.left/right:[一次项系数,常数]，均为-20至20整数，默认[2,3]=[1,7]即2x+3=x+7；学生状态仅steps:[{op:add_x|add_constant|multiply|divide,value:-10至10整数}]和版本，最多12步，同乘同除必须非零。服务端从原方程重放并保留精确分数，每步分子分母限10^6，区分唯一解/无解/恒等式。不得替换原题、自报解或成绩，不支持非线性方程及不等式；vector_lab.vectorA/vectorB:[x,y]，坐标-10至10且步长0.5；scalar:-3至3且步长0.5；operation:add(默认)|subtract|scale_a。计算平面向量加减、实数倍、长度、数量积和夹角，含零向量时夹角及方向关系为null，不支持空间向量；状态只含两个向量、scalar和operation，不得自报计算结果或成绩；number_line.lower/upper:-20至20且步长0.5，lower为null代表负无穷，upper为null代表正无穷；lowerClosed/upperClosed为布尔值，无穷端必须false，有限左端默认开放、有限右端默认闭合；point:-20至20且步长0.5。左端不能大于右端，相等时两端都闭合才是单点，其他为空集；探索端点、开闭及观察点归属，不支持多区间运算；function_lab.coefficients:[a,b,c]（每个-10到10，步长0.5）,xMin/xMax（-20到20）只控制初始视窗，可选domain:{min,max}指定闭区间（-20到20且min<max），省略domain为全体实数；服务端按实际系数计算定义域内值域、零点和顶点，学生不能自报分析结果，用于常数/一次/二次函数探索；motion_lab.initialPositionM:-100至100米,initialVelocityMps:-20至20米每秒,accelerationMps2:-10至10米每二次方秒,timeSeconds:0至20秒，用于一维恒定加速度运动，允许速度变号，服务端计算位置、位移、路程、速度与速率；不使用摩擦、碰撞或变加速度推断；circuit_lab.mode:series|parallel,voltage:1到24整数V,r1/r2:1到100整数Ω用于理想两电阻直流实验；chemical_balance.reactionId:water|methane|iron_oxide,coefficients:[每项1到8整数，数量与物质数一致]用于原子守恒探索，water和iron_oxide有3项，methane有4项；这些实验仅探索不评分。sets.universe:[不重复文字元素，最多16个，每个最多64字节],setA:[全集内元素],setB:[全集内元素],operation:intersection|union|complement_a|complement_b|relations（可省略，默认intersection），用于交并补和子集/真子集/相等关系探索，补集必须相对universe，操作不评分；timeline.events:[{label,text}]；flowchart.nodes:[{id,label}],edges:[{from,to,label}]；function.coefficients:[a,b,c]表示a*x²+b*x+c,xMin,xMax,parameter可选{name,min,max,step,value,coefficientIndex:0|1|2}；forces.mass(kg),force(N),friction(最大可抵消阻力N，静止起步的简化模型，不模拟速度位移)；image只使用search_lesson_images已保存的同一素材id，不能自造地址。未完成图示可写status:failed,error。题目及标准仍通过append_section保存，私有答案不能放入讲义或课件。重试保留已有成功媒体，完成后finish_lesson。", false,
+    agent.registerTool("set_deep_content", {u8"保存当前深度课时的真实AI讲义、翻页课件与受控图示。参数 lessonId,content:{lecture:[{sectionId,mediaIds:[]}],slides:[{id,title,sourceSectionIds:[],mediaIds:[]}],media:[{id,type,title,caption,...}]}。讲义的sectionId必须使用append_section返回的本课explanation板块ID，标题正文由程序读取已保存原文；课件sourceSectionIds引用本课已保存公开讲解或小结，正文由这些板块组合。先保存完整真实讲解再组织课件，不能假借私有题目或另一课时的板块。课件按教学需要组织而非切碎长文。现场生成的互动用generated_lab，先读read_interactive_capabilities(types:[generated_lab])获得程序协议，并在实际页面的mediaIds中引用组件id。其余图示类型及字段：cloze_lab支持共享词库word_bank、逐空独立候选multiple_choice及自由填写free_text，均保留原文与逐空理由、不公开答案或自动评分；自由填写的choices是学生原始文字而非候选标识，须用course_cloze，不混入候选词；具体字段及合法示例请读read_interactive_capabilities。cell_lab.cellType:plant|animal,selectedPart:membrane|cytoplasm|nucleus|mitochondrion，plant另有wall|chloroplast|vacuole，用于典型真核细胞结构功能探索，非比例图；history_lab.datasetId:apollo11,order:[launch,landing,return的一个排列],selectedEvent:三事件之一，使用NASA核对的日期，不能自造历史数据集或把时间先后当因果；climate_lab.datasetId:illustrative_north,month/compareMonth:1至12整数，仅自编教学数据，不冒充真实城市；annotation_lab.fragments:[2至16个本课原文片段，每项最多240字节，总计2400字节],marks:[同数量0至3整数，0未标注/1意象/2表达/3疑问]用于学生阅读标注，无唯一标准；annotation_lab可选mode:selection，原文为fragments直接拼接，selections:[{start,end,label:1至3,reason}]最多16条；start/end采用Unicode码点索引，含start不含end，reason最多480字节。该模式状态只提交selections，服务器从原文重新截取引文，允许交叠与不同解读，不自动评分；sentence_lab.fragments同上,roles:[同数量0至4整数，0未标注/1主语/2谓语动词/3宾语/4修饰或状语]用于句法分析；algorithm_lab.values:[2至8项0至99整数]，algorithm:bubble_sort(默认)|binary_search；默认排序的step为0至n*(n-1)/2；二分查找须提供升序values和target:0至99整数，step限实际查找路径内，重复值只返回本次命中索引；只接受步数状态，结果由程序重算，不执行任意代码；这六种组件仅在符合当前目标时选择，均为探索不评分。periodic_lab.datasetId:pubchem-elements-20261128-v1,selectedZ/comparisonZ:1至118整数,highlight:none(默认)|period|group；选择和比较已注册118种元素的原子序数、周期及族，中性原子的质子数和电子数等于原子序数；电子层示意仅前20号。镧系57至71和锕系89至103单列，group为null，不作同族判断；没有具体同位素时中子数为null，不能从原子量四舍五入；不提供离子、化学键或反应预测，探索不评分；wave_lab.amplitudeM:0至2米且步长0.5,waveSpeedMps:1至5整数米每秒,periodSeconds:1至4秒且步长0.5,timeSeconds:0至8秒且步长0.25,probeXM:0至12米且步长0.5；理想向右传播简谐横波，波长由vT计算，固定质点只上下振动。可播放暂停，暂停后保存时刻；不模拟波源启动、反射、干涉、衰减或能量。零振幅时只有平衡直线，不能从图像辨认波长；探索不评分；triangle_lab.points:[[xA,yA],[xB,yB],[xC,yC]]，各坐标−10至10、步长0.5；可拖动顶点或调整坐标，探索平面三角形边长、角度、面积及等腰/直角类型。共线或顶点重合时不判断三角形类型；半整数坐标网格不能精确构造非退化等边三角形；不支持空间几何或任意作图，探索不评分；statistics_lab.values:[1至32项-100至100的数，步长0.5，重复项保留],varianceBasis:population(默认，除以n)|sample(除以n-1，n=1无定义)。探索平均数、中位数、众数、极差和方差，服务端重算并保留精确分数；所有值只出现一次时此处记为无众数；学生状态只含values、varianceBasis和版本。仅有限单变量描述统计，不进行总体推断或自动评分；equation_lab.left/right:[一次项系数,常数]，均为-20至20整数，默认[2,3]=[1,7]即2x+3=x+7；学生状态仅steps:[{op:add_x|add_constant|multiply|divide,value:-10至10整数}]和版本，最多12步，同乘同除必须非零。服务端从原方程重放并保留精确分数，每步分子分母限10^6，区分唯一解/无解/恒等式。不得替换原题、自报解或成绩，不支持非线性方程及不等式；vector_lab.vectorA/vectorB:[x,y]，坐标-10至10且步长0.5；scalar:-3至3且步长0.5；operation:add(默认)|subtract|scale_a。计算平面向量加减、实数倍、长度、数量积和夹角，含零向量时夹角及方向关系为null，不支持空间向量；状态只含两个向量、scalar和operation，不得自报计算结果或成绩；number_line.lower/upper:-20至20且步长0.5，lower为null代表负无穷，upper为null代表正无穷；lowerClosed/upperClosed为布尔值，无穷端必须false，有限左端默认开放、有限右端默认闭合；point:-20至20且步长0.5。左端不能大于右端，相等时两端都闭合才是单点，其他为空集；探索端点、开闭及观察点归属，不支持多区间运算；function_lab.coefficients:[a,b,c]（每个-10到10，步长0.5）,xMin/xMax（-20到20）只控制初始视窗，可选domain:{min,max}指定闭区间（-20到20且min<max），省略domain为全体实数；服务端按实际系数计算定义域内值域、零点和顶点，学生不能自报分析结果，用于常数/一次/二次函数探索；motion_lab.initialPositionM:-100至100米,initialVelocityMps:-20至20米每秒,accelerationMps2:-10至10米每二次方秒,timeSeconds:0至20秒，用于一维恒定加速度运动，允许速度变号，服务端计算位置、位移、路程、速度与速率；不使用摩擦、碰撞或变加速度推断；circuit_lab.mode:series|parallel,voltage:1到24整数V,r1/r2:1到100整数Ω用于理想两电阻直流实验；chemical_balance.reactionId:water|methane|iron_oxide,coefficients:[每项1到8整数，数量与物质数一致]用于原子守恒探索，water和iron_oxide有3项，methane有4项；这些实验仅探索不评分。sets.universe:[不重复文字元素，最多16个，每个最多64字节],setA:[全集内元素],setB:[全集内元素],operation:intersection|union|complement_a|complement_b|relations（可省略，默认intersection），用于交并补和子集/真子集/相等关系探索，补集必须相对universe，操作不评分；timeline.events:[{label,text}]；flowchart.nodes:[{id,label}],edges:[{from,to,label}]；function.coefficients:[a,b,c]表示a*x²+b*x+c,xMin,xMax,parameter可选{name,min,max,step,value,coefficientIndex:0|1|2}；force_lab.massKg:0.1至100kg,appliedForceN:-100至100N（向右为正）,staticCoefficient/kineticCoefficient:0至2且动摩擦系数不大于静摩擦系数，gravityMps2:0.1至20固定于本课；仅水平面从静止起步，每次比较重新从静止开始，静摩擦随拉力变化且不超过μsN，等于极限仍可静止，超过后计算刚开始滑动的动摩擦和加速度，不推断后续轨迹，探索不评分；旧forces仅本地图示，不回传课堂活动；forces.mass(kg),force(N),friction(最大可抵消阻力N，静止起步的简化模型，不模拟速度位移)；image只使用search_lesson_images已保存的同一素材id，不能自造地址。未完成图示可写status:failed,error。题目及标准仍通过append_section保存，私有答案不能放入讲义或课件。重试保留已有成功媒体，完成后finish_lesson。", false,
         // 【逐行批注】 执行当前声明或表达式：[](Database& db, const Json& args, const Json& task, const AIResult& source) {。
         [](Database& db, const Json& args, const Json& task, const AIResult& source) {
             // 【逐行批注】 计算右侧结果并写入 lesson，更新当前运行状态。
@@ -1117,8 +1188,18 @@ void registerDeepCourseTools(LearningAgent& agent) {
             const auto previous = lesson.value("deepContent", Json::object());
             // 【逐行批注】 计算右侧结果并写入 input，更新当前运行状态。
             auto input = args.at("content");
-            // 【逐行批注】 计算右侧结果并写入 auto retryId，更新当前运行状态。
-            const auto retryId = task.at("event").value("deepMediaRetry", "");
+            const auto& event = task.at("event");
+            if (task.value("generatedInteractionRecovery", Json::object()).value("failures", 0) >= generatedInteractionFailureLimit) {
+                const auto media = input.value("media", Json::array());
+                const bool fallbackDraft = event.value("type", "") == "prepare_next" &&
+                    previous.value("lecture", Json::array()).empty() && media.is_array() &&
+                    std::none_of(media.begin(), media.end(), [](const Json& item) {
+                        return item.is_object() && item.value("type", Json()) == "generated_lab";
+                    });
+                if (!fallbackDraft)
+                    throw std::runtime_error("本次生成互动已用完两次修复机会，请保留已保存课程；备课草稿只能补齐不含生成互动的讲义");
+            }
+            const auto retryId = event.value("deepMediaRetry", "");
             // 【逐行批注】 判断条件 (!retryId.empty()) {，成立时执行对应分支。
             if (!retryId.empty()) {
                 // 【逐行批注】 计算右侧结果并写入 preserved，更新当前运行状态。
@@ -1135,12 +1216,18 @@ void registerDeepCourseTools(LearningAgent& agent) {
             }
             // 【逐行批注】 计算右侧结果并写入 content，更新当前运行状态。
             auto content = normalizeDeepContent(bindDeepSections(lesson, input));
-            // 【逐行批注】 按循环规则重复处理：for (auto& item : content["media"]) if (item.at("type") == "image") for (c…。
-            for (auto& item : content["media"]) if (item.at("type") == "image") for (const auto& old : previous.value("media", Json::array()))
-                // 【逐行批注】 判断条件 (old.value("id", "") == item.at("id") && old.value("type", "") =…，成立时执行对应分支。
-                if (old.value("id", "") == item.at("id") && old.value("type", "") == "image") item = old;
-            // 【逐行批注】 计算右侧结果并写入 content["version"]，更新当前运行状态。
-            content["version"] = previous.value("version", 0) + 1; content["model"] = source.model; content["generatedAt"] = libraryNow();
+            const int version = previous.value("version", 0) + 1;
+            const auto previousMedia = previous.value("media", Json::array());
+            for (auto& item : content["media"]) {
+                if (item.at("type") == "image") {
+                    for (const auto& old : previousMedia)
+                        if (old.value("id", "") == item.at("id") && old.value("type", "") == "image") item = old;
+                } else if (item.at("type") == "generated_lab" && item.at("status") == "ready" &&
+                           std::find(previousMedia.begin(), previousMedia.end(), item) == previousMedia.end()) {
+                    validateGeneratedStart(item, version);
+                }
+            }
+            content["version"] = version; content["model"] = source.model; content["generatedAt"] = libraryNow();
             // 【逐行批注】 计算右侧结果并写入 lesson["deepContent"]，更新当前运行状态。
             lesson["deepContent"] = content;
             // 【逐行批注】 结束当前函数并返回结果：return updateLesson(db, task, lesson, {{"lessonId", lesson.at("id")},…。
@@ -1148,6 +1235,62 @@ void registerDeepCourseTools(LearningAgent& agent) {
         // 【逐行批注】 执行当前声明或表达式：}});。
         }});
     // 【逐行批注】 注册可由 AI 主控调用的工具：agent.registerTool("search_lesson_images", {u8"围绕本课具体教学用途检索联网图片，复用现有双搜索和安全原文读取。参数les…。
+    agent.registerTool("create_generated_interaction", {u8"根据当前教学需要现场生成新互动并嵌入已保存的本课页面，无需现成学科组件。先read_interactive_capabilities types:[generated_lab]读取生成语言。参数lessonId,view:lecture|slides,contentId(已有页面id),media:{id(新且稳定),title,type:generated_lab及完整程序字段}，可选replaceMediaId替换该页旧生成互动。程序由AI编写变量、公式、图形、拖动和按钮规则；不能填预制实验名代替生成。重复相同id及程序幂等；改程序须用新id和replaceMediaId，保留其余页面、组件及草稿。运行失败先读原程序、真实输入及错误再修复，最多两次，仍失败保留文字。成功回执不代表学科规则正确，不评分。", false,
+        [](Database& db, const Json& args, const Json& task, const AIResult& source) {
+            auto lesson = savedLesson(db, accessFor(task), text(args, "lessonId")); validateTarget(lesson, task);
+            auto content = lesson.value("deepContent", Json::object());
+            if (content.empty()) throw std::invalid_argument("请先保存本课讲义，再在已有页面创建互动");
+            const auto view = text(args, "view", 20), pageId = text(args, "contentId", 100);
+            if (view != "lecture" && view != "slides") throw std::invalid_argument("生成互动须绑定讲义或课件页面");
+            Json* page = nullptr;
+            for (auto& item : content.at(view)) if (item.value("id", "") == pageId) page = &item;
+            if (!page) throw std::invalid_argument("生成互动只能嵌入本课已保存的页面");
+            const auto& requested = args.at("media");
+            const auto id = text(requested, "id", 100), title = text(requested, "title", 500);
+            auto media = checkedGeneratedConfig(requested);
+            media["id"] = id; media["title"] = title; media["caption"] = requested.value("caption", ""); media["status"] = "ready";
+            const auto replaced = args.value("replaceMediaId", "");
+            auto attached = page->value("mediaIds", Json::array());
+            // 先处理重复回执，局部替换完成后旧id已不在页面上，仍须允许原请求幂等返回。
+            for (const auto& old : content.at("media")) if (old.value("id", "") == id) {
+                if (old != media || std::find(attached.begin(), attached.end(), id) == attached.end())
+                    throw std::invalid_argument("程序已保存；改动须使用新id，避免覆盖已有学生操作");
+                return PreparedAgentTool{{{"lessonId", lesson.at("id")}, {"mediaId", id}, {"unchanged", true}}, {}};
+            }
+            auto retired = lesson.value("retiredGeneratedInteractionIds", Json::array());
+            if (std::find(retired.begin(), retired.end(), id) != retired.end())
+                throw std::invalid_argument("该id已有历史操作，请为新程序使用未使用过的新id");
+            if (!replaced.empty()) {
+                bool found = false;
+                for (const auto& old : content.at("media")) if (old.value("id", "") == replaced && old.value("type", "") == "generated_lab") found = true;
+                if (!found || std::find(attached.begin(), attached.end(), replaced) == attached.end())
+                    throw std::invalid_argument("只能替换当前页已绑定的生成互动");
+            }
+            const int version = content.value("version", 1);
+            validateGeneratedStart(media, version);
+            if (replaced.empty()) attached.push_back(id);
+            else for (auto& item : attached) if (item == replaced) item = id;
+            (*page)["mediaIds"] = attached;
+            // 旧程序仍在其它页面使用时保留；没有引用才释放媒体槽位。
+            if (!replaced.empty()) {
+                bool used = false;
+                for (const auto* name : {"lecture", "slides"}) for (const auto& item : content.at(name))
+                    for (const auto& ref : item.value("mediaIds", Json::array())) if (ref == replaced) used = true;
+                if (!used) {
+                    if (retired.size() >= 256) throw std::invalid_argument("本课修订数量已达上限，请保留当前互动并继续文字教学");
+                    retired.push_back(replaced); lesson["retiredGeneratedInteractionIds"] = retired;
+                    Json kept = Json::array(); for (const auto& item : content.at("media")) if (item.value("id", "") != replaced) kept.push_back(item);
+                    content["media"] = std::move(kept);
+                }
+            }
+            content["media"].push_back(media);
+            auto checked = normalizeDeepContent(content);
+            // 新媒体采用不可变的新id，保留课版本，未改变的组件草稿无需失效。
+            checked["version"] = version; checked["model"] = source.model; checked["generatedAt"] = libraryNow();
+            lesson["deepContent"] = std::move(checked);
+            return updateLesson(db, task, lesson, {{"lessonId",lesson.at("id")},{"mediaId",id},{"contentVersion",version},
+                {"evaluationStatus","ready"},{"ruleSource","ai_authored"},{"scoringEligible",false}});
+        }});
     agent.registerTool("search_lesson_images", {u8"围绕本课具体教学用途检索联网图片，复用现有双搜索和安全原文读取。参数lessonId,query,title,mediaId（稳定标识），可选refresh:true。检索、图片二进制和来源一起保存；失败只记录该素材failed，已成功的讲义与图示保持。图片内容由检索来源提供，不把logo或猜测地址当教学图。返回已保存媒体，set_deep_content可按mediaId引用。", false,
         // 【逐行批注】 执行当前声明或表达式：[](Database& db, const Json& args, const Json& task, const AIResult&) {。
         [](Database& db, const Json& args, const Json& task, const AIResult&) {
@@ -1286,15 +1429,24 @@ std::string deepCoursePrompt(Database& db, const Json& task) {
     if (!planning && !deep) return {};
     // 【逐行批注】 判断条件 (planning) return u8"本次新建深度课程：支持任意领域目标，按领域真实对象和任务组织courseStructu…，成立时执行对应分支。
     if (planning) return u8"本次新建深度课程：支持任意领域目标，按领域真实对象和任务组织courseStructure。只先生成并保存阶段、知识点、学习目标和主线。调用create_course后以state=completed结束本次规划，不创建课时或生成讲义；图片和逐课课件在进入课时时按需生成。create_course 的mode须保留event.mode。";
-    // 【逐行批注】 结束当前函数并返回结果：return u8"当前课程使用deep-v1深度课堂：主区域是已保存讲义／翻页课件，右侧是可收起的辅助答疑。课程主线保持，讲解和练习按真…。
-    return u8"当前课程使用deep-v1深度课堂：主区域是已保存讲义／翻页课件，右侧是可收起的辅助答疑。课程主线保持，讲解和练习按真实学习表现调整。备课时为指定topicId建立课时，使用append_section保存真实讲解与题目，用set_deep_content保存完整图文讲义及按需课件；finish_lesson前讲义必须已保存。讲义不泄露未作答题的私有标准，课件应有教学层次而非把长文本截断。按需要选择已注册交互：function_lab函数图像、number_line数轴与区间、vector_lab平面向量、equation_lab一次方程同解变形、statistics_lab有限数据描述统计、motion_lab一维恒加速度运动、circuit_lab串并联、chemical_balance原子守恒配平、sets集合、cell_lab细胞结构、history_lab事件排序、climate_lab气候比较、annotation_lab阅读标注、sentence_lab句子结构、algorithm_lab冒泡排序或二分查找；旧时间轴与流程图仍是静态资料，不称为互动；不适用时用准确图文讲义，不强制每课都有媒体。需要真实图片时调用search_lesson_images并保存来源；图片失败保留讲义与单项重试状态，不让整课失败。已有内容直接复用，翻页、换视图和操作本地图示不生成评分。学生新作答仍先评价后讲解，纯答疑不评分。只重试素材时保留其余已保存内容。";
+    return u8"当前课程使用deep-v1深度课堂。保留课程主线，讲解和练习按真实学习表现调整。"
+           u8"备课时为指定topicId建立课时，用append_section保存真实讲解与题目，再用set_deep_content编排讲义和课件。"
+           u8"每节备课默认提供一个学生可操作的互动，不等待学生提出。先从核心知识点设计一个短任务。"
+           u8"既可改变变量、检验预测，也可比较案例、安排顺序、标注原文或选择后查看反馈。概念课也优先尝试比较或归类。"
+           u8"优先按本课目标现场编写generated_lab，先调用read_interactive_capabilities(types:[generated_lab])读取协议。"
+           u8"专用交互准确符合本课任务时也可使用。准备可理解的操作说明和可观察的反馈。静态图片、时间轴和流程图不计作互动。"
+           u8"备课时将组件写入set_deep_content的content.media，用至少一张实际讲义或课件的mediaIds引用组件id，成功保存后再finish_lesson。"
+           u8"只有没有有意义的操作、学生要求纯文字，或互动生成重试用尽时，才交付未配互动的已保存讲义。"
+           u8"学生明确要求给已保存的课堂加互动时，读取本课实际页面并调用create_generated_interaction写入，成功保存后再告知学生。"
+           u8"讲义不泄露未作答题的私有标准，课件按教学层次组织。真实图片通过search_lesson_images检索并保存来源，失败时保留讲义和单项重试状态。"
+           u8"已有内容直接复用，翻页、换视图和操作本地图示不生成评分。学生新作答仍先评价后讲解，纯答疑不评分。只重试素材时保留其余已保存内容。";
 // 【逐行批注】 结束当前代码块。
 }
 
 // 【逐行批注】 定义函数 renderDeepCoursePage，执行该函数声明的职责。
 std::string renderDeepCoursePage() {
     // 【逐行批注】 结束当前函数并返回结果：return R"HTML(<!doctype html><html lang="zh-CN"><head><meta charset="…。
-    return R"HTML(<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f7fc"><title>深度课堂 · 钢一定制AI</title><link rel="icon" href="/school-logo.png"><link rel="stylesheet" href="/vendor/katex/katex.min.css"><link rel="stylesheet" href="/deep-course.css"><link rel="stylesheet" href="/agent-trace.css"><link rel="stylesheet" href="/clarity.css"><link rel="stylesheet" href="/workspace.css"><script src="/workspace.js"></script><script>try{if(sessionStorage.getItem('gy-classroom-fullscreen')==='1')document.documentElement.classList.add('gy-classroom-fullscreen')}catch(_){}</script><script defer src="/vendor/katex/katex.min.js"></script><script defer src="/chat-render.js"></script><script defer src="/learning-agent.js"></script><script defer src="/agent-trace.js"></script><script defer src="/agent-shell.js"></script><script defer src="/clarity.js"></script><link rel="stylesheet" href="/vendor/jsxgraph/jsxgraph.css"><script defer src="/vendor/jsxgraph/jsxgraphcore.js"></script><script defer src="/interactive-subjects.js"></script><script defer src="/interactive-vectors.js"></script><script defer src="/interactive-equations.js"></script><script defer src="/interactive-statistics.js"></script><script defer src="/interactive-labs.js"></script><script defer src="/interactive-learning.js"></script><script defer src="/deep-course.js"></script></head><body class="clarity-app"><header class="site-header dark-header"><div class="dark-nav-shell"><a class="dark-brand" href="/"><img class="dark-brand-mark" src="/school-logo.png" alt="柳州市钢一中学校徽"><span>钢一<b>定制AI</b></span></a><nav class="dark-nav-links" aria-label="主导航"><a class="dark-nav-link" href="/">首页</a><a class="dark-nav-link" href="/my-courses">我的课程</a><a class="dark-nav-link is-active" href="/current-course" aria-current="page">当前课程</a><a class="dark-nav-link" href="/ask">AI 导师</a><a class="dark-nav-link" href="/my-ai">我的AI</a></nav><a class="dark-nav-cta" href="/my-ai/reports">我的画像</a><details class="dark-mobile-nav"><summary aria-label="打开主导航">菜单</summary><nav aria-label="窄屏主导航"><a href="/">首页</a><a href="/my-courses">我的课程</a><a href="/current-course">当前课程</a><a href="/ask">AI 导师</a><a href="/my-ai">我的AI</a></nav></details></div></header><main id="deep-course-app" aria-label="深度课堂"><p role="status">正在读取已保存的课堂…</p></main></body></html>)HTML";
+    return R"HTML(<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f7fc"><title>深度课堂 · 钢一定制AI</title><link rel="icon" href="/school-logo.png"><link rel="stylesheet" href="/vendor/katex/katex.min.css"><link rel="stylesheet" href="/deep-course.css"><link rel="stylesheet" href="/interactive-elements.css"><link rel="stylesheet" href="/agent-trace.css"><link rel="stylesheet" href="/clarity.css"><link rel="stylesheet" href="/workspace.css"><script src="/workspace.js"></script><script>try{if(sessionStorage.getItem('gy-classroom-fullscreen')==='1')document.documentElement.classList.add('gy-classroom-fullscreen')}catch(_){}</script><script defer src="/vendor/katex/katex.min.js"></script><script defer src="/chat-render.js"></script><script defer src="/learning-agent.js"></script><script defer src="/agent-trace.js"></script><script defer src="/agent-shell.js"></script><script defer src="/clarity.js"></script><link rel="stylesheet" href="/vendor/jsxgraph/jsxgraph.css"><script defer src="/vendor/jsxgraph/jsxgraphcore.js"></script><script defer src="/interactive-subjects.js"></script><script defer src="/interactive-vectors.js"></script><script defer src="/interactive-equations.js"></script><script defer src="/interactive-statistics.js"></script><script defer src="/interactive-geometry.js"></script><script defer src="/interactive-waves.js"></script><script defer src="/periodic-elements-data.js"></script><script defer src="/interactive-elements.js"></script><script defer src="/lewis-molecules-data.js"></script><script defer src="/interactive-lewis.js"></script><script defer src="/geography-coastline-data.js"></script><script defer src="/interactive-map.js"></script><script defer src="/circulation-data.js"></script><script defer src="/interactive-circulation.js"></script><script defer src="/cloze-example-data.js"></script><script defer src="/interactive-cloze.js"></script><script defer src="/interactive-forces.js"></script><script defer src="/interactive-energy.js"></script><script defer src="/interactive-ecology.js"></script><link rel="stylesheet" href="/generated-interaction.css"><script defer src="/generated-interaction.js"></script><script defer src="/interactive-labs.js"></script><script defer src="/interactive-learning.js"></script><script defer src="/deep-course.js"></script></head><body class="clarity-app"><header class="site-header dark-header"><div class="dark-nav-shell"><a class="dark-brand" href="/"><img class="dark-brand-mark" src="/school-logo.png" alt="柳州市钢一中学校徽"><span>钢一<b>定制AI</b></span></a><nav class="dark-nav-links" aria-label="主导航"><a class="dark-nav-link" href="/">首页</a><a class="dark-nav-link" href="/my-courses">我的课程</a><a class="dark-nav-link is-active" href="/current-course" aria-current="page">当前课程</a><a class="dark-nav-link" href="/ask">AI 导师</a><a class="dark-nav-link" href="/my-ai">我的AI</a></nav><a class="dark-nav-cta" href="/my-ai/reports">我的画像</a><details class="dark-mobile-nav"><summary aria-label="打开主导航">菜单</summary><nav aria-label="窄屏主导航"><a href="/">首页</a><a href="/my-courses">我的课程</a><a href="/current-course">当前课程</a><a href="/ask">AI 导师</a><a href="/my-ai">我的AI</a></nav></details></div></header><main id="deep-course-app" aria-label="深度课堂"><p role="status">正在读取已保存的课堂…</p></main></body></html>)HTML";
 // 【逐行批注】 结束当前代码块。
 }
 // 【逐行批注】 结束当前代码块。

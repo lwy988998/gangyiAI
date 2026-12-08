@@ -6,6 +6,7 @@ from contextlib import closing, ExitStack
 from io import BytesIO
 import json
 import os
+import shutil
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -32,7 +33,8 @@ class RecoveryAI(ProtocolAI):
         raw = self.rfile.read(int(self.headers['Content-Length']))
         messages = json.loads(raw)['messages']
         context = json.loads(messages[1]['content'])
-        request_id = context['event']['requestId']
+        # 大纲规划上下文可省略外部请求编号，与基础模拟协议保持一致。
+        request_id = context['event'].get('requestId', context['event']['type'])
         if request_id in self.entered:
             if self.entered[request_id].is_set():
                 self.resumed.setdefault(request_id, []).append(context)
@@ -296,6 +298,11 @@ def main(executable, browser_check=False):
                     child.kill()
                     child.wait(timeout=10)
             model.shutdown()
+            # 诊断时保留完整服务日志，避免只打印尾部而丢失Sanitizer的首个错误栈。
+            if os.environ.get('GANGYI_RECOVERY_SMOKE_LOG_DIR'):
+                log_dir = Path(os.environ['GANGYI_RECOVERY_SMOKE_LOG_DIR'])
+                log_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(log, log_dir / 'recovery-service.log')
         print(json.dumps(dict(passed=True, realCppService=True, paidModelRequests=0, checks=checks), ensure_ascii=False))
 
 

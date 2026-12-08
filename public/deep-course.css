@@ -1,5 +1,11 @@
 /* 深度课堂沿用澄明配色：正文、课程目录与答疑各自滚动。 */
 .il-sets { color: var(--dc-text, #21324b); }
+/* 公共工具栏尚未加载时，窄屏备用页头也不能让操作按钮挤压课名和正文。 */
+@media(max-width:700px){
+  .deep-course-shell .dc-head{flex-wrap:wrap}
+  .deep-course-shell .dc-head>div:first-child{flex:1 1 100%;min-width:0}
+  .deep-course-shell .dc-head-actions{flex-wrap:wrap;max-width:100%;min-width:0}
+}
 .il-instruction, .il-note, .il-sets-description { margin: 8px 0 16px; overflow-wrap: anywhere; }
 .il-note, .il-sets-description { color: var(--dc-muted, #5e6d82); font-size: 13px; }
 .il-sets-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(180px, 1fr); gap: 24px; align-items: start; }
@@ -20,6 +26,23 @@
 .dc-mastery p { margin: 6px 0; color: var(--dc-muted, #5e6d82); overflow-wrap: anywhere; }
 .dc-teaching-preferences { margin: 6px 0 0; font-size: 12px; color: var(--dc-muted, #5e6d82); overflow-wrap: anywhere; }
 .il-lab { min-width: 0; }
+.il-cloze-passage { white-space:pre-wrap; line-height:2.4; overflow-wrap:anywhere; margin:16px 0; }
+.il-cloze-gap { display:inline-grid; grid-template-columns:auto minmax(0,1fr); gap:6px; max-width:100%; vertical-align:middle; margin:2px 4px; }
+.il-cloze-gap select,.il-cloze-gap input { width:clamp(7rem,17vw,12rem); max-width:100%; min-width:0; }
+.il-cloze-gap select,.il-cloze-gap input,.il-cloze-reason textarea { padding:8px; border:1px solid var(--dc-line,#dfe6ef); border-radius:6px; background:var(--dc-surface,#fff); color:inherit; font:inherit; }
+.il-cloze-gap input::placeholder { color:var(--dc-muted,var(--gy-muted,#5e6d82)); opacity:1; }
+.il-cloze-gap input[aria-invalid="true"] { border-color:var(--gy-danger,#a4373e); }
+.il-cloze-reason { display:grid; gap:8px; margin:12px 0; }
+.il-cloze-reason textarea { box-sizing:border-box; width:100%; resize:vertical; }
+[data-lab-type="cloze_lab"] .il-lab-control { grid-template-columns:minmax(0,1fr); }
+[data-lab-type="cloze_lab"] .il-lab-actions { display:flex; flex-wrap:wrap; gap:8px; }
+[data-lab-type="circulation_lab"] .il-lab-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.il-circulation-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:24px; align-items:start; }
+.il-circulation-route { margin:8px 0 16px; padding-left:28px; }
+.il-circulation-route li { padding:5px 8px; border:1px solid transparent; line-height:1.7; }
+.il-circulation-route .is-current { border-color:var(--dc-accent,#3d61ce); background:var(--dc-bg,#f5f8fc); font-weight:600; }
+[data-lab-type="circulation_lab"] .il-lab-control { grid-template-columns:minmax(0,1fr); }
+@media(max-width:700px){.il-circulation-layout{grid-template-columns:minmax(0,1fr);gap:8px}}
 .dc-labs-link { text-decoration: none; white-space: nowrap; }
 .il-lab-diagram { margin: 18px 0; min-width: 0; }
 .il-function-board { width: 100%; height: 300px; touch-action: none; }
@@ -30,6 +53,9 @@
 .il-lab-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); gap: 14px 24px; margin: 16px 0; }
 .il-lab-control { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px 12px; align-items: center; }
 .il-lab-control[hidden] { display: none; }
+[data-lab-type="map_lab"] .il-lab-control { grid-template-columns: minmax(0,1fr); }
+[data-lab-type="force_lab"] .il-lab-control { grid-template-columns: minmax(0,1fr); }
+[data-lab-type="force_lab"] .il-lab-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .il-lab-control input[type=range] { grid-column: 1; width: 100%; accent-color: var(--dc-accent,#3d61ce); }
 .il-lab-control input[type=number],.il-lab-control select { min-width: 0; width: 100%; padding: 8px; border: 1px solid var(--dc-line,#dfe6ef); border-radius: 6px; background: var(--dc-surface,#fff); color: inherit; }
 .il-lab-control output { font-variant-numeric: tabular-nums; }
@@ -224,6 +250,9 @@ body.deep-course-body{overflow:hidden}
 .dc-empty{max-width:70ch;margin:26px auto;line-height:1.9;color:var(--dc-muted,#5e6d82);font-size:14px}
 /* 【逐行批注】 定义或补充当前界面样式：.dc-empty h2{font-size:20px;font-weight:600;color:var(--dc-text,#21324b);margin:0 0 12px}…。 */
 .dc-empty h2{font-size:20px;font-weight:600;color:var(--dc-text,#21324b);margin:0 0 12px}.dc-empty p{margin:0 0 17px}
+@media(min-width:701px){
+  .dc-empty>.dc-primary[data-action=start]{margin-top:32px}
+}
 /* 【逐行批注】 定义或补充当前界面样式：.dc-skeleton{height:12px;border-radius:5px;background:#eaf0fa;margin:17px 0}.dc-skeleton:…。 */
 .dc-skeleton{height:12px;border-radius:5px;background:#eaf0fa;margin:17px 0}.dc-skeleton:nth-child(2){width:86%}.dc-skeleton:nth-child(3){width:67%}
 /* 【逐行批注】 定义或补充当前界面样式：#dc-trace-host{padding:12px 24px 0;flex:none;min-width:0;background:var(--dc-surface,#fff…。 */
@@ -379,8 +408,6 @@ body.deep-course-body{overflow:hidden}
 .dc-dialog{--dc-bg:#f6f8fc;--dc-surface:#fff;--dc-soft:#eef3fc;--dc-text:#21324b;--dc-muted:#5e6d82;--dc-line:#dfe6ef;--dc-accent:#3d61ce;border:1px solid var(--dc-line);background:var(--dc-surface);color:var(--dc-text);border-radius:12px;padding:0;width:min(380px,calc(100vw - 28px));max-height:calc(100dvh - 30px);font:14px/1.7 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow:auto}
 /* 【逐行批注】 定义或补充当前界面样式：.dc-dialog::backdrop{background:#16294366}.dc-dialog .dc-directory{border:0;display:block…。 */
 .dc-dialog::backdrop{background:#16294366}.dc-dialog .dc-directory{border:0;display:block}.dc-dialog-head{display:flex;align-items:center;justify-content:space-between;padding:15px 18px 0;gap:10px;font-size:15px;font-weight:600}
-/* 【逐行批注】 定义或补充当前界面样式：.dc-chat-dialog{height:calc(100dvh - 36px);max-width:540px;width:calc(100vw - 28px);overf…。 */
-.dc-chat-dialog{height:calc(100dvh - 36px);max-width:540px;width:calc(100vw - 28px);overflow:hidden}.dc-chat-dialog .dc-chat-room{height:100%}
 /* 【逐行批注】 定义或补充当前界面样式：.deep-course-shell svg{vertical-align:middle}。 */
 .deep-course-shell svg{vertical-align:middle}
 /* 保持课堂自身的标题层级，避免全局主题在后加载时放大工具区标题。 */
@@ -409,7 +436,7 @@ body.deep-course-body{overflow:hidden}
 /* 【逐行批注】 定义响应式媒体查询条件：@media(max-width:900px){.deep-course-shell[data-chat-open=true] .dc-layout…。 */
 @media(max-width:900px){.deep-course-shell[data-chat-open=true] .dc-layout,.deep-course-shell[data-directory-open=false][data-chat-open=true] .dc-layout{grid-template-columns:minmax(0,1fr) 292px}.deep-course-shell[data-chat-open=true] .dc-layout>.dc-directory{display:none}.dc-head-actions{gap:6px}.dc-head h1{font-size:20px}.dc-head-context{font-size:12px}.dc-head .dc-button{padding:7px 9px}.dc-saved{display:none}.dc-reading{padding:22px}.dc-head{padding:16px 19px 13px}}
 /* 【逐行批注】 定义响应式媒体查询条件：@media(max-width:700px){.deep-course-shell{height:calc(100dvh - var(--gy-h…。 */
-@media(max-width:700px){.deep-course-shell{height:calc(100dvh - var(--gy-header-height,64px))}.dc-head{padding:15px 16px 13px;gap:12px;align-items:flex-start}.dc-head h1{font-size:19px;margin-bottom:5px}.dc-head-context{font-size:12px;max-width:30ch;line-height:1.7}.dc-head-actions{gap:6px}.dc-head-actions .dc-button{font-size:12px!important;min-height:34px;padding:7px}.dc-head-actions .dc-action-label{display:none}.dc-layout,.deep-course-shell[data-chat-open=true] .dc-layout,.deep-course-shell[data-directory-open=false][data-chat-open=true] .dc-layout{display:flex;flex-direction:column}.dc-layout>.dc-directory,.dc-layout>.dc-answer-panel{display:none!important}.dc-reader{flex:1}.dc-view-toolbar{padding:0 17px;gap:10px}.dc-tabs{gap:23px}.dc-tab{padding:11px 0 10px;font-size:13px!important}#dc-trace-host{padding:9px 14px 0}.dc-reading{padding:22px 18px 20px}.dc-lecture-section h2{font-size:18px}.dc-rich{font-size:14px;line-height:1.95}.dc-rich h3,.dc-rich h4{font-size:16px}.dc-media{padding:15px 13px;border-radius:10px}.dc-media h3{font-size:14px}.dc-timeline li{grid-template-columns:62px minmax(0,1fr);gap:12px}.dc-timeline div{padding-left:13px}.dc-plot{aspect-ratio:1.45;min-height:175px}.dc-slide{padding:23px 19px;min-height:320px;border-radius:10px}.dc-slide h2{font-size:23px;margin-bottom:18px}.dc-slide .dc-rich{font-size:15px}.dc-slide-navigation{gap:15px;padding:8px 17px}.dc-slide-navigation .dc-button{min-height:44px}.dc-footer{padding:12px 16px;gap:10px;align-items:center}.dc-footer-message{font-size:12px;max-width:46%}.dc-footer-controls{gap:6px}.dc-footer-controls .dc-button{font-size:12px!important;min-height:36px;padding:8px 10px}.dc-more-list{width:170px}.dc-empty{font-size:14px;margin:16px 0}.dc-force-readout{gap:8px 13px}.dc-parameter{gap:8px}.dc-parameter>label{width:100%}.dc-dialog .dc-directory{max-height:none}.dc-chat-dialog .dc-rich{font-size:14px}.dc-chat-dialog .dc-chat-input-row textarea{min-height:66px}.dc-flow-node{max-width:210px}}
+@media(max-width:700px){.deep-course-shell{height:calc(100dvh - var(--gy-header-height,64px))}.dc-head{padding:15px 16px 13px;gap:12px;align-items:flex-start}.dc-head h1{font-size:19px;margin-bottom:5px}.dc-head-context{font-size:12px;max-width:30ch;line-height:1.7}.dc-head-actions{gap:6px}.dc-head-actions .dc-button{font-size:12px!important;min-height:34px;padding:7px}.dc-head-actions .dc-action-label{display:none}.dc-layout,.deep-course-shell[data-chat-open=true] .dc-layout,.deep-course-shell[data-directory-open=false][data-chat-open=true] .dc-layout{display:flex;flex-direction:column}.dc-layout>.dc-directory,.dc-layout>.dc-answer-panel{display:none!important}.dc-reader{flex:1}.dc-view-toolbar{padding:0 17px;gap:10px}.dc-tabs{gap:23px}.dc-tab{padding:11px 0 10px;font-size:13px!important}#dc-trace-host{padding:9px 14px 0}.dc-reading{padding:22px 18px 20px}.dc-lecture-section h2{font-size:18px}.dc-rich{font-size:14px;line-height:1.95}.dc-rich h3,.dc-rich h4{font-size:16px}.dc-media{padding:15px 13px;border-radius:10px}.dc-media h3{font-size:14px}.dc-timeline li{grid-template-columns:62px minmax(0,1fr);gap:12px}.dc-timeline div{padding-left:13px}.dc-plot{aspect-ratio:1.45;min-height:175px}.dc-slide{padding:23px 19px;min-height:320px;border-radius:10px}.dc-slide h2{font-size:23px;margin-bottom:18px}.dc-slide .dc-rich{font-size:15px}.dc-slide-navigation{gap:15px;padding:8px 17px}.dc-slide-navigation .dc-button{min-height:44px}.dc-footer{padding:12px 16px;gap:10px;align-items:center}.dc-footer-message{font-size:12px;max-width:46%}.dc-footer-controls{gap:6px}.dc-footer-controls .dc-button{font-size:12px!important;min-height:36px;padding:8px 10px}.dc-more-list{width:170px}.dc-empty{font-size:14px;margin:16px 0}.dc-force-readout{gap:8px 13px}.dc-parameter{gap:8px}.dc-parameter>label{width:100%}.dc-dialog .dc-directory{max-height:none}.dc-answer-panel .dc-rich{font-size:14px}.dc-answer-panel .dc-chat-input-row textarea{min-height:66px}.dc-flow-node{max-width:210px}}
 /* 【逐行批注】 定义响应式媒体查询条件：@media(prefers-reduced-motion:reduce){.deep-course-shell *,.dc-dialog *{sc…。 */
 @media(prefers-reduced-motion:reduce){.deep-course-shell *,.dc-dialog *{scroll-behavior:auto!important;transition:none!important}.dc-activity-spinner{animation:none;border-right-color:var(--dc-accent,#3d61ce)}}
 /* 【逐行批注】 定义响应式媒体查询条件：@media(max-width:1150px){.deep-course-shell .dc-head h1{font-size:21px}.de…。 */
@@ -476,12 +503,30 @@ body.deep-course-body{overflow:hidden}
 .gy-classroom-fullscreen .dc-footer{padding:8px 18px;min-height:42px}
 /* 【逐行批注】 定义或补充当前界面样式：.dc-chat-dock{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:67;min…。 */
 .dc-chat-dock{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:67;min-height:44px;padding:10px 9px!important;writing-mode:vertical-rl;letter-spacing:.08em;box-shadow:0 8px 24px #21324b12}
-/* 【逐行批注】 定义或补充当前界面样式：.dc-chat-scrim{display:none;position:fixed;inset:min(64px,5.88dvh) 0 0;z-index:65;border:…。 */
-.dc-chat-scrim{display:none;position:fixed;inset:min(64px,5.88dvh) 0 0;z-index:65;border:0;background:#16294333;padding:0}
-/* 【逐行批注】 定义或补充当前界面样式：.gy-classroom-fullscreen .deep-course-shell[data-overlay-chat=true] .dc-chat-scrim{displa…。 */
-.gy-classroom-fullscreen .deep-course-shell[data-overlay-chat=true] .dc-chat-scrim{display:block}
-/* 【逐行批注】 定义或补充当前界面样式：.gy-classroom-fullscreen .deep-course-shell[data-overlay-chat=true] .dc-answer-panel{posi…。 */
-.gy-classroom-fullscreen .deep-course-shell[data-overlay-chat=true] .dc-answer-panel{position:fixed;right:0;top:min(64px,5.88dvh);bottom:0;z-index:70;width:min(380px,calc(100vw - 52px));box-shadow:-12px 0 32px #21324b1c}
+.deep-course-shell {
+  --dc-chat-drawer-top: var(--gy-learning-bar-height, var(--gy-header-height, 64px));
+}
+.gy-classroom-fullscreen .deep-course-shell {
+  --dc-chat-drawer-top: var(--gy-learning-bar-height, min(64px, 5.88dvh));
+}
+.dc-chat-scrim {
+  position: fixed;
+  inset: var(--dc-chat-drawer-top) 0 0;
+  z-index: 65;
+  border: 0;
+  padding: 0;
+  background: #16294333;
+}
+.deep-course-shell[data-chat-open=true][data-overlay-chat=true] .dc-layout > .dc-answer-panel {
+  display: flex !important;
+  position: fixed;
+  right: 0;
+  top: var(--dc-chat-drawer-top);
+  bottom: 0;
+  z-index: 70;
+  width: min(380px, calc(100vw - 52px));
+  box-shadow: -12px 0 32px #21324b1c;
+}
 /* 【逐行批注】 定义响应式媒体查询条件：@media(max-width:1000px){。 */
 @media(max-width:1000px){
   /* 【逐行批注】 定义或补充当前界面样式：.gy-classroom-fullscreen .dc-layout,。 */
@@ -572,3 +617,13 @@ body.deep-course-body{overflow:hidden}
 .il-statistics-chart + .il-lab-result p { margin:6px 0; }
 .il-lab[data-lab-type=statistics_lab] table { width:100%;border-collapse:collapse; }
 .il-lab[data-lab-type=statistics_lab] th,.il-lab[data-lab-type=statistics_lab] td { padding:6px 12px;text-align:left;border-bottom:1px solid var(--dc-border,#dfe6ef);font-variant-numeric:tabular-nums; }
+
+/* 目录收起入口固定在目录上缘，折叠后可从原区域重新展开。 */
+.dc-layout { position: relative; }
+.dc-directory { position: relative; }
+.dc-directory > h2 { padding-right: 45px; }
+.dc-directory-collapse { position: absolute; right: 7px; top: 7px; padding: 5px; min-height: 30px; }
+.dc-directory-reopen { position: absolute; left: 7px; top: 7px; z-index: 5; }
+.dc-stream-lecture { padding-block: 8px 20px; }
+.dc-stream-lecture .gy-stream-text { font-size: 15px; }
+.dc-stream-lecture .gy-stream-notice { font-size: 12px; }

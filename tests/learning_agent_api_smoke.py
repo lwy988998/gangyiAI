@@ -2,6 +2,7 @@
 """统一主控的隔离接口验收；模型协议夹具只验证真实 HTTP 调用与工具执行。"""
 # 【逐行批注】 导入后续逻辑需要的模块或符号：import json。
 import json
+import faulthandler
 # 【逐行批注】 导入后续逻辑需要的模块或符号：import os。
 import os
 # 【逐行批注】 导入后续逻辑需要的模块或符号：import socket。
@@ -61,16 +62,15 @@ class ProtocolAI(BaseHTTPRequestHandler):
     def do_POST(self):
         # 【逐行批注】 计算右侧结果并赋给 request，更新脚本状态。
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        # 【逐行批注】 校验关键条件，测试失败时立即报错：assert '教学主控' in request['messages'][0]['content'], '运行时不能启动独立教学模型'。
-        assert '教学主控' in request['messages'][0]['content'], '运行时不能启动独立教学模型'
         # 【逐行批注】 校验关键条件，测试失败时立即报错：assert request.get('response_format') == {'type': 'json_object'}, '主控应请求有效的 JSO…。
         assert request.get('response_format') == {'type': 'json_object'}, '主控应请求有效的 JSON 对象输出'
         # 【逐行批注】 计算右侧结果并赋给 context，更新脚本状态。
         context = json.loads(request['messages'][1]['content'])
         # 【逐行批注】 计算右侧结果并赋给 event，更新脚本状态。
         event = context['event']
-        # 【逐行批注】 调用 type 完成当前脚本或测试步骤：type(self).calls.append(event['requestId'])。
-        type(self).calls.append(event['requestId'])
+        expected_guide = '课程大纲规划助手' if event['type'] == 'plan_course' else '教学主控'
+        assert expected_guide in request['messages'][0]['content'], '请求应使用本任务对应的协议'
+        type(self).calls.append(event.get('requestId', event['type']))
         # 【逐行批注】 计算右侧结果并赋给 results，更新脚本状态。
         results = []
         # 【逐行批注】 遍历数据并重复执行循环体：for item in request['messages'][2:]:。
@@ -95,10 +95,8 @@ class ProtocolAI(BaseHTTPRequestHandler):
                 lite=['认识化合价', '理解函数'], deep=['氧化还原', '函数概念'], reason='无作答时仅提出学习方向'))]
         # 【逐行批注】 当前一条件不成立时继续判断：event['type'] == 'plan_course':。
         elif event['type'] == 'plan_course':
-            # 【逐行批注】 计算右侧结果并赋给 actions，更新脚本状态。
-            actions = [dict(id='course', tool='create_course', args=dict(goal='化合价', title='自主两主题课程', mode='lite',
-                # 【逐行批注】 计算右侧结果并赋给 summary，更新脚本状态。
-                summary='按学生实际反馈调整', payload=dict(courseStructure=[dict(stage='概念', topics=['化合价', '氧化还原'])])))]
+            outline = dict(title='自主两主题课程', summary='按学生实际反馈调整',
+                           courseStructure=[dict(stage='概念', topics=['化合价', '氧化还原'])])
         # 【逐行批注】 当前一条件不成立时继续判断：event['type'] == 'prepare_next':。
         elif event['type'] == 'prepare_next':
             # 【逐行批注】 计算右侧结果并赋给 lesson，更新脚本状态。
@@ -233,10 +231,10 @@ class ProtocolAI(BaseHTTPRequestHandler):
             if action.get('tool') == 'append_section' and isinstance(section, dict) and section.get('kind') != 'question':
                 # 【逐行批注】 执行当前 Python 语句：section.setdefault('helpType', 'explanation')。
                 section.setdefault('helpType', 'explanation')
-        # 【逐行批注】 计算右侧结果并赋给 value，更新脚本状态。
-        value = json.dumps(dict(teaching=dict(helpType='hint' if event.get('action') == 'hint' else 'explanation'),
-                                # 【逐行批注】 计算右侧结果并赋给 message，更新脚本状态。
-                                message=message, actions=actions, state=state), ensure_ascii=False)
+        decision = outline if event['type'] == 'plan_course' else dict(
+            teaching=dict(helpType='hint' if event.get('action') == 'hint' else 'explanation'),
+            message=message, actions=actions, state=state)
+        value = json.dumps(decision, ensure_ascii=False)
         # 【逐行批注】 执行当前 Python 语句：self.send_response(200)。
         self.send_response(200)
         # 【逐行批注】 执行当前 Python 语句：self.send_header('Content-Type', 'text/event-stream')。
@@ -265,6 +263,13 @@ class ProtocolAI(BaseHTTPRequestHandler):
 
 # 【逐行批注】 定义函数 main，封装可复用的处理步骤。
 def main(executable):
+    # 诊断只记录夹具任务与阶段，不输出请求正文或环境凭据。
+    trace = os.environ.get('GANGYI_API_SMOKE_TRACE') == '1'
+    if trace:
+        faulthandler.dump_traceback_later(60, repeat=True)
+    def progress(message):
+        if trace:
+            print(f'[主控接口验收 {time.monotonic():.3f}] {message}', flush=True)
     # 【逐行批注】 计算右侧结果并赋给 repo，更新脚本状态。
     repo = Path(__file__).resolve().parents[1]
     # 【逐行批注】 在受控上下文中执行资源操作：with tempfile.TemporaryDirectory(prefix='gangyi-agent-api-') as directory:。
@@ -284,7 +289,9 @@ def main(executable):
             # 【逐行批注】 计算右侧结果并赋给 LOCAL_CONTROL_TOKEN，更新脚本状态。
             LOCAL_CONTROL_TOKEN='fictional-control', GANGYI_LAUNCH_SESSION_ID='fixture-api-startup')
         # 【逐行批注】 计算右侧结果并赋给 log，更新脚本状态。
-        log = open(Path(directory) / 'service.log', 'w+', encoding='utf-8')
+        log_directory = Path(os.environ.get('GANGYI_API_SMOKE_LOG_DIR', directory))
+        log_directory.mkdir(parents=True, exist_ok=True)
+        log = open(log_directory / 'service.log', 'w+', encoding='utf-8')
         # 【逐行批注】 计算右侧结果并赋给 process，更新脚本状态。
         process = subprocess.Popen([str(Path(executable).resolve())], cwd=repo, env=env, stdout=log, stderr=log,
             # 【逐行批注】 计算右侧结果并赋给 creationflags，更新脚本状态。
@@ -311,6 +318,8 @@ def main(executable):
                 return json.load(error)
         # 【逐行批注】 定义函数 wait，封装可复用的处理步骤。
         def wait(task_id='', expected='ready'):
+            deadline = time.monotonic() + 180
+            progress(f'等待任务 {task_id or "当前任务"}，目标状态 {expected}')
             # 【逐行批注】 遍历数据并重复执行循环体：for _ in range(500):。
             for _ in range(500):
                 # 【逐行批注】 计算右侧结果并赋给 value，更新脚本状态。
@@ -319,9 +328,12 @@ def main(executable):
                 if value['status'] not in ('idle', 'pending', 'running'):
                     # 【逐行批注】 校验关键条件，测试失败时立即报错：assert value['status'] == expected, {key: value.get(key) for key in ('status', …。
                     assert value['status'] == expected, {key: value.get(key) for key in ('status', 'error', 'calls')}
+                    progress(f'任务已到达 {expected}')
                     # 【逐行批注】 结束当前函数并返回结果：return value。
                     return value
                 # 【逐行批注】 执行当前 Python 语句：time.sleep(.03)。
+                if time.monotonic() >= deadline:
+                    break
                 time.sleep(.03)
             # 【逐行批注】 在错误情形抛出异常：raise AssertionError('主控任务未结束')。
             raise AssertionError(('主控任务未结束', {key: value.get(key) for key in
@@ -332,6 +344,7 @@ def main(executable):
             nonlocal serial
             # 【逐行批注】 计算右侧结果并赋给 serial +，更新脚本状态。
             serial += 1
+            progress(f'提交第 {serial} 项：{event.get("type", "")} {event.get("tool", "")}')
             # 【逐行批注】 调用 str 完成当前脚本或测试步骤：event.setdefault('requestId', 'fixture-' + str(serial))。
             event.setdefault('requestId', 'fixture-' + str(serial))
             # 【逐行批注】 计算右侧结果并赋给 task，更新脚本状态。
@@ -902,6 +915,7 @@ def main(executable):
             print('主控 HTTP、多步自主规划、六类题型、先评价后讲解、追问不评分、一题画像、撤回、自由复习日期、对话恢复、缓存与三次失败停止通过（协议夹具）')
         # 【逐行批注】 执行当前 Python 语句：finally:。
         finally:
+            progress(f'开始清理，服务退出状态 {process.poll()}，模型请求数 {len(ProtocolAI.calls)}')
             # 【逐行批注】 判断条件 process.poll() is None:，成立时执行对应分支。
             if process.poll() is None:
                 # 【逐行批注】 开始可能抛出异常的保护代码块。
@@ -918,6 +932,8 @@ def main(executable):
                     process.terminate(); process.wait(timeout=15)
             # 【逐行批注】 执行当前 Python 语句：ai.shutdown(); ai.server_close(); log.close()。
             ai.shutdown(); ai.server_close(); log.close()
+            if trace:
+                faulthandler.cancel_dump_traceback_later()
 
 
 # 【逐行批注】 判断条件 __name__ == '__main__':，成立时执行对应分支。

@@ -1,0 +1,11 @@
+# 恢复重连时的连接注册表并发保护
+
+累计候选805cc4d的运行47136563951中，Windows构建、69项CTest、模拟课堂、流式与安装升级检查通过；Linux普通65项和运行时接口通过，Sanitizer为64/65，唯一失败项是learning-agent-recovery。双连接重订阅时服务出现shared_ptr复制位置的SEGV。脚本只保留日志尾部，首个完整错误栈已经丢失，因此不把推测写成已捕获的完整调用链。
+
+固定Crow 1.3.0源码中的websockets_由多个I/O线程增加和移除，也会被关闭流程遍历，原实现未同步。上游[PR #1136](https://github.com/CrowCpp/Crow/pull/1136)记录了同一共享容器的数据竞争，并添加互斥保护；该问题与本次崩溃位置及并发重订阅条件吻合。
+
+构建在现有固定版本上应用cmake/PatchCrowWebsocketRegistry.cmake：增加、移除和复制列表由同一互斥锁保护；关闭时持有shared_ptr快照，在锁外调用close，允许关闭回调立即重入remove_websocket。配方支持重复配置，遇到不符合固定结构的源码时中止；不会静默跳过保护，也不改动原第三方许可证。程序依赖通知记录配方摘要和上游参考。
+
+本机真实Crow注册表检查使用8线程、每线程500个连接，覆盖并发增加/移除/关闭、关闭回调重入和全部连接释放；配方重复应用及未知结构拒绝通过。两个受影响原生单元严格编译并链接独立候选，实际HTTP恢复的正常退出、强制中断、手动暂停和旧任务失效均通过，评价没有重复，零付费请求。该候选尚未安装；不能以非Sanitizer结果宣称原错误已经关闭。
+
+workflow_dispatch新增linux_socket_diagnostic，仅编译Linux Sanitizer服务和连接注册表检查，运行crow-websocket-registry及learning-agent-recovery，不重复此前成功的Windows和其余普通检查。恢复脚本在显式诊断环境变量设置时保留完整服务日志，后续失败不会再只剩截断的尾栈。2026-12-04运行47269917057在76b1b86上成功，Sanitizer注册表与实际恢复2/2通过，Windows明确跳过；只关闭本次可定位的并发恢复故障，不能扩大为全部竞态或完整vNext已经验收。

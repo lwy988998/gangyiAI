@@ -444,8 +444,28 @@
   // 【逐行批注】 结束当前前端代码块。
   }
 
-  // 逐字平滑显示：服务器分片到达后进入缓冲，按积压量自适应揭示速度。
-  // 【逐行批注】 定义函数 createAssistantView，封装可复用的前端行为。
+  // 共用聊天流式正文只追加新文字，结束后沿用正式排版。
+  const streamTextNodes = new WeakMap();
+  // 生成中只追加已收到的原文；避免反复解析累计 Markdown 和替换阅读中的节点。
+  function paintStreamText(element, value) {
+    const text = String(value ?? '');
+    let entry = streamTextNodes.get(element);
+    if (!entry || entry.node.parentNode !== element || element.childNodes.length !== 1) {
+      const node = document.createTextNode(text);
+      element.replaceChildren(node);
+      entry = {node, text};
+      streamTextNodes.set(element, entry);
+    } else if (text.startsWith(entry.text)) {
+      entry.node.appendData(text.slice(entry.text.length));
+      entry.text = text;
+    } else {
+      // 自动更正可替换草稿，但不会把旧版的剩余字符留在正式回复中。
+      entry.node.data = text;
+      entry.text = text;
+    }
+    element.classList.add('chat-streaming-text');
+  }
+
   function createAssistantView(container, options) {
     // 【逐行批注】 声明前端变量 settings，保存本行计算出的数据或对象。
     const settings = Object.assign({ scrollRoot: null, dark: true }, options);
@@ -553,57 +573,34 @@
     let shown = '';
     // 【逐行批注】 声明前端变量 finished，保存本行计算出的数据或对象。
     let finished = false;
+    let terminal = false;
     // 【逐行批注】 声明前端变量 frame，保存本行计算出的数据或对象。
     let frame = null;
     // 【逐行批注】 声明前端变量 onDone，保存本行计算出的数据或对象。
     let onDone = null;
 
-    // 【逐行批注】 定义函数 paint，封装可复用的前端行为。
     function paint() {
-      // 【逐行批注】 计算右侧结果并更新 body.innerHTML，改变页面或请求状态。
-      body.innerHTML = renderMarkdown(shown, { math: false });
-    // 【逐行批注】 结束当前前端代码块。
+      paintStreamText(body, shown);
     }
 
-    // 【逐行批注】 定义函数 schedule，封装可复用的前端行为。
+    // 每片到达后在下一帧显示全部已收到文字，不额外等待下一片或逐字播放。
     function schedule() {
-      // 【逐行批注】 判断条件 (frame) return;，成立时执行对应逻辑。
-      if (frame) return;
-      // 【逐行批注】 计算右侧结果并更新 frame，改变页面或请求状态。
+      if (frame !== null || terminal) return;
       frame = requestAnimationFrame(() => {
-        // 【逐行批注】 计算右侧结果并更新 frame，改变页面或请求状态。
         frame = null;
-        // 【逐行批注】 声明前端变量 backlog，保存本行计算出的数据或对象。
-        const backlog = pending.length - shown.length;
-        // 【逐行批注】 判断条件 (backlog <= 0) {，成立时执行对应逻辑。
-        if (backlog <= 0) {
-          // 【逐行批注】 调用 paint 执行页面交互或数据处理：paint();。
-          paint();
-          // 【逐行批注】 调用 keepVisible 执行页面交互或数据处理：keepVisible();。
-          keepVisible();
-          // 【逐行批注】 判断条件 (finished) finalize();，成立时执行对应逻辑。
-          if (finished) finalize();
-          // 【逐行批注】 结束当前函数并返回结果：return;。
-          return;
-        // 【逐行批注】 结束当前前端代码块。
-        }
-        // 【逐行批注】 声明前端变量 step，保存本行计算出的数据或对象。
-        const step = Math.max(3, Math.ceil(backlog / 10));
-        // 【逐行批注】 计算右侧结果并更新 shown，改变页面或请求状态。
-        shown = pending.slice(0, shown.length + step);
-        // 【逐行批注】 调用 paint 执行页面交互或数据处理：paint();。
+        if (terminal) return;
+        shown = pending;
         paint();
-        // 【逐行批注】 调用 keepVisible 执行页面交互或数据处理：keepVisible();。
         keepVisible();
-        // 【逐行批注】 调用 schedule 执行页面交互或数据处理：schedule();。
-        schedule();
-      // 【逐行批注】 执行当前前端表达式：});。
+        if (finished) finalize();
       });
-    // 【逐行批注】 结束当前前端代码块。
     }
 
     // 【逐行批注】 定义函数 finalize，封装可复用的前端行为。
     function finalize() {
+      if (terminal) return;
+      terminal = true;
+      body.classList.remove('chat-streaming-text');
       // 【逐行批注】 计算右侧结果并更新 body.innerHTML，改变页面或请求状态。
       body.innerHTML = renderMarkdown(shown, { math: true });
       // 【逐行批注】 计算右侧结果并更新 cursor.hidden，改变页面或请求状态。
@@ -624,7 +621,20 @@
       // 【逐行批注】 执行当前前端表达式：bubble,。
       bubble,
       // 【逐行批注】 调用 push 执行页面交互或数据处理：push(chunk) {。
+      receive(event) {
+        if (finished || terminal) return;
+        if (!this.stream) this.stream = window.GangyiAgent.createStreamState(event.taskId || '');
+        if (!this.stream.receive(event)) return;
+        const records = this.stream.values().filter(record => record.field === 'message' && record.state !== 'revised');
+        pending = records.map(record => record.text).join('\n\n');
+        cursor.hidden = !pending;
+        const previous = records.flatMap(record => record.revisions || []);
+        window.GangyiAgent.streamNotice(bubble, {state:records.at(-1)?.state || 'streaming', revisions:previous});
+        if (!pending.startsWith(shown)) shown = '';
+        schedule();
+      },
       push(chunk) {
+        if (finished || terminal) return;
         // 【逐行批注】 声明前端变量 text，保存本行计算出的数据或对象。
         const text = String(chunk ?? '');
         // 【逐行批注】 判断条件 (!text) return;，成立时执行对应逻辑。
@@ -639,18 +649,25 @@
       },
       // 【逐行批注】 调用 complete 执行页面交互或数据处理：complete(handler) {。
       complete(handler) {
+        if (finished || terminal) return;
         // 【逐行批注】 计算右侧结果并更新 finished，改变页面或请求状态。
         finished = true;
         // 【逐行批注】 计算右侧结果并更新 onDone，改变页面或请求状态。
         onDone = handler;
         // 【逐行批注】 判断条件 (!frame && shown === pending) finalize();，成立时执行对应逻辑。
-        if (!frame && shown === pending) finalize();
+        if (frame === null && shown === pending) finalize();
         // 【逐行批注】 执行前一条件不成立时的分支。
         else schedule();
       // 【逐行批注】 执行当前前端表达式：},。
       },
       // 【逐行批注】 调用 fail 执行页面交互或数据处理：fail(message) {。
       fail(message) {
+        if (terminal) return;
+        terminal = true;
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
+        shown = pending;
+        body.classList.remove('chat-streaming-text');
         // 【逐行批注】 计算右侧结果并更新 finished，改变页面或请求状态。
         finished = true;
         // 【逐行批注】 执行当前前端表达式：trackRoot.removeEventListener('scroll', onScroll);。
@@ -688,13 +705,18 @@
       // 【逐行批注】 执行当前前端表达式：},。
       },
       // 【逐行批注】 计算右侧结果并更新 lock() { cursor.hidden，改变页面或请求状态。
-      lock() { cursor.hidden = true; trackRoot.removeEventListener('scroll', onScroll); },
+      lock() {
+        if (terminal) return;
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null; shown = pending; paint(); terminal = true;
+        cursor.hidden = true; trackRoot.removeEventListener('scroll', onScroll);
+      },
     // 【逐行批注】 执行当前前端表达式：};。
     };
   // 【逐行批注】 结束当前前端代码块。
   }
 
   // 【逐行批注】 计算右侧结果并更新 window.GangyiChat，改变页面或请求状态。
-  window.GangyiChat = { renderMarkdown, createAssistantView, copyText, escapeHtml };
+  window.GangyiChat = { renderMarkdown, createAssistantView, paintStreamText, copyText, escapeHtml };
 // 【逐行批注】 执行当前前端表达式：})();。
 })();

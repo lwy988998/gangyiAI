@@ -1,0 +1,245 @@
+{
+  "schema": "gangyi-curl-distribution-build-source-v1",
+  "observedAt": "2026-12-07T22:44:33+08:00",
+  "windowsDistribution": {
+    "name": "curl-8.22.0_1-win64-mingw.zip",
+    "sha256": "7f23b039f6ea4197362d4468e1a0e71428201222e1bef3b680d5ef7b2aefb714",
+    "bytes": 8691604,
+    "checksummedMembers": 124,
+    "vendoredMembersCompared": 124,
+    "libcurlSha256": "10c8871b2188095c26b28767b4f99dc97d0f6fab58a70be47f6679cd9126b13f",
+    "curlSourceHeadersMatched": [
+      "include/curl/curl.h",
+      "include/curl/curlver.h",
+      "include/curl/easy.h",
+      "include/curl/header.h",
+      "include/curl/mprintf.h",
+      "include/curl/multi.h",
+      "include/curl/options.h",
+      "include/curl/stdcheaders.h",
+      "include/curl/system.h",
+      "include/curl/typecheck-gcc.h",
+      "include/curl/urlapi.h",
+      "include/curl/websockets.h"
+    ]
+  },
+  "publishedEvidence": {
+    "hashes.txt": {
+      "url": "https://curl.se/windows/dl-8.22.0_1/hashes.txt",
+      "sha256": "a456dff7143f4cf5cff351f1fc35618bd377531b6e7ad70267c66d421f09beec"
+    },
+    "logurl.txt": {
+      "url": "https://curl.se/windows/dl-8.22.0_1/logurl.txt",
+      "sha256": "a93e22e962a0adb24e0f3989e81bba47dff749eb4648784130609b4d29f8c845"
+    },
+    "build.txt": {
+      "url": "https://curl.se/windows/dl-8.22.0_1/build.txt",
+      "sha256": "2e52d48477d819e39468b4d1927749e7903976a972098e298647955e60e44dc1"
+    },
+    "urls.txt": {
+      "url": "https://curl.se/windows/dl-8.22.0_1/urls.txt",
+      "sha256": "012840ef98eb6aba28869a28a7fd96c4bb434150cafd351e03d0edd7bbc846a5"
+    }
+  },
+  "build": {
+    "commit": "356abee2afd8f6bb1f9353d22721f68dd401c046",
+    "tree": "6805c3ce91d9bc87f3b886ae05fecf22dc22a0e6",
+    "builderArchiveSha256": "9387d3dfbd4af9f841c4529bb42ff81641552d06cf9da6e5af29606dce57833f",
+    "builderSourceFilesMatched": {
+      "_versions.sh": "bbfb59697a4dae379b68b5832d91951097667f1b1ba772a05b72c10ca07918e3",
+      "_build.sh": "955e12629931ab48668f9a7c0690814d5ab2237f84f3ab9e3153c68ce5bcfa8c",
+      "_dl.sh": "263b35eaff0c6125e2f4fd9301372bccaf8377f086108c092efdcb4ceb6edc1f",
+      "_ul.sh": "e108cd6acd0284fd97d9a2392f7facd3ee91ea36036eef6f0199e3bf606e7d91",
+      "curl.sh": "b9c9a94c896841052b7d7fdb5dc7ca0f34a42e534abbb9bcbd8354351a8136c9",
+      "brotli.patch": "3e2143d9b402be6211c90ede430d4839ecc1f69d4b742a9e5c56f7ba68e3521d",
+      "zstd.patch": "c641d3e28e5b9e0132fecc70248869dd40f677e0204f4c4736cd0c98effc3b64",
+      "appveyor.yml": "e8f35cb96d82020da8e3a36698b8821774e70be1c0b4588bab99a0abebc0c352"
+    },
+    "logUrl": "https://ci.appveyor.com/project/curlorg/curl-for-win/build/1.0.3244/job/x3pkrwba87fulp78?fullLog=true",
+    "logApi": "https://ci.appveyor.com/api/buildjobs/x3pkrwba87fulp78/log",
+    "logSha256": "f1042683552e3203e082211ac8bedd8812c7d5ef130949e6b8610d79d3f7f4eb",
+    "logBytes": 926244,
+    "checkoutLine": 3,
+    "packageHashLines": [
+      7812,
+      12733
+    ],
+    "config": "main-canonsrc-werror-trurl-win",
+    "configLine": 1657,
+    "curlCmakeLine": 6303,
+    "compilerLine": 6306,
+    "appliedPatches": {
+      "brotli.patch": {
+        "sha256": "3e2143d9b402be6211c90ede430d4839ecc1f69d4b742a9e5c56f7ba68e3521d",
+        "logLines": [
+          2064
+        ]
+      },
+      "zstd.patch": {
+        "sha256": "c641d3e28e5b9e0132fecc70248869dd40f677e0204f4c4736cd0c98effc3b64",
+        "logLines": [
+          2151,
+          2152,
+          2153,
+          2154
+        ]
+      }
+    },
+    "curlProductionPatchPresent": false
+  },
+  "sourceArchivesMatchedPinnedSha256": {
+    "zlibng": {
+      "upstreamUrl": "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/2.3.3.tar.gz",
+      "file": "zlibng-official.tar.gz",
+      "sha256": "f9c65aa9c852eb8255b636fd9f07ce1c406f061ec19a2e7d508b318ca0c907d1",
+      "bytes": 2447397
+    },
+    "zstd": {
+      "upstreamUrl": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
+      "file": "zstd-1.5.7.tar.gz",
+      "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3",
+      "bytes": 2434947
+    },
+    "brotli": {
+      "upstreamUrl": "https://github.com/google/brotli/archive/v1.2.0.tar.gz",
+      "file": "brotli-official.tar.gz",
+      "sha256": "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec",
+      "bytes": 646315
+    },
+    "psl": {
+      "upstreamUrl": "https://github.com/publicsuffix/list/archive/e8c9a2b2b2856b6449999dd0ec0d118f364ed0cd.tar.gz",
+      "file": "psl-official.tar.gz",
+      "sha256": "962303f4c9118801b4ef96705145408e665ae1705914b93d79d9c115e8f7e99b",
+      "bytes": 306208
+    },
+    "libpsl": {
+      "upstreamUrl": "https://github.com/rockdaboot/libpsl/releases/download/0.23.3/libpsl-0.23.3.tar.gz",
+      "file": "libpsl-0.23.3.tar.gz",
+      "sha256": "93941f85a1e7bd593fa94f299233cb5dfc91cd144fd9a78a6ceb75001c5b03be",
+      "bytes": 7830615
+    },
+    "nghttp3": {
+      "upstreamUrl": "https://github.com/ngtcp2/nghttp3/releases/download/v1.18.0/nghttp3-1.18.0.tar.xz",
+      "file": "nghttp3-1.18.0.tar.xz",
+      "sha256": "aad782c23d3f01bd4bb52c8bac7a553b631ef8115fd1612703df6183449fef19",
+      "bytes": 410868
+    },
+    "libressl": {
+      "upstreamUrl": "https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-4.3.2.tar.gz",
+      "file": "libressl-4.3.2.tar.gz",
+      "sha256": "edf01aee24c65d69e6a9efcb9d44bcda682ff9d4f3bbbd95e794e1dfa90847b5",
+      "bytes": 9302254
+    },
+    "ngtcp2": {
+      "upstreamUrl": "https://github.com/ngtcp2/ngtcp2/releases/download/v1.25.0/ngtcp2-1.25.0.tar.xz",
+      "file": "ngtcp2-1.25.0.tar.xz",
+      "sha256": "2a34d2484ba17847a5d11965704e9dd0fac4c6d8efc75ffe1ec7de66d8c6b6fb",
+      "bytes": 709136
+    },
+    "nghttp2": {
+      "upstreamUrl": "https://github.com/nghttp2/nghttp2/releases/download/v1.70.0/nghttp2-1.70.0.tar.xz",
+      "file": "nghttp2-1.70.0.tar.xz",
+      "sha256": "e05cb1388eaca3830aded4ccf20044b6e1ac1a61411dcca11b0437c4285c8bc2",
+      "bytes": 2018996
+    },
+    "libssh2": {
+      "upstreamUrl": "https://libssh2.org/download/libssh2-1.11.1.tar.xz",
+      "file": "libssh2-1.11.1.tar.xz",
+      "sha256": "9954cb54c4f548198a7cbebad248bdc87dd64bd26185708a294b2b50771e3769",
+      "bytes": 721700
+    },
+    "certdata": {
+      "upstreamUrl": "https://raw.githubusercontent.com/mozilla-firefox/firefox/4e9426ae522c67de47ff3e060774328b42df0134/security/nss/lib/ckfw/builtins/certdata.txt",
+      "file": "mozilla-certdata-4e9426ae522c67de47ff3e060774328b42df0134.txt",
+      "sha256": "81b7f2576333a2e360e673f912d7b0b7a765d836c731003e348a46cac5d37198",
+      "bytes": 1375098
+    },
+    "curl": {
+      "upstreamUrl": "https://curl.se/download/curl-8.22.0.tar.xz",
+      "file": "curl-8.22.0.tar.xz",
+      "sha256": "f7ef3ae8a22e521f289803fe93543eb64c329b58aa73a9e224dfd915a2a5f4f7",
+      "bytes": 2953092
+    },
+    "trurl": {
+      "upstreamUrl": "https://curl.se/trurl/dl/trurl-0.16.1.tar.gz",
+      "file": "trurl-0.16.1.tar.gz",
+      "sha256": "aac947d4fb421a58abc19a3771e87942cd4721b8f855c433478c94c11a8203ba",
+      "bytes": 64088
+    }
+  },
+  "historicalSourceChecksumsCompared": {
+    "zlibng": {
+      "matchesPinnedArchive": false,
+      "pinnedSha256": "f9c65aa9c852eb8255b636fd9f07ce1c406f061ec19a2e7d508b318ca0c907d1",
+      "logLine": 1820
+    },
+    "zstd": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3",
+      "logLine": 1828
+    },
+    "brotli": {
+      "matchesPinnedArchive": false,
+      "pinnedSha256": "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec",
+      "logLine": 1766
+    },
+    "psl": {
+      "matchesPinnedArchive": false,
+      "pinnedSha256": "962303f4c9118801b4ef96705145408e665ae1705914b93d79d9c115e8f7e99b",
+      "logLine": 1762
+    },
+    "libpsl": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "93941f85a1e7bd593fa94f299233cb5dfc91cd144fd9a78a6ceb75001c5b03be",
+      "logLine": 1774
+    },
+    "nghttp3": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "aad782c23d3f01bd4bb52c8bac7a553b631ef8115fd1612703df6183449fef19",
+      "logLine": 1792
+    },
+    "libressl": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "edf01aee24c65d69e6a9efcb9d44bcda682ff9d4f3bbbd95e794e1dfa90847b5",
+      "logLine": 1812
+    },
+    "ngtcp2": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "2a34d2484ba17847a5d11965704e9dd0fac4c6d8efc75ffe1ec7de66d8c6b6fb",
+      "logLine": 1796
+    },
+    "nghttp2": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "e05cb1388eaca3830aded4ccf20044b6e1ac1a61411dcca11b0437c4285c8bc2",
+      "logLine": 1788
+    },
+    "libssh2": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "9954cb54c4f548198a7cbebad248bdc87dd64bd26185708a294b2b50771e3769",
+      "logLine": 1782
+    },
+    "certdata": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "81b7f2576333a2e360e673f912d7b0b7a765d836c731003e348a46cac5d37198",
+      "logLine": 1758
+    },
+    "curl": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "f7ef3ae8a22e521f289803fe93543eb64c329b58aa73a9e224dfd915a2a5f4f7",
+      "logLine": 1748
+    },
+    "trurl": {
+      "matchesPinnedArchive": true,
+      "pinnedSha256": "aac947d4fb421a58abc19a3771e87942cd4721b8f855c433478c94c11a8203ba",
+      "logLine": 1754
+    }
+  },
+  "buildToolchainArchive": {
+    "name": "llvm-mingw-20260826-ucrt-ubuntu-22.04-x86_64.tar.xz",
+    "sha256": "cee8d2ce3da5145ce4dc882e70d0b0719a783d53a99752c60948fc0659975a65",
+    "bytes": 83880560,
+    "logLine": 1926
+  },
+  "binaryReproduced": false,
+  "allDependencyFreezeComplete": false
+}

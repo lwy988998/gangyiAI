@@ -100,58 +100,6 @@
     headerSlot.append(actions);
   // 【逐行批注】 结束当前前端代码块。
   }
-  // 【逐行批注】 声明前端变量 recent，保存本行计算出的数据或对象。
-  const recent = document.getElementById('recent-courses');
-  // 【逐行批注】 声明前端变量 continuation，保存本行计算出的数据或对象。
-  const continuation = document.getElementById('clarity-continue-content');
-  // 【逐行批注】 声明前端变量 lastCourseKey，保存本行计算出的数据或对象。
-  let lastCourseKey = '';
-  // 【逐行批注】 定义函数 updateContinuation，封装可复用的前端行为。
-  function updateContinuation() {
-    // 【逐行批注】 判断条件 (!recent || !continuation) return;，成立时执行对应逻辑。
-    if (!recent || !continuation) return;
-    // 【逐行批注】 声明前端变量 course，保存本行计算出的数据或对象。
-    const course = recent.querySelector('.recent-course-card');
-    // 【逐行批注】 声明前端变量 key，保存本行计算出的数据或对象。
-    const key = course?.textContent || '';
-    // 【逐行批注】 判断条件 (!course || key === lastCourseKey) return;，成立时执行对应逻辑。
-    if (!course || key === lastCourseKey) return;
-    // 【逐行批注】 计算右侧结果并更新 lastCourseKey，改变页面或请求状态。
-    lastCourseKey = key;
-    // 【逐行批注】 声明前端变量 title，保存本行计算出的数据或对象。
-    const title = document.createElement('h3');
-    // 【逐行批注】 计算右侧结果并更新 title.textContent，改变页面或请求状态。
-    title.textContent = course.querySelector('h3')?.textContent || '继续你的课程';
-    // 【逐行批注】 声明前端变量 description，保存本行计算出的数据或对象。
-    const description = document.createElement('p');
-    // 【逐行批注】 计算右侧结果并更新 description.textContent，改变页面或请求状态。
-    description.textContent = course.querySelector('.recent-course-topic')?.textContent || '从上次的学习位置继续。';
-    // 【逐行批注】 声明前端变量 track，保存本行计算出的数据或对象。
-    const track = document.createElement('div');
-    // 【逐行批注】 计算右侧结果并更新 track.className，改变页面或请求状态。
-    track.className = 'clarity-course-track';
-    // 【逐行批注】 声明前端变量 fill，保存本行计算出的数据或对象。
-    const fill = document.createElement('span');
-    // 【逐行批注】 计算右侧结果并更新 fill.style.width，改变页面或请求状态。
-    fill.style.width = course.querySelector('.recent-course-track>span')?.style.width || '0%';
-    // 【逐行批注】 执行当前前端表达式：track.append(fill);。
-    track.append(fill);
-    // 【逐行批注】 执行当前前端表达式：continuation.replaceChildren(title, description, track);。
-    continuation.replaceChildren(title, description, track);
-    // 【逐行批注】 计算右侧结果并更新 document.getElementById('clarity-continue-pr…，改变页面或请求状态。
-    document.getElementById('clarity-continue-progress').textContent = course.querySelector('.recent-course-progress')?.textContent || '已保存学习进度';
-    // 【逐行批注】 计算右侧结果并更新 document.getElementById('clarity-continue-st…，改变页面或请求状态。
-    document.getElementById('clarity-continue-state').textContent = course.querySelector('.recent-course-state')?.textContent || '学习中';
-    // 【逐行批注】 声明前端变量 href，保存本行计算出的数据或对象。
-    const href = course.getAttribute('href');
-    // 【逐行批注】 判断条件 (href && href.startsWith('/') && !href.startsWith('//')) documen…，成立时执行对应逻辑。
-    if (href && href.startsWith('/') && !href.startsWith('//')) document.getElementById('clarity-continue-link').href = href;
-  // 【逐行批注】 结束当前前端代码块。
-  }
-  // 【逐行批注】 判断条件 (recent) new MutationObserver(updateContinuation).observe(recent…，成立时执行对应逻辑。
-  if (recent) new MutationObserver(updateContinuation).observe(recent, {childList: true, subtree: true, characterData: true});
-  // 【逐行批注】 调用 updateContinuation 执行页面交互或数据处理：updateContinuation();。
-  updateContinuation();
   // 【逐行批注】 声明前端变量 home，保存本行计算出的数据或对象。
   const home = document.querySelector('.home-page');
   // 【逐行批注】 判断条件 (home) {，成立时执行对应逻辑。

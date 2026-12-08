@@ -205,7 +205,7 @@
     return {getState, destroy() { controller.abort(); frame.remove(); }};
   }
 
-    // 注册表只包含经审核的渲染器，模型不能注册或执行任意组件代码。
+    // 注册表包含专用渲染器与生成语言解释器；模型可编写新互动规则，不能执行宿主代码。
     const registry = new Map([['sets', mountSets]]);
     for (const type of labs?.types || []) registry.set(type, labs.mount);
   function mount(host, config, options) {

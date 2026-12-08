@@ -13,6 +13,8 @@ from classroom_v560_fixture import open_learning_menu
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "public"
+PAGE_SOURCE = (ROOT / "src/exam_page.cpp").read_text(encoding="utf-8")
+EXAM_HEADER = '<header ' + PAGE_SOURCE.split('<header ', 1)[1].split('</header>', 1)[0] + '</header>'
 SESSION = {
     "id": "fixture", "title": "测试试卷", "status": "ready", "activeTaskId": "", "progress": {"current": 1, "total": 1},
     "pages": [{"name": "试卷第一页.png"}], "files": [], "sources": [],
@@ -47,11 +49,12 @@ HTML = """<!doctype html><html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/clarity.css">
 <link rel="stylesheet" href="/exam-page.css"><link rel="stylesheet" href="/exam-rich-output.css">
+<link rel="stylesheet" href="/exam-import.css">
 <link rel="stylesheet" href="/workspace.css"><script src="/workspace.js"></script>
-<script>window.GangyiAgent={watch:(id,handlers)=>{window.lastWatchedTask=id;window.watchedHandlers=handlers;return ()=>{}}};</script>
+<script src="/learning-agent.js"></script><script>window.GangyiAgent.watch=(id,handlers)=>{window.lastWatchedTask=id;window.watchedHandlers=handlers;return ()=>{}};</script>
 <script defer src="/vendor/echarts/echarts.min.js"></script><script defer src="/chat-render.js"></script><script defer src="/exam-rich-output.js"></script>
-<script defer src="/exam-page.js"></script></head><body class="clarity-app">
-<header class="site-header dark-header"><div class="dark-nav-shell"></div></header>
+<script defer src="/exam-import.js"></script><script defer src="/exam-page.js"></script></head><body class="clarity-app">
+""" + EXAM_HEADER + """
 <main class="exam-page" id="exam-page"></main></body></html>"""
 
 
@@ -71,6 +74,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/exam-explanations":
             data, mime = HTML.encode(), "text/html; charset=utf-8"
+        elif path == "/api/exam-explanations":
+            return self.json_response(200, {"sessions": []})
         elif path == "/api/exam-explanations/fixture":
             return self.json_response(200, SESSION)
         elif path == "/api/exam-explanations/fixture/sources":
@@ -83,6 +88,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/vendor/echarts/echarts.min.js":
             data = (PUBLIC / "vendor/echarts/echarts.min.js").read_bytes()
             mime = "application/javascript"
+        elif path in ("/vendor/pdfjs/pdf.min.mjs", "/school-logo.png"):
+            data = (PUBLIC / path.lstrip("/")).read_bytes()
+            mime = "image/png" if path.endswith(".png") else "application/javascript"
         else:
             name = path.lstrip("/")
             if "/" in name or not (PUBLIC / name).is_file():
@@ -159,7 +167,28 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True, channel="msedge")
             page = browser.new_page(viewport={"width": 1280, "height": 720})
-            page.goto(f"http://127.0.0.1:{server.server_port}/exam-explanations?id=fixture")
+            exam_url = f"http://127.0.0.1:{server.server_port}/exam-explanations"
+            page.goto(exam_url)
+            navigation = page.get_by_role("navigation", name="主导航", exact=True)
+            expect(navigation).to_be_visible()
+            assert navigation.get_by_role("link").evaluate_all("links => links.map(link => link.getAttribute('href'))") == [
+                "/", "/my-courses", "/exam-explanations", "/ask", "/my-ai",
+            ]
+            expect(navigation.get_by_role("link", name="试卷讲解")).to_have_attribute("aria-current", "page")
+            expect(page.get_by_text("还没有试卷。", exact=True)).to_be_visible()
+            expect(page.locator("#exam-upload")).to_be_hidden()
+            page.get_by_role("button", name="导入试卷", exact=True).click()
+            expect(page.get_by_role("heading", name="导入试卷", exact=True)).to_be_focused()
+            expect(page.get_by_text("选择试卷文件", exact=True)).to_be_visible()
+            expect(navigation).to_be_visible()
+            page.goto(exam_url + "?import=1")
+            expect(navigation).to_be_visible()
+            expect(page.get_by_text("选择试卷文件", exact=True)).to_be_visible()
+            page.set_viewport_size({"width": 390, "height": 760})
+            page.get_by_label("打开主导航").click()
+            expect(page.get_by_role("navigation", name="窄屏主导航").get_by_role("link", name="我的课程")).to_be_visible()
+            page.set_viewport_size({"width": 1280, "height": 720})
+            page.goto(exam_url + "?id=fixture")
             expect(page.get_by_role("heading", name="测试试卷")).to_be_visible()
             expect(page.get_by_text("旧导图", exact=True)).to_be_visible()
             first_map = page.locator('[data-artifact-id="map-a"]')

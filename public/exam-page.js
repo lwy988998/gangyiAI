@@ -12,7 +12,7 @@
   const id = parameters.get('id');
   const pageTitle = document.createElement('h1');
   pageTitle.textContent = '试卷讲解';
-  const learningTools = window.GangyiWorkspace?.compactToolbar(pageTitle);
+  const learningTools = id ? window.GangyiWorkspace?.compactToolbar(pageTitle) : null;
   const sourceToggle = document.createElement('button');
   sourceToggle.type = 'button';
   const narrow = window.matchMedia('(max-width: 900px)');
@@ -566,14 +566,17 @@
     const bubble = document.createElement('article'); bubble.className = 'exam-chat-message exam-chat-message--assistant is-streaming'; bubble.textContent = '正在读取试卷内容…'; messages?.append(bubble);
     if (following && learningTools) messages.scrollTop = messages.scrollHeight;
     let text = '';
+    const liveView = window.GangyiAgent.createStreamView(bubble, {filter:record => record.field === 'message'});
+    bubble.replaceChildren();
+    const follow = messages && window.GangyiAgent.followLatest(messages);
     stopWatch = window.GangyiAgent.watch(taskId, {
+      onContent(records) {
+        if (watchingTaskId !== taskId) return;
+        liveView.update(records); text = records.filter(record => record.field === 'message' && record.state !== 'revised').map(record => record.text).join('\n\n');
+        bubble.dataset.hasContent = String(Boolean(text));
+      },
       onEvent(event) {
         if (event.type !== 'delta' || event.field !== 'message') return false;
-        const follow = messages && nearLatest(messages);
-        text += event.text || '';
-        bubble.textContent = text;
-        bubble.dataset.hasContent = 'true';
-        if (follow && learningTools) messages.scrollTop = messages.scrollHeight;
         return true;
       },
       onState(task) {
@@ -583,28 +586,35 @@
             typeof task.error === 'string' && task.error ? task.error : 'AI 请求未完成。';
           saveFailure({taskId, requestId: watchedRequestId, message: reason.slice(0, 4000)});
         } else if (task.status === 'ready') saveFailure(null);
-        watchingTaskId = ''; void load();
+        follow?.destroy(); watchingTaskId = ''; void load();
       },
       onConnectionError(message) { bubble.textContent = text || message; },
     });
   };
   if (!id) {
-    root.innerHTML = '<div class="exam-upload-shell"><section aria-label="最近的试卷讲解"><h2>最近的试卷</h2><div id="exam-session-list" class="exam-session-list"></div></section><section id="exam-upload" aria-labelledby="exam-upload-title"><h2 id="exam-upload-title" tabindex="-1">导入试卷</h2><div id="exam-import-root"></div></section></div>';
+    root.innerHTML = `<div class="exam-upload-shell">
+      <section aria-labelledby="exam-session-title">
+        <div class="exam-session-heading">
+          <h1 id="exam-session-title">最近的试卷</h1>
+          <button type="button" class="exam-button" id="exam-show-import" aria-controls="exam-upload">导入试卷</button>
+        </div>
+        <div id="exam-session-list" class="exam-session-list"></div>
+      </section>
+      <section id="exam-upload" aria-labelledby="exam-upload-title">
+        <h2 id="exam-upload-title" tabindex="-1">导入试卷</h2>
+        <div id="exam-import-root"></div>
+      </section>
+    </div>`;
     const upload = $('exam-upload');
-    if (learningTools) {
-      upload.hidden = parameters.get('import') !== '1';
-      const entry = document.createElement('button');
-      entry.type = 'button';
-      entry.textContent = '导入试卷';
-      entry.setAttribute('aria-controls', upload.id);
-      entry.onclick = () => {
-        learningTools.close();
-        upload.hidden = false;
-        $('exam-upload-title').focus();
-      };
-      learningTools.append(entry);
-    }
-    request('/api/exam-explanations').then(result => { const list = $('exam-session-list'); for (const item of result.sessions || []) { const link = document.createElement('a'); link.className = 'exam-session-link'; link.href = `/exam-explanations?id=${encodeURIComponent(item.id)}`; const title = document.createElement('strong'); title.textContent = item.title || '试卷讲解'; const state = document.createElement('span'); state.textContent = statusLabel(item.status); link.append(title, state); list.append(link); } if (!list.childElementCount) list.textContent = '还没有试卷，可从操作菜单导入。'; }).catch(() => {});
+    const entry = $('exam-show-import');
+    upload.hidden = parameters.get('import') !== '1';
+    entry.hidden = !upload.hidden;
+    entry.onclick = () => {
+      upload.hidden = false;
+      entry.hidden = true;
+      $('exam-upload-title').focus();
+    };
+    request('/api/exam-explanations').then(result => { const list = $('exam-session-list'); for (const item of result.sessions || []) { const link = document.createElement('a'); link.className = 'exam-session-link'; link.href = `/exam-explanations?id=${encodeURIComponent(item.id)}`; const title = document.createElement('strong'); title.textContent = item.title || '试卷讲解'; const state = document.createElement('span'); state.textContent = statusLabel(item.status); link.append(title, state); list.append(link); } if (!list.childElementCount) list.textContent = '还没有试卷。'; }).catch(() => {});
     import('/vendor/pdfjs/pdf.min.mjs').then(pdfjs => {
       pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
       let controller;

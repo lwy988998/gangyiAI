@@ -4,6 +4,98 @@ const assert = require('node:assert/strict');
 const labs = require('../public/interactive-labs.js');
 const fixtures = require('./fixtures/interactive-labs-v1.json');
 
+test('Lewis按固定分子核对电子总数和形式电荷，记账一致不等于唯一结构',()=>{
+  const config={type:'lewis_lab',moleculeId:'co2'},state={schemaVersion:1,contentVersion:1,bondOrders:[1,3],lonePairs:[0,3,1],selectedAtom:1};
+  const result=labs.calculate(config,state,1);
+  assert.equal(result.lewisBookkeepingConsistent,true);assert.equal(result.hasFormalChargeSeparation,true);
+  assert.equal(result.selectedAtomFacts.formalCharge,-1);assert.equal(result.formalChargeSum,0);assert.equal(result.scoringEligible,false);
+  for(const patch of [{moleculeId:'h2'},{score:100},{atoms:[]},{bondOrders:[true,3]},{lonePairs:[0,3]},{selectedAtom:3},{contentVersion:2}])assert.throws(()=>labs.calculate(config,{...state,...patch},1));
+  assert.throws(()=>labs.validate({type:'lewis_lab',moleculeId:'unknown'}));
+  const canonical=labs.validate(config);canonical.initialBondOrders[0]=0;
+  assert.equal(labs.validate(config).initialBondOrders[0],2,'调用者不得改写共享分子资料');
+});
+
+test('机械能预算保留参考不变性、非保守功和不可行状态，不接受固定配置或结果伪造',()=>{
+  const config={type:'energy_lab'},state={schemaVersion:1,contentVersion:1,massKg:2,heightM:0,nonConservativeWorkJ:0};
+  const initial=labs.calculate(config,state,1);
+  assert.equal(initial.speedMps,14);assert.equal(initial.kineticJ,196);assert.equal(initial.scoringEligible,false);
+  const heavier=labs.calculate(config,{...state,massKg:4},1);
+  assert.equal(heavier.speedMps,initial.speedMps);assert.equal(heavier.kineticJ,initial.kineticJ*2);
+  const shifted=labs.calculate({...config,zeroHeightM:100},state,1);
+  assert.equal(shifted.speedMps,initial.speedMps);assert.equal(shifted.kineticJ,initial.kineticJ);assert.ok(shifted.candidatePotentialJ<0);
+  const impossible=labs.calculate(config,{...state,nonConservativeWorkJ:-197},1);
+  assert.equal(impossible.energyFeasible,false);assert.equal(impossible.speedMps,null);assert.equal(impossible.kineticJ,null);assert.equal(impossible.energyDeficitJ,1);
+  for(const patch of [{gravityMps2:1},{zeroHeightM:0},{initialSpeedMps:20},{speedMps:50},{score:100},{contentVersion:2},{massKg:true},{heightM:1001}])
+    assert.throws(()=>labs.calculate(config,{...state,...patch},1));
+  for(const patch of [{gravityMps2:0},{initialSpeedMps:-1},{zeroHeightM:Infinity},{massKg:'2'}])assert.throws(()=>labs.validate({...config,...patch}));
+});
+
+test('站点月数据保留负温、零降水和缺测，来源及观测数组不能由学生改写',()=>{
+  for(const config of fixtures.invalidClimateConfigs)assert.throws(()=>labs.validate(config));
+  const item=fixtures.cases.find(item=>item.config.datasetId==='course_station');
+  for(const patch of [{stationName:'伪造站点'},{year:1999},{temperaturesC:[1,2]},{sourceUrl:'https://example.org/fake'},{temperatureC:999},{contentVersion:2}])
+    assert.throws(()=>labs.calculate(item.config,{...item.state,...patch},1));
+  const checked=labs.validate(item.config);checked.temperaturesC[0]=99;
+  assert.equal(item.config.temperaturesC[0],-15.5);
+  const missing=fixtures.cases.find(item=>item.config.datasetId==='course_station'&&item.state.month===2);
+  assert.equal(labs.calculate(missing.config,missing.state,1).temperatureDifferenceC,null);
+});
+
+test('生态工厂保留净生产能量口径、逐级收支与版本身份，不接受自报结果',()=>{
+  const config={type:'ecology_lab',levels:3},state={schemaVersion:1,contentVersion:1,producerEnergy:10000,transferPercents:[10,20]};
+  assert.deepEqual(labs.calculate(config,state,1).energies,[10000,1000,200]);
+  for(const rate of [0,1,10,20,50,100]){
+    const observed=labs.calculate(config,{...state,transferPercents:[rate,rate]},1);
+    assert.ok(Math.abs(observed.notTransferred.reduce((a,b)=>a+b,0)+observed.energies.at(-1)-10000)<1e-7);
+    assert.equal(observed.dataKind,'illustrative_not_observed');assert.equal(observed.scoringEligible,false);
+    const doubled=labs.calculate(config,{...state,producerEnergy:20000,transferPercents:[rate,rate]},1);
+    assert.deepEqual(doubled.energies,observed.energies.map(value=>value*2));
+  }
+  for(const patch of [{levels:5},{energies:[10000,1,1]},{score:100},{sourceUrl:'https://example.org'},
+    {contentVersion:2},{producerEnergy:true},{producerEnergy:-1},{transferPercents:[101,10]},{transferPercents:[10]}])
+    assert.throws(()=>labs.calculate(config,{...state,...patch},1));
+  assert.deepEqual(labs.calculate(config,{...state,producerEnergy:0},1).energies,[0,0,0]);
+  assert.throws(()=>labs.validate({...config,levels:6}));
+});
+
+test('课程时间轴拒绝非法日历、伪造来源与客户端替换资料，保留版本身份',()=>{
+  for(const config of fixtures.invalidHistoryConfigs)assert.throws(()=>labs.validate(config));
+  const item=fixtures.cases.find(item=>item.config.datasetId==='course_events');
+  for(const extra of [{events:item.config.events},{score:100},{chronological:true},{sourceUrl:'https://example.org/fake'}])
+    assert.throws(()=>labs.calculate(item.config,{...item.state,...extra},1));
+  assert.throws(()=>labs.calculate(item.config,{...item.state,contentVersion:2},1));
+  assert.throws(()=>labs.calculate(item.config,{...item.state,order:['alpha','alpha','beta','delta']},1));
+  assert.throws(()=>labs.calculate(item.config,{...item.state,selectedEvent:'unknown'},1));
+  const before=JSON.stringify(item.config);labs.calculate(item.config,item.state,1);assert.equal(JSON.stringify(item.config),before);
+});
+
+test('三角形顶点驱动几何量，退化、错误版本和伪造结果均有明确边界', () => {
+  const config={type:'triangle_lab'},state={schemaVersion:1,contentVersion:1,points:[[0,0],[4,0],[0,3]]};
+  const right=labs.calculate(config,state,1);
+  assert.equal(right.area,6);assert.equal(right.perimeter,12);assert.equal(right.angleKind,'right');
+  assert.equal(right.angleDegrees.A,90);assert.equal(right.sideKind,'scalene');assert.equal(right.scoringEligible,false);
+  const translated=labs.calculate(config,{...state,points:[[1,1],[5,1],[1,4]]},1);
+  assert.equal(translated.area,right.area);assert.deepEqual(translated.sideLengths,right.sideLengths);
+  const reversed=labs.calculate(config,{...state,points:[[0,0],[0,3],[4,0]]},1);
+  assert.equal(reversed.area,6);assert.equal(reversed.orientation,'clockwise');
+  const isosceles=labs.calculate(config,{...state,points:[[-2,0],[2,0],[0,3]]},1);
+  assert.equal(isosceles.sideKind,'isosceles');assert.equal(isosceles.angleKind,'acute');
+  assert.equal(labs.calculate(config,{...state,points:[[0,0],[4,0],[1,1]]},1).angleKind,'obtuse');
+  for(const points of [[[0,0],[1,1],[2,2]],[[0,0],[0,0],[2,2]]]){
+    const flat=labs.calculate(config,{...state,points},1);
+    assert.equal(flat.validTriangle,false);assert.equal(flat.area,0);assert.equal(flat.perimeter,null);
+    assert.equal(flat.angleDegrees,null);assert.equal(flat.angleKind,null);
+  }
+  for(const points of [[],[[0,0],[1,1]],[[0,0],[1,1],[11,0]],[[0,0],[1,1],[.1,0]],
+    [[0,0],[1,1],[true,0]],Array(3),[[0,0],[1,1],Array(2)]]){
+    assert.throws(()=>labs.validate({...config,points}));
+    assert.throws(()=>labs.calculate(config,{...state,points},1));
+  }
+  assert.throws(()=>labs.calculate(config,{...state,area:100},1));
+  assert.throws(()=>labs.calculate(config,state,2));
+  const copy=labs.checkedState(config,state,1);state.points[0][0]=5;assert.equal(copy.points[0][0],0);
+});
+
 test('统计量保留频数、平移缩放与排列不变性，拒绝非法数据和自报结果', () => {
   const config={type:'statistics_lab'},state={schemaVersion:1,contentVersion:1,values:[2,3,3,4,8],varianceBasis:'population'};
   for(const values of [[],Array(33).fill(0),[true],[null],['3'],[Infinity],[NaN],[100.5],[-101],[.1]]) {
@@ -205,4 +297,24 @@ test('冒泡排序的全步重放保留多重集，每步只可能交换相邻�
       if(step===6)assert.deepEqual(result.array,[...values].sort((a,b)=>a-b));
     }
   }
+});
+
+
+test('受力实验拒绝配置替换、假结果、过期版本和不合法摩擦系数',()=>{
+  const config={type:'force_lab',gravityMps2:10},state={schemaVersion:1,contentVersion:1,massKg:2,appliedForceN:10,staticCoefficient:.4,kineticCoefficient:.3};
+  for(const patch of [{gravityMps2:1},{netForceN:999},{score:100},{contentVersion:2},{schemaVersion:true},
+    {massKg:true},{massKg:0},{appliedForceN:101},{staticCoefficient:-1},{kineticCoefficient:.5}])assert.throws(()=>labs.calculate(config,{...state,...patch},1));
+  for(const patch of [{gravityMps2:0},{kineticCoefficient:.5},{staticCoefficient:'0.4'}])assert.throws(()=>labs.validate({...config,...patch}));
+  for(const force of [-100,-8.01,-8,-1,0,1,8,8.01,100]){
+    const value=labs.calculate(config,{...state,appliedForceN:force},1),mirror=labs.calculate(config,{...state,appliedForceN:-force},1);
+    assert.equal(value.regime,mirror.regime);assert.ok(value.frictionForceN===-mirror.frictionForceN);
+    assert.ok(Math.abs(value.netForceN-force-value.frictionForceN)<1e-12);
+    assert.ok(Math.abs(value.accelerationMps2*state.massKg-value.netForceN)<1e-12);
+  }
+  const frictionless={...state,appliedForceN:4,staticCoefficient:0,kineticCoefficient:0};
+  assert.equal(labs.calculate(config,frictionless,1).accelerationMps2,2);
+  assert.equal(labs.calculate(config,{...frictionless,massKg:4},1).accelerationMps2,1);
+  const decimal={...state,appliedForceN:7.84};
+  assert.equal(labs.calculate({...config,gravityMps2:9.8},decimal,1).atStaticLimit,true);
+  assert.equal(labs.calculate({...config,gravityMps2:9.8},{...decimal,appliedForceN:7.840001},1).regime,'starts_sliding');
 });

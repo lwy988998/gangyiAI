@@ -144,10 +144,16 @@ class FixtureAI(BaseHTTPRequestHandler):
         context = json.loads(request['messages'][1]['content'])
         # 【逐行批注】 计算右侧结果并赋给 event，更新脚本状态。
         event = context['event']
+        type(self).calls.append(event.get('requestId', event['type']))
+        # 逐题协议要求先发布暂存的真实评价，再考虑下一步教学动作。
+        if context.get('stagedEvaluations'):
+            evaluation = context['stagedEvaluations'][0]
+            self.send_decision(dict(teaching=dict(helpType=evaluation['feedbackHelpType']),
+                                    message=evaluation['feedback'], actions=[], state='waiting_student',
+                                    materialOrigin='ai_supplement'))
+            return
         expected_curriculum = {'核对课程教材来源': 'pep-a-sets-logic',
                                '核对课程人教 B 版教材来源': 'pep-b-sets-logic'}.get(event.get('text'))
-        # 【逐行批注】 调用 type 完成当前脚本或测试步骤：type(self).calls.append(event['requestId'])。
-        type(self).calls.append(event['requestId'])
         # 【逐行批注】 计算右侧结果并赋给 results，更新脚本状态。
         results = []
         # 【逐行批注】 遍历数据并重复执行循环体：for item in request['messages'][2:]:。
@@ -164,6 +170,7 @@ class FixtureAI(BaseHTTPRequestHandler):
                     pass
         # 【逐行批注】 计算右侧结果并赋给 actions, state, message，更新脚本状态。
         actions, state, message = [], 'completed', '已保存本次处理。'
+        assessment_pending = '本轮判断 currentInputs' in system_prompt
         # 【逐行批注】 判断条件 event.get('attemptSchedule'):，成立时执行对应分支。
         if event.get('attemptSchedule'):
             # 【逐行批注】 计算右侧结果并赋给 actions，更新脚本状态。
@@ -176,12 +183,10 @@ class FixtureAI(BaseHTTPRequestHandler):
                 lite=['认识化合价', '比较电子变化', '练习配平'], deep=['氧化还原概念课', '化合价与电子转移'], reason='虚构档案仅提供学习方向'))]
         # 【逐行批注】 当前一条件不成立时继续判断：event['type'] == 'plan_course':。
         elif event['type'] == 'plan_course':
-            # 【逐行批注】 计算右侧结果并赋给 actions，更新脚本状态。
-            actions = [dict(id='plan', tool='create_course', args=dict(goal='理解化合价与电子变化', title='隔离化学课程', mode='lite', summary='用于界面验收的虚构课程',
-                # 【逐行批注】 计算右侧结果并赋给 payload，更新脚本状态。
-                payload=dict(courseStructure=[dict(stage='建立概念', goal='比较化合价变化', why='先比较变化，再联系电子', topics=['化合价比较', '电子得失']),
-                    # 【逐行批注】 计算右侧结果并赋给 dict(stage，更新脚本状态。
-                    dict(stage='应用与巩固', goal='应用比较方法', why='结合实际回答再安排练习', topics=['反应判断', '配平练习'])])))]
+            self.send_decision(dict(title='隔离化学课程', summary='用于界面验收的虚构课程',
+                courseStructure=[dict(stage='建立概念', goal='比较化合价变化', why='先比较变化，再联系电子', topics=['化合价比较', '电子得失']),
+                    dict(stage='应用与巩固', goal='应用比较方法', why='结合实际回答再安排练习', topics=['反应判断', '配平练习'])]))
+            return
         # 【逐行批注】 当前一条件不成立时继续判断：event['type'] == 'prepare_next':。
         elif event['type'] == 'prepare_next':
             # 【逐行批注】 计算右侧结果并赋给 lesson，更新脚本状态。
@@ -321,17 +326,19 @@ class FixtureAI(BaseHTTPRequestHandler):
             # 【逐行批注】 判断条件 '选择题' in event['text']:，成立时执行对应分支。
             if '选择题' in event['text']:
                 # 【逐行批注】 计算右侧结果并赋给 actions，更新脚本状态。
-                actions = [dict(id='classify', tool='classify_input', args=dict(interactionId=actual['id'], isAnswer=False, reason='学生希望改用选择题练习')),
+                actions = [
                     # 【逐行批注】 计算右侧结果并赋给 dict(id，更新脚本状态。
                     dict(id='followup-choice', tool='append_section', args=dict(lessonId=event['lessonId'], section=dict(kind='question', questionKind='interaction', title='根据你的回答：比较电子得失',
                         # 【逐行批注】 计算右侧结果并赋给 question，更新脚本状态。
                         question=dict(question='Fe 变为 Fe²⁺ 时，下列哪种描述正确？', type='choice', options=['失去两个电子', '得到两个电子'], expectedAnswer='PRIVATE-FOLLOWUP', rubric='PRIVATE-RUBRIC'))))]
+                if assessment_pending:
+                    actions = [dict(id='classify', tool='classify_input', args=dict(interactionId=actual['id'], isAnswer=False, reason='学生希望改用选择题练习'))]
                 # 【逐行批注】 计算右侧结果并赋给 message，更新脚本状态。
                 message = '根据你的回答换一道选择题，请选择电子变化的正确描述。'
             # 【逐行批注】 当前一条件不成立时继续判断：'为什么' in event['text'] or '提示' in event['text']:。
             elif '为什么' in event['text'] or '提示' in event['text']:
                 # 【逐行批注】 计算右侧结果并赋给 actions，更新脚本状态。
-                actions = [dict(id='classify', tool='classify_input', args=dict(interactionId=actual['id'], isAnswer=False, reason='本次输入只有追问'))]
+                actions = [dict(id='classify', tool='classify_input', args=dict(interactionId=actual['id'], isAnswer=False, reason='本次输入只有追问'))] if assessment_pending else []
                 # 【逐行批注】 计算右侧结果并赋给 message，更新脚本状态。
                 message = '这是对思路的追问。我们可以先比较前后状态，再联系电子变化。'
             # 【逐行批注】 当前一条件不成立时继续判断：event.get('action') == 'skip':。
@@ -351,7 +358,9 @@ class FixtureAI(BaseHTTPRequestHandler):
                 # 【逐行批注】 计算右侧结果并赋给 message，更新脚本状态。
                 message = '你已经给出了观察，接下来可以补充电子变化的理由。'
             # 【逐行批注】 计算右侧结果并赋给 state，更新脚本状态。
-            state = 'waiting_student'
+            state = 'continue' if assessment_pending else 'waiting_student'
+            if assessment_pending:
+                message = ''
         # 【逐行批注】 当前一条件不成立时继续判断：event['type'] == 'teaching_request':。
         elif event['type'] == 'teaching_request':
             # 【逐行批注】 计算右侧结果并赋给 message，更新脚本状态。
@@ -399,13 +408,16 @@ class FixtureAI(BaseHTTPRequestHandler):
                 # 【逐行批注】 执行当前 Python 语句：section.setdefault('helpType', 'explanation')。
                 section.setdefault('helpType', 'explanation')
         # 【逐行批注】 计算右侧结果并赋给 help_type，更新脚本状态。
-        help_type = event.get('requestType') if event.get('requestType') in ('hint','worked_example') else 'explanation'
+        help_type = 'none' if assessment_pending else event.get('requestType') if event.get('requestType') in ('hint','worked_example') else 'explanation'
         # 【逐行批注】 计算右侧结果并赋给 value，更新脚本状态。
         decision = dict(teaching=dict(helpType=help_type), message=message, actions=actions, state=state)
         if event['type'] == 'chat' and 'material' in event:
             decision.update(material_decision)
         if event['type'] == 'chat' and expected_curriculum:
             decision.update(curriculum_decision)
+        # 模拟文字由夹具编写；只有明确绑定原文的分支才采用 source_based。
+        if message:
+            decision.setdefault('materialOrigin', 'ai_supplement')
         self.send_decision(decision)
 
     def send_decision(self, decision):
@@ -444,6 +456,11 @@ class FixtureAI(BaseHTTPRequestHandler):
 def start_session(executable=None):
     # 【逐行批注】 计算右侧结果并赋给 repo，更新脚本状态。
     repo = Path(__file__).resolve().parents[1]
+    service_path = Path(executable or os.environ.get('GANGYI_SERVICE_EXE') or repo / 'build-windows/gangyiAI.exe').resolve()
+    runtime_directory = Path(os.environ.get('GANGYI_FIXTURE_RUNTIME_DIR') or repo).resolve()
+    if os.environ.get('GANGYI_FIXTURE_RUNTIME_DIR'):
+        if service_path.parent != runtime_directory or not (runtime_directory / 'public-assets-manifest.json').is_file():
+            raise ValueError('发行验收必须使用同一打包目录中的服务程序、资源和资源清单')
     # 【逐行批注】 在受控上下文中执行资源操作：with tempfile.TemporaryDirectory(prefix='gangyi-v560-ui-') as directory:。
     with tempfile.TemporaryDirectory(prefix='gangyi-v560-ui-') as directory:
         # 【逐行批注】 计算右侧结果并赋给 database，更新脚本状态。
@@ -467,7 +484,7 @@ def start_session(executable=None):
         # 【逐行批注】 计算右侧结果并赋给 process，更新脚本状态。
         env.update(BOCHA_API_KEY='', DEEPSEEK_SEARCH_API_KEY='', DEEPSEEK_API_KEY='',
                    BOCHA_BASE_URL=env['AI_BASE_URL'], DEEPSEEK_SEARCH_BASE_URL=env['AI_BASE_URL'])
-        process = subprocess.Popen([str(Path(executable).resolve() if executable else repo / 'build-windows/gangyiAI.exe')], cwd=repo, env=env, stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+        process = subprocess.Popen([str(service_path)], cwd=runtime_directory, env=env, stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         # 【逐行批注】 定义函数 api，封装可复用的处理步骤。
         def api(path, value=None):
             # 【逐行批注】 在受控上下文中执行资源操作：with urlopen(Request(base+path, data=None if value is None else json.dumps(valu…。
@@ -528,6 +545,7 @@ def start_session(executable=None):
             api('/api/learning-agent/control', dict(command='enter_lesson', lessonId=lesson))
             # 【逐行批注】 计算右侧结果并赋给 info，更新脚本状态。
             info = dict(base=base, fixture=f'http://127.0.0.1:{ai.server_port}', database=str(database), pid=process.pid, lessonId=lesson, courseId=course, status='ready')
+            info.update(runtimeDirectory=str(runtime_directory), packagedAssets=bool(os.environ.get('GANGYI_FIXTURE_RUNTIME_DIR')))
             # 【逐行批注】 计算右侧结果并赋给 report，更新脚本状态。
             report = repo / 'verification/v560-ui-session.json'
             # 【逐行批注】 计算右侧结果并赋给 report.parent.mkdir(parents，更新脚本状态。

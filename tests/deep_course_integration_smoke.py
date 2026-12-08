@@ -46,6 +46,9 @@ class DeepFixture(fixture.FixtureAI):
         raw = self.rfile.read(int(self.headers['Content-Length']))
         # 【逐行批注】 计算右侧结果并赋给 request，更新脚本状态。
         request = json.loads(raw)
+        if getattr(type(self),'cloze_free_text_lab',False) and any(message.get('role')=='system' and
+                '每空单行原始文字最多120个UTF8字节' in str(message.get('content','')) for message in request.get('messages',[])):
+            type(self).cloze_free_text_rule_seen=True
         # 【逐行批注】 计算右侧结果并赋给 context，更新脚本状态。
         context = None
         # 【逐行批注】 遍历数据并重复执行循环体：for entry in request['messages']:。
@@ -81,6 +84,15 @@ class DeepFixture(fixture.FixtureAI):
             return
         # 【逐行批注】 计算右侧结果并赋给 event，更新脚本状态。
         event = context['event']
+        staged_feedback = context.get('stagedEvaluations', [])
+        feedback_prompt = request['messages'][0]['content'] if staged_feedback else ''
+        if staged_feedback:
+            assert [item['role'] for item in request['messages']] == ['system', 'user']
+            assert '本题评价已经暂存，尚未向学生发布' in feedback_prompt
+            assert '本轮没有工具' in feedback_prompt and '可用工具：' not in feedback_prompt
+            current = next(item for item in context['currentInputs'] if item['requestId'] == event['requestId'])
+            assert staged_feedback[0]['response'] == current['text']
+            assert staged_feedback[0]['questionId'] == current['questionId']
         # 【逐行批注】 计算右侧结果并赋给 deep，更新脚本状态。
         deep = event.get('type') == 'plan_course' and event.get('mode') == 'deep'
         # 【逐行批注】 计算右侧结果并赋给 deep |，更新脚本状态。
@@ -119,16 +131,9 @@ class DeepFixture(fixture.FixtureAI):
         actions, state, message = [], 'completed', '隔离协议内容已保存。'
         # 【逐行批注】 判断条件 event['type'] == 'plan_course':，成立时执行对应分支。
         if event['type'] == 'plan_course':
-            # 【逐行批注】 计算右侧结果并赋给 actions，更新脚本状态。
-            actions = [{'id': 'deep-plan', 'tool': 'create_course', 'args': {
-                # 【逐行批注】 执行当前 Python 语句：'goal': '理解函数图像与参数变化', 'title': '深度隔离函数课程', 'mode': 'deep',。
-                'goal': '理解函数图像与参数变化', 'title': '深度隔离函数课程', 'mode': 'deep',
-                # 【逐行批注】 执行当前 Python 语句：'summary': '用于真实 C++ 路由与浏览器协议的隔离课程',。
-                'summary': '用于真实 C++ 路由与浏览器协议的隔离课程',
-                # 【逐行批注】 执行当前 Python 语句：'payload': {'courseStructure': [{'stage': '函数与图像', 'goal': '比较变化并解释参数作用',。
-                'payload': {'courseStructure': [{'stage': '函数与图像', 'goal': '比较变化并解释参数作用',
-                                                # 【逐行批注】 执行当前 Python 语句：'topics': ['单调性的观察', '系数与曲线']}]}}}]。
-                                                'topics': ['单调性的观察', '系数与曲线']}]}}}]
+            outline = {'title': '深度隔离函数课程', 'summary': '用于真实 C++ 路由与浏览器协议的隔离课程',
+                       'courseStructure': [{'stage': '函数与图像', 'goal': '比较变化并解释参数作用',
+                                            'topics': ['单调性的观察', '系数与曲线']}]}
         # 【逐行批注】 当前一条件不成立时继续判断：event['type'] == 'prepare_next':。
         elif event['type'] == 'prepare_next':
             review = type(self).include_topic_evidence and event.get('text') == '请准备同一知识点的复习课'
@@ -227,16 +232,38 @@ class DeepFixture(fixture.FixtureAI):
         elif event['type'] == 'chat' and any(item.get('componentActivities') for item in context.get('currentInputs', [])):
             actual = next(item for item in context['currentInputs'] if item.get('componentActivities'))
             component_id = next(iter(actual['componentActivities']))
-            trace = next((item.get('result') for item in results if item.get('result', {}).get('componentId') == component_id), None)
+            trace_offset = max(0, actual['componentActivities'][component_id]['storedEvents'] - 1) if getattr(type(self), 'read_latest_activity', False) else 0
+            trace_limit = getattr(type(self), 'component_activity_read_limit', 1)
+            traces = [item['result'] for item in results if item.get('result', {}).get('componentId') == component_id
+                      and item['result'].get('interactionId') == actual['interactionId']]
+            trace = traces[0] if traces else None
+            if getattr(type(self), 'component_activity_cursor_probe', False):
+                # 主控允许整理旧请求历史；夹具单独记下已实际收到的页面，不假设旧页永远留在请求里。
+                cache = type(self).component_activity_probe_pages.setdefault((event['requestId'],actual['interactionId'],component_id), {})
+                for item in traces:
+                    cache[item['offset']] = item
+                traces = [cache[key] for key in sorted(cache)]
+                offsets = [0]
+                if 0 in cache:
+                    offsets += [cache[0]['nextOffset'], actual['componentActivities'][component_id]['storedEvents'] - 1]
+                pending = [position for position in offsets if position not in cache]
+                if pending:
+                    trace_offset = pending[0]
+                    trace = None
+                else:
+                    traces = [cache[position] for position in offsets]
+                    trace = cache[0]
+                    trace_offset = 0
             if trace is None:
-                actions = [{'id': 'fixture-read-trace', 'tool': 'read_component_activity', 'args': {
+                actions = [{'id': 'fixture-read-trace-' + str(trace_offset), 'tool': 'read_component_activity', 'args': {
                     'lessonId': event['lessonId'], 'interactionId': actual['interactionId'],
-                    'componentId': component_id, 'offset': 0, 'limit': 1}}]
+                    'componentId': component_id, 'offset': trace_offset, 'limit': trace_limit}}]
                 state, message = 'continue', ''
             else:
-                assert len(trace['events']) == 1 and trace['offset'] == 0
+                assert 0 < len(trace['events']) <= trace_limit and trace['offset'] == trace_offset, {
+                    'requestId':event.get('requestId'),'events':len(trace['events']), 'offset':trace['offset'],'wanted':trace_offset}
                 assert trace['events'][0]['observation']['scoringEligible'] is False
-                type(self).calls.append({'traceRead': trace, 'requestId': event['requestId']})
+                type(self).calls.append({'traceRead': trace, 'tracePages': traces, 'requestId': event['requestId']})
                 state, message = 'waiting_student', '隔离夹具已通过实际工具读取本课活动；这不证明真实模型教学质量。'
         elif type(self).include_rounds and event['type'] == 'chat' and event.get('text') in (
             '带我做一轮集合关系练习', '再开始一轮集合关系练习'
@@ -278,7 +305,7 @@ class DeepFixture(fixture.FixtureAI):
                     actions = [{'id': 'close-round', 'tool': 'complete_teaching_round', 'args': {
                         'lessonId': event['lessonId'], 'roundId': round_state['roundId']}}]
                     state, message = 'waiting_student', '两题均已反馈，本轮结束。'
-            elif any(item.get('result', {}).get('evaluationId') for item in results):
+            elif staged_feedback:
                 if len(evaluated) == 1 and actual['text'] == '{1}' and not type(self).attempted_early_finish:
                     type(self).saw_feedback_stage_prompt = any(
                         entry.get('role') == 'system' and '本题评价已经暂存，尚未向学生发布' in entry.get('content', '')
@@ -287,21 +314,15 @@ class DeepFixture(fixture.FixtureAI):
                     type(self).attempted_early_finish = True
                     actions = [{'id': 'premature-close', 'tool': 'complete_teaching_round', 'args': {
                         'lessonId': event['lessonId'], 'roundId': round_state['roundId']}}]
-                    state, message = 'continue', ''
+                    state, message = 'continue', '不应显示的提前结束'
                 elif len(evaluated) == 1 and actual['text'] == '{1}' and not type(self).saw_early_finish_error:
-                    errors = []
-                    for entry in request['messages']:
-                        try:
-                            errors.append(json.loads(entry.get('content', '')).get('toolError', ''))
-                        except (ValueError, TypeError, AttributeError):
-                            pass
-                    assert any('评价已暂存' in error and 'message' in error for error in errors)
+                    assert '上次反馈未通过校验' in feedback_prompt
                     type(self).saw_early_finish_error = True
                     state, message = 'continue', '交集是 {1}，你的判断正确。'
                 elif not type(self).attempted_early_question:
                     type(self).attempted_early_question = True
                     actions = [self.round_question(event, round_state, 'premature', '这道题不应在反馈前保存。', '无')]
-                    state, message = 'continue', ''
+                    state, message = 'continue', '不应显示的提前出题'
                 else:
                     state, message = 'waiting_student', '请对照反馈检查你的判断。'
             else:
@@ -321,7 +342,7 @@ class DeepFixture(fixture.FixtureAI):
                 actions = [{'id': 'deep-close-round', 'tool': 'complete_teaching_round', 'args': {
                     'lessonId': event['lessonId'], 'roundId': round_state['roundId']}}]
                 state, message = 'waiting_student', '本轮作答和反馈已完成。'
-            elif any(item.get('result', {}).get('evaluationId') for item in results):
+            elif staged_feedback or any(item.get('result', {}).get('evaluationId') for item in results):
                 actions, state, message = [], 'waiting_student', '本次作答已保存。'
             else:
             # 【逐行批注】 计算右侧结果并赋给 actions，更新脚本状态。
@@ -368,6 +389,16 @@ class DeepFixture(fixture.FixtureAI):
                     if getattr(type(self), 'binary_search', False):
                         labs[-1].update(title='二分查找步进', algorithm='binary_search',
                                         values=[1,3,5,7,9,11,13,15], target=11)
+                    if getattr(type(self), 'history_course_events', False):
+                        # 使用共用协议夹具，不把这些虚构事件当作真实史实样本。
+                        dataset = json.loads((Path(__file__).parent / 'fixtures/interactive-labs-v1.json').read_text(encoding='utf-8'))
+                        labs[4].update(next(item['config'] for item in dataset['cases'] if item['config'].get('datasetId') == 'course_events'))
+                        if getattr(type(self), 'history_year_precision', False):
+                            for history_event, date in zip(labs[4]['events'], ['2000', '2000-03-01', '-0500', '2000']):
+                                history_event['date'] = date
+                    if getattr(type(self), 'climate_station', False):
+                        dataset = json.loads((Path(__file__).parent / 'fixtures/interactive-labs-v1.json').read_text(encoding='utf-8'))
+                        labs[5].update(next(item['config'] for item in dataset['cases'] if item['config'].get('datasetId') == 'course_station'))
                     if getattr(type(self), 'motion_lab', False):
                         labs.append({'id':'motion-lab','type':'motion_lab','title':'直线运动',
                                      'initialPositionM':0,'initialVelocityMps':6,'accelerationMps2':-2})
@@ -380,6 +411,51 @@ class DeepFixture(fixture.FixtureAI):
                     if getattr(type(self), 'equation_lab', False):
                         labs.append({'id':'equation-lab','type':'equation_lab','title':'等式两边的变形',
                                      'left':[3,1],'right':[0,2]})
+                    if getattr(type(self), 'periodic_lab', False):
+                        labs.append({'id':'periodic-lab','type':'periodic_lab','title':'元素与原子','selectedZ':11,'comparisonZ':17})
+                    if getattr(type(self), 'ecology_lab', False):
+                        labs.append({'id':'ecology-lab','type':'ecology_lab','title':'生态能量教学假设',
+                                     'levels':3,'producerEnergy':10000,'transferPercents':[10,20]})
+                    if getattr(type(self), 'force_lab', False):
+                        labs.append({'id':'force-lab','type':'force_lab','title':'从静止起步的受力比较','gravityMps2':10})
+                    if getattr(type(self), 'energy_lab', False):
+                        labs.append({'id':'energy-lab','type':'energy_lab','title':'机械能预算教学假设',
+                                     'massKg':2,'gravityMps2':9.8,'initialHeightM':10,'initialSpeedMps':0,
+                                     'zeroHeightM':0,'heightM':0,'nonConservativeWorkJ':0})
+                    if getattr(type(self), 'circulation_lab', False):
+                        labs.append({'id':'circulation-lab','type':'circulation_lab','title':'正常成年人血液循环观察'})
+                    if getattr(type(self), 'cloze_lab', False):
+                        cloze = {'id':'cloze-lab','type':'cloze_lab','title':'结合原文讨论词语选择',
+                            'datasetId':'course_cloze','sourceLabel':'课堂上传片段（协议示例）',
+                            'fragments':['Lena opened the book ',' she wanted to review, ',' the bus was noisy.'],
+                            'options':[{'id':'a','text':'because'},{'id':'b','text':'although'}]}
+                        if getattr(type(self), 'cloze_choice_lab', False):
+                            cloze.update(mode='multiple_choice',gapOptions=[cloze.pop('options'),
+                                [{'id':'a','text':'although'},{'id':'c','text':'and'}]])
+                        if getattr(type(self), 'cloze_free_text_lab', False):
+                            cloze['mode']='free_text'
+                            cloze.pop('options',None)
+                        if getattr(type(self), 'cloze_activity_page_stress', False):
+                            sentence = 'This is self-authored protocol material, not a teaching assessment. '
+                            cloze.update(mode='multiple_choice',sourceLabel='自编20空长原文（分页负载协议验证）',
+                                fragments=[(sentence*20)[:800]]+[(sentence*20)[:760] for _ in range(20)],
+                                gapOptions=[[{'id':'a','text':'word'+str(i)},{'id':'b','text':'other'+str(i)}] for i in range(20)])
+                            cloze.pop('options',None)
+                        labs.append(cloze)
+                    if getattr(type(self), 'map_lab', False):
+                        labs.append({'id':'map-lab','type':'map_lab','title':'课程地点经纬度比较',
+                            'datasetId':'course_locations','points':[
+                                {'id':'a','label':'课程点A（协议示例）','latitude':0,'longitude':179,'sourceUrl':'https://example.org/course-a','timeLabel':'材料时期A'},
+                                {'id':'b','label':'课程点B（协议示例）','latitude':0,'longitude':-179,'sourceUrl':'https://example.org/course-b','timeLabel':'材料时期B'}]})
+                    if getattr(type(self), 'lewis_lab', False):
+                        labs.append({'id':'lewis-lab','type':'lewis_lab','title':'分子电子式记账',
+                                     'moleculeId':'co2'})
+                    if getattr(type(self), 'wave_lab', False):
+                        labs.append({'id':'wave-lab','type':'wave_lab','title':'波形与质点',
+                                     'amplitudeM':1,'waveSpeedMps':2,'periodSeconds':2,'timeSeconds':0,'probeXM':1})
+                    if getattr(type(self), 'triangle_lab', False):
+                        labs.append({'id':'triangle-lab','type':'triangle_lab','title':'观察三角形',
+                                     'points':[[0,0],[4,0],[0,3]]})
                     if getattr(type(self), 'annotation_selection', False):
                         labs[6].update(mode='selection',fragments=['甲🌱乙，','丙丁。'])
                     content['media'].extend(labs)
@@ -388,9 +464,13 @@ class DeepFixture(fixture.FixtureAI):
                     content['lecture'].append({'sectionId':section_ids[3],
                                                'mediaIds':[item['id'] for item in labs[3:]]})
                     content['slides'][0]['mediaIds'].extend(item['id'] for item in labs)
-        value = json.dumps({'teaching': {'helpType': 'explanation', 'demonstratedQuestions': []},
-                            # 【逐行批注】 计算右侧结果并赋给 'message': message, 'actions': actions, 'sta…，更新脚本状态。
-                            'message': message, 'actions': actions, 'state': state}, ensure_ascii=False)
+        decision = outline if event['type'] == 'plan_course' else {
+            'teaching': {'helpType': 'explanation', 'demonstratedQuestions': []},
+            'message': message, 'actions': actions, 'state': state}
+        if staged_feedback and not actions:
+            decision.pop('actions')
+            decision.pop('state')
+        value = json.dumps(decision, ensure_ascii=False)
         # 【逐行批注】 执行当前 Python 语句：self.send_response(200)。
         self.send_response(200)
         # 【逐行批注】 执行当前 Python 语句：self.send_header('Content-Type', 'text/event-stream')。
@@ -662,8 +742,11 @@ def main(executable, output):
                   return {changes, detached: !checkbox.isConnected};
                 }""")
                 assert lifecycle == {'changes': 0, 'detached': True}
-            # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-chat-toggle').click()。
-            fixture.open_learning_menu(tab).locator('#dc-chat-toggle').click()
+            side_ai = tab.locator('.site-header #dc-chat-toggle')
+            assert side_ai.evaluate("button => button.previousElementSibling.textContent === '操作菜单'")
+            assert side_ai.get_attribute('aria-expanded') == 'false'
+            side_ai.click()
+            assert side_ai.get_attribute('aria-expanded') == 'true'
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-chat-input').fill('为什么改变参数后图像会变化？')。
             tab.locator('#dc-chat-input').fill('为什么改变参数后图像会变化？')
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-chat-input').press('Enter')。
@@ -686,7 +769,7 @@ def main(executable, output):
                 assert private_context not in encoded_chat, private_context
             assert not api('/api/deep-course?' + urlencode({'lessonId': lesson_id}))['lesson']['evaluations']
             # 【逐行批注】 计算右侧结果并赋给 tab.locator('[data-action，更新脚本状态。
-            tab.locator('[data-action=close-chat]').click()
+            tab.locator('#dc-answer-panel [data-action=close-chat]').click()
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-tab-lecture').click()。
             fixture.open_learning_menu(tab).locator('#dc-tab-lecture').click()
             # 【逐行批注】 执行当前 Python 语句：tab.locator('.dc-question textarea').fill('x 增大时，函数值也增大；斜率为正。')。
@@ -982,7 +1065,7 @@ def main(executable, output):
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-continue').inner_text() == '继续学习'。
             assert tab.locator('#dc-continue').inner_text() == '继续学习'
             # 【逐行批注】 计算右侧结果并赋给 tab.locator('[data-action，更新脚本状态。
-            tab.locator('[data-action=close-chat]').click()
+            tab.locator('#dc-answer-panel [data-action=close-chat]').click()
             # 【逐行批注】 计算右侧结果并赋给 before，更新脚本状态。
             before = len(DeepFixture.calls)
             # 【逐行批注】 执行当前 Python 语句：tab.reload()。
@@ -1051,14 +1134,17 @@ def main(executable, output):
             assert tab.locator('#dc-outline-dialog').is_visible()
             # 【逐行批注】 执行当前 Python 语句：tab.keyboard.press('Escape')。
             tab.keyboard.press('Escape')
-            # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-chat-toggle').click()。
-            fixture.open_learning_menu(tab).locator('#dc-chat-toggle').click()
-            # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-chat-dialog').is_visible() and tab.locator('#dc-chat-in…。
-            assert tab.locator('#dc-chat-dialog').is_visible() and tab.locator('#dc-chat-input').is_visible()
+            side_ai.press('Enter')
+            assert tab.locator('#dc-answer-panel').is_visible() and tab.locator('#dc-chat-input').is_visible()
             # 【逐行批注】 计算右侧结果并赋给 tab.screenshot(path，更新脚本状态。
             tab.screenshot(path=str(output / 'deep-real-service-390-chat.png'), full_page=True)
-            # 【逐行批注】 执行当前 Python 语句：tab.keyboard.press('Escape')。
+            side_ai.click()
+            assert side_ai.get_attribute('aria-expanded') == 'false'
+            assert not tab.locator('#dc-answer-panel').is_visible()
+            side_ai.click()
             tab.keyboard.press('Escape')
+            assert not tab.locator('#dc-answer-panel').is_visible()
+            assert side_ai.evaluate('button => button === document.activeElement')
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert not errors, errors。
             assert not errors, errors
             # 【逐行批注】 计算右侧结果并赋给 pending，更新脚本状态。
@@ -1199,6 +1285,17 @@ def main(executable, output):
                 assert completed['status'] == 'waiting_student'
                 assert round_state['status'] == 'completed' and round_state['feedbackCount'] == round_state['questionCount'] == 2
                 assert DeepFixture.saw_feedback_stage_prompt and DeepFixture.saw_early_finish_error
+                # 原始流式事件保留审计；正常对话只读更正后的正文，旧文案放入更正记录。
+                assert '不应显示的提前' not in completed.get('message', '')
+                corrected_lesson = api(lesson_url)['lesson']
+                corrected_dialog = corrected_lesson.get('teachingDialog', [])
+                for section in corrected_lesson['sections']:
+                    corrected_dialog += section.get('dialog', [])
+                assert all('不应显示的提前' not in item.get('text', '') for item in corrected_dialog)
+                assert any('不应显示的提前结束' in item.get('revisions', []) for item in corrected_dialog)
+                assert any(event.get('type') == 'stream_status' and event.get('correctedSteps')
+                           for event in completed['events'])
+                assert not tab.get_by_text('这道题不应在反馈前保存。', exact=True).count()
                 tab.reload()
                 round_node.wait_for()
                 assert '2/2' in round_node.inner_text() and current_question.count() == 0
@@ -1239,7 +1336,11 @@ def main(executable, output):
                 assert revised['teachingRound']['supersedesRoundId'] == previous['roundId']
                 assert revised['teachingRound']['questionCount'] == 3 and revised['teachingRound']['feedbackCount'] == 0
                 assert revised['evaluations'] == before_revision['evaluations']
-                assert current_question.count() == 1 and len(blocked_submissions) == 1
+                # 标题可先作为流式草稿出现；等待实际任务完成及正式作答表单就绪。
+                wait(revised['teachingTaskId'])
+                current_question.wait_for()
+                assert current_question.count() == 1 and len(blocked_submissions) == 1, {
+                    'questionForms': current_question.count(), 'blockedSubmissions': len(blocked_submissions)}
                 try:
                     api('/api/learning-agent/events', dict(blocked_submissions[0], requestId='stale-round-revision'))
                 except HTTPError as error:

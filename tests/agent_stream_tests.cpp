@@ -110,6 +110,55 @@ int main() {
     // 【逐行批注】 调用 assert 完成本行所需操作：assert(rendered["message"] == "中文🚀测试");。
     assert(rendered["message"] == "中文🚀测试");
     // 【逐行批注】 执行当前声明或表达式：std::cout << "公开分片、Unicode 与答案隔离测试通过\n";。
+
+    // 正文必须在结束引号、动作校验与模型终态到达之前出现。
+    rendered.clear();
+    gangyi::AgentPublicStream live([&](const auto& delta) { rendered[delta.streamId] += delta.text; });
+    live.push(R"({"actions":[{"tool":"append_section","args":{"section":{"kind":"explanation","title":"实时讲义","body":"已经可读的首段)");
+    assert(rendered["[\"actions\",\"0\",\"args\",\"section\",\"body\"]"] == "已经可读的首段");
+    live.push(R"(，继续补充。"}}}]})");
+    assert(live.fields().size() == 2);
+    rendered.clear();
+    gangyi::AgentPublicStream recovery([&](const auto& delta) { rendered[delta.field] += delta.text; });
+    recovery.push(R"({"tool":"append_section","args":{"section":{"kind":"explanation","body":"恢复时的正文)");
+    assert(rendered["body"] == "恢复时的正文");
+    recovery.push(R"(","expectedAnswer":"隐藏答案"}}})");
+    assert(rendered["body"].find("隐藏") == std::string::npos);
+    rendered.clear();
+    gangyi::AgentPublicStream outline([&](const auto& delta) { rendered[delta.streamId] += delta.text; }, true);
+    outline.push(R"({"title":"课程标题","summary":"课程简介","courseStructure":[{"stage":"第一阶段","topics":["第一个知识点)");
+    assert(rendered["[\"courseStructure\",\"0\",\"topics\",\"0\"]"] == "第一个知识点");
+    rendered.clear();
+    gangyi::AgentPublicStream fenced([&](const auto& delta) { rendered[delta.field] += delta.text; });
+    fenced.push("```json\n{\"message\":\"围栏中的实时文字");
+    assert(rendered["message"] == "围栏中的实时文字");
+
+    // 长正文逐片增量解析后，跨片转义、UTF-8 和后续私密字段仍必须保持隔离。
+    const std::string longMessage = std::string(131072, 'x') + "\n中文🚀\\引号\"结束";
+    const auto longRaw = Json({{"message", longMessage}, {"private", "不得公开的答案"}}).dump();
+    for (const std::size_t width : {1, 7, 32, 257}) {
+        std::string visible;
+        gangyi::AgentPublicStream incremental([&](const auto& delta) {
+            assert(delta.field == "message");
+            visible += delta.text;
+        });
+        for (std::size_t offset = 0; offset < longRaw.size(); offset += width) {
+            incremental.push(longRaw.substr(offset, width));
+            assert(longMessage.compare(0, visible.size(), visible) == 0);
+        }
+        assert(visible == longMessage);
+        assert(incremental.fields().at(0).text == longMessage);
+        assert(incremental.content() == longRaw);
+    }
+    rendered.clear();
+    gangyi::AgentPublicStream escaped([&](const auto& delta) { rendered[delta.field] += delta.text; });
+    escaped.push("{\"message\":\"开头\\");
+    escaped.push("n换行\\uD83D");
+    escaped.push("\\uDE80");
+    escaped.push("继续文字");
+    escaped.push("\",\"private\":\"不得公开\"}");
+    assert(rendered.size() == 1 && rendered["message"] == "开头\n换行🚀继续文字");
+
     std::cout << "公开分片、Unicode 与答案隔离测试通过\n";
 // 【逐行批注】 结束当前代码块。
 }

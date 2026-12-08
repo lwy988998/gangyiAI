@@ -60,6 +60,10 @@ inline TeachingPolicySelection selectTeachingPolicy(const nlohmann::json& contex
         if (type == "question_answer") add("teaching/feedback-generator");
         else add("teaching/socratic-tutor");
     }
+    // 学生在课堂中的困惑也能触发新互动生成，不只在备课阶段选择固定组件。
+    if (!assessment && deepMode && !event.value("lessonId", "").empty()) {
+        add("components/component-selector"); add("components/component-generator");
+    }
     const auto lesson = context.value("lessonContext", Json::object());
     if (!assessment && !lesson.value("currentDeepPage", Json::object()).value("media", Json::array()).empty())
         add("components/component-explainer");

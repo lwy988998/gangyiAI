@@ -2,6 +2,9 @@
 #include "learning_agent.hpp"
 // 【逐行批注】 引入头文件 "agent_lessons.hpp"，为后续实现提供类型或接口声明。
 #include "agent_lessons.hpp"
+#include "agent_curriculum.hpp"
+#include <algorithm>
+#include <iterator>
 // 【逐行批注】 引入头文件 "agent_profiles.hpp"，为后续实现提供类型或接口声明。
 #include "agent_profiles.hpp"
 // 【逐行批注】 引入头文件 "question_evidence.hpp"，为后续实现提供类型或接口声明。
@@ -11,6 +14,7 @@
 #include "deep_course.hpp"
 #include "interactive_capabilities.hpp"
 #include "component_activity.hpp"
+#include "set_exercise.hpp"
 // 【逐行批注】 引入头文件 "search_client.hpp"，为后续实现提供类型或接口声明。
 #include "search_client.hpp"
 // 【逐行批注】 引入头文件 <curl/curl.h>，为后续实现提供类型或接口声明。
@@ -416,7 +420,335 @@ Json evaluationComponentSetup(const Json& test) {
         {"evidenceSource","synthetic_fixture"},{"studentActivityVerified",false}};
 }
 
+Json evaluationQuestions(const Json& test, const Json& componentSetup) {
+    const auto& source = test.at("questions");
+    if (!source.is_array()) throw std::invalid_argument("评测须提供要预装的题目列表");
+    Json questions = Json::array();
+    for (const auto& question : source) {
+        if (!questions.empty() && !test.value("seedSecond", true)) break;
+        if (question.contains("setExercise"))
+            questions.push_back(gangyi::checkedSetExerciseQuestion(question, componentSetup.value("content", Json::object())));
+        else questions.push_back(question);
+    }
+    return questions;
+}
+
 // 开发验收入口直接调用现有 C++ 主控；不进入安装包。评分标准只来自隔离用例。
+// 固定题目和自由目标评测共用提示审计，不改变原始回复、授权或预算边界。
+Json evaluationPromptAudit(const gangyi::ChatOptions& options, bool capturePrompts,
+                          Json& promptAudit, bool responseStorageFailed) {
+    if (responseStorageFailed) throw std::runtime_error("原始回复记录已失败，不能继续实验");
+    if (evaluationSearchBlocked) throw gangyi::AIClientError("eval_search_mode", "教学对照要求冻结资料；出现新搜索，停止后续模型请求");
+    Json prompt = {{"purpose", options.activity.purpose}, {"inputBytes", 0}};
+    prompt["temperature"] = options.temperature; prompt["maxTokens"] = options.maxTokens;
+    prompt["timeoutMs"] = options.timeoutMs; prompt["requestModel"] = options.model;
+    Json messages = Json::array(); std::size_t bytes = 0;
+    for (const auto& message : options.messages) {
+        bytes += message.content.size(); messages.push_back({{"role", message.role}, {"content", message.content}});
+    }
+    prompt["inputBytes"] = bytes;
+    if (capturePrompts) prompt["messages"] = messages;
+    promptAudit.push_back(std::move(prompt));
+    return messages;
+}
+
+// 流式片段逐条落盘；完整、异常及未知用量沿用同一预算结算实现。
+gangyi::AIResult evaluationModelResponse(gangyi::Database& db, const gangyi::ChatOptions& options,
+    const std::function<bool(const std::string&)>& sink, const Json& messages, Json& usage,
+    const std::function<void(const Json&)>& recordResponse) {
+    const auto start = std::chrono::steady_clock::now();
+    if (const auto limit=evaluationEnv("GANGYI_EVAL_MAX_CALLS"))
+        if (usage.size()>=static_cast<std::size_t>(std::stoul(limit)))
+            throw gangyi::AIClientError("eval_call_limit","本次协议复核的请求次数已用完，未继续调用模型");
+    auto requestOptions=options;
+    if (const auto limit=evaluationEnv("GANGYI_EVAL_MAX_OUTPUT_TOKENS"))
+        requestOptions.maxTokens=std::min(options.maxTokens,std::stoi(limit));
+    const std::string endpoint = evaluationEnv("AI_BASE_URL") ? evaluationEnv("AI_BASE_URL") : "";
+    validateEvaluationAuthorization(endpoint);
+    if (const auto mode = evaluationEnv("GANGYI_EVAL_MODE"); mode && std::string(mode) == "live" &&
+        (evaluationEnv("GANGYI_EVAL_MAX_OUTPUT_TOKENS") || options.maxTokens != requestOptions.maxTokens))
+        throw gangyi::AIClientError("eval_authorization", "真实对照禁止缩减产品输出上限");
+    gangyi::AIClient client; gangyi::AIResult response;
+    EvaluationBudget budget(db,requestOptions);
+    std::string partial;
+    const auto capture = [&](const std::string& chunk) {
+        recordResponse({{"kind", "chunk"}, {"text", chunk}, {"promptSha256", gangyi::resourceDigest(messages.dump())}});
+        partial += chunk; return sink(chunk);
+    };
+    try { response = client.chatStream(requestOptions, capture); }
+    catch (...) { recordResponse({{"rawResponse", partial}, {"partial", true}, {"completed", false},
+        {"promptSha256", gangyi::resourceDigest(messages.dump())}}); budget.settle(db); usage.push_back({{"model", options.model}, {"tokenUsage", nullptr}, {"failed", true},
+        {"durationMs", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count()}}); throw; }
+    recordResponse({{"rawResponse", response.content}, {"partial", false}, {"completed", true}, {"model", response.model},
+        {"usage", response.tokenUsage}, {"promptSha256", gangyi::resourceDigest(messages.dump())}});
+    budget.settle(db);
+    usage.push_back({{"model", response.model}, {"tokenUsage", response.tokenUsage},
+        {"durationMs", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count()}});
+    return response;
+}
+
+// 自由目标评测只提交产品事件；课程和题目必须由正式主控保存。
+int evaluateFreeGoal(const Json& test, const char* databasePath, const char* outputName) {
+    for (const auto* field : {"questions", "concept", "componentFixtures", "libraryDatabase", "fixtureMode"})
+        if (test.contains(field)) throw std::invalid_argument("自由目标入口不接受预装教学材料或固定模型演示");
+    const auto goal = test.at("goal").get<std::string>();
+    if (goal.find_first_not_of(" \t\r\n") == std::string::npos)
+        throw std::invalid_argument("请填写自由学习目标");
+    const auto outputPath = std::filesystem::absolute(std::filesystem::u8path(outputName)).lexically_normal();
+    const auto databaseFile = std::filesystem::absolute(std::filesystem::u8path(databasePath)).lexically_normal();
+    auto responsePath = outputPath; responsePath += ".responses.jsonl";
+    const auto resumeValue = evaluationEnv("GANGYI_EVAL_RESUME");
+    const bool resume = resumeValue && std::string(resumeValue) == "1";
+    const auto readFile = [](const std::filesystem::path& path) {
+        std::ifstream input(path, std::ios::binary);
+        if (!input) throw std::runtime_error("评测恢复文件不存在或不可读");
+        return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    };
+    Json previous = Json::object();
+    std::string journalContent;
+    const auto caseDigest = gangyi::resourceDigest(test.dump());
+    const Json identity = {{"caseSha256", caseDigest}, {"databasePath", databaseFile.u8string()},
+        {"outputPath", outputPath.u8string()}, {"rawResponsesPath", responsePath.u8string()},
+        {"initialSeededCourseCount", 0}, {"initialSeededQuestionCount", 0}};
+    if (resume) {
+        if (!std::filesystem::exists(databaseFile)) throw std::invalid_argument("恢复数据库不存在");
+        previous = Json::parse(readFile(outputPath));
+        journalContent = readFile(responsePath);
+        const auto recordedBytes = previous.at("rawResponsesBytes").get<std::size_t>();
+        if (previous.value("schema", "") != "free-goal-evaluation-v2" ||
+            previous.value("experimentCaseSha256", "") != caseDigest || previous.at("identity") != identity ||
+            !previous.at("turns").is_array() || recordedBytes > journalContent.size() ||
+            gangyi::resourceDigest(journalContent.substr(0, recordedBytes)) != previous.at("rawResponsesSha256"))
+            throw std::invalid_argument("恢复检查点、用例、路径或原始回复记录不匹配");
+        if (!journalContent.empty() && journalContent.back() != '\n')
+            throw std::invalid_argument("原始回复日志末行不完整，保留证据并停止恢复");
+    } else if (std::filesystem::exists(databaseFile) || std::filesystem::exists(outputPath) ||
+               std::filesystem::exists(responsePath)) {
+        throw std::invalid_argument("自由目标评测需要新的隔离数据库和输出路径，恢复请显式设置 GANGYI_EVAL_RESUME=1");
+    }
+    gangyi::Database db; db.open(databasePath);
+    if (resume) {
+        if (Json::parse(db.profileMeta("free-goal-evaluation-identity")) != identity)
+            throw std::invalid_argument("数据库不是该检查点创建的自由目标隔离数据库");
+    } else {
+        db.migrate();
+        if (!db.listCourses().empty()) throw std::runtime_error("隔离数据库含已有课程，拒绝作为自由目标起点");
+        db.setProfileMeta("free-goal-evaluation-identity", identity.dump());
+        db.setProfileMeta("free-goal-evaluation-resume-count", "0");
+    }
+    gangyi::AIActivity::configureUsage(databasePath);
+    gangyi::AgentAccess access{"local-profile", {}};
+    Json usage = Json::array(), audit = Json::array(), turns = Json::array();
+    std::string courseId, lessonId, latestTaskId;
+    if (resume) {
+        turns = previous.at("turns");
+        access.courseIds = previous.at("courseIds").get<std::vector<std::string>>();
+        lessonId = previous.at("lessonId"); latestTaskId = previous.at("latestTaskId");
+        courseId = previous.at("courseId");
+        for (const auto& id : access.courseIds)
+            if (!db.getCourse(id)) throw std::invalid_argument("检查点课程在数据库中不存在");
+        for (const auto& turn : turns) {
+            const auto& old = turn.at("task"); const auto row = db.getClassroomActivity(old.at("id"));
+            if (!row || row->kind != "agent-task") throw std::invalid_argument("检查点任务在数据库中不存在");
+            const auto current = Json::parse(row->payload);
+            if (current.value("scopeId", "") != access.scopeId || current.at("event") != old.at("event") ||
+                current.value("controlVersion", 0) < old.value("controlVersion", 0) ||
+                current.value("seq", 0) < old.value("seq", 0))
+                throw std::invalid_argument("检查点任务身份或数据库执行进度不匹配");
+        }
+        std::istringstream records(journalContent); std::string line;
+        while (std::getline(records, line)) {
+            const auto record = Json::parse(line);
+            if (record.value("type", "") == "prompt_audit") audit.push_back(record.at("audit"));
+        }
+        // 数据库可能已保存检查点之后的请求；从真实 HTTP 记录恢复，绝不回滚预算或清零用量。
+        for (const auto& row : db.myAIRecords("usage")) {
+            const auto request = Json::parse(row.payload);
+            usage.push_back({{"model", request.value("model", "")}, {"tokenUsage", request.value("tokens", Json())},
+                {"durationMs", request.value("durationMs", 0)}, {"failed", request.value("status", "") != "completed"},
+                {"recoveredHttpRecord", true}, {"httpRequestId", row.id}});
+        }
+    }
+    int resumeCount = 0;
+    if (resume) {
+        // 恢复次数来自数据库，不能因检查点落后而倒退。
+        db.savepoint([&] {
+            resumeCount = Json::parse(db.profileMeta("free-goal-evaluation-resume-count")).get<int>() + 1;
+            db.setProfileMeta("free-goal-evaluation-resume-count", std::to_string(resumeCount));
+        });
+    }
+    std::ofstream journal(responsePath, std::ios::binary | std::ios::app);
+    if (!journal) throw std::runtime_error("无法创建原始模型回复记录");
+    bool storageFailed = false;
+    const auto record = [&](const Json& value) {
+        journal << value.dump() << '\n'; journal.flush();
+        if (!journal) { storageFailed = true; throw std::runtime_error("原始模型回复保存失败"); }
+    };
+    gangyi::LearningAgent agent(databasePath, [&](const gangyi::ChatOptions& options,
+            const std::function<bool(const std::string&)>& sink) {
+        const auto messages = evaluationPromptAudit(options, test.value("capturePrompts", false), audit, storageFailed);
+        record({{"type", "prompt_audit"}, {"audit", audit.back()}});
+        return evaluationModelResponse(db, options, sink, messages, usage, record);
+    });
+    gangyi::registerAgentLessonTools(agent);
+    const auto checkpoint = [&] {
+        Json lessons = Json::array(), lessonViews = Json::array(), requests = Json::array(), interactions = Json::array();
+        for (const auto& id : access.courseIds)
+            for (const auto& row : db.listClassroomActivities(id))
+                if (row.kind == "agent-lesson") {
+                    const auto lesson = Json::parse(row.payload); lessons.push_back(lesson);
+                    if (lesson.value("entered", false)) lessonViews.push_back(gangyi::agentLessonView(db, access, row.id));
+                }
+        for (const auto& row : db.myAIRecords("usage")) {
+            auto request = Json::parse(row.payload); request["id"] = row.id; requests.push_back(request);
+        }
+        for (const auto& row : db.listInteractions())
+            interactions.push_back({{"id", row.id}, {"kind", row.kind}, {"payload", Json::parse(row.payload)}});
+        journal.flush();
+        const auto journalBytes = readFile(responsePath);
+        const Json result = {{"schema", "free-goal-evaluation-v2"}, {"identity", identity},
+            {"resumeCount", resumeCount},
+            {"courseId", courseId}, {"latestTaskId", latestTaskId},
+            {"rawResponsesBytes", journalBytes.size()}, {"rawResponsesSha256", gangyi::resourceDigest(journalBytes)}, {"caseId", test.at("id")},
+            {"goal", goal}, {"initialSeededCourseCount", 0}, {"initialSeededQuestionCount", 0},
+            {"courseIds", access.courseIds}, {"lessonId", lessonId}, {"lessons", lessons}, {"lessonViews", lessonViews},
+            {"turns", turns}, {"usage", usage}, {"httpRequests", requests}, {"httpRequestCount", requests.size()},
+            {"interactions", interactions}, {"promptAudit", audit}, {"rawResponsesPath", responsePath.u8string()},
+            {"experimentCaseSha256", gangyi::resourceDigest(test.dump())}};
+        auto temporary = outputPath; temporary += ".tmp";
+        { std::ofstream output(temporary, std::ios::binary); output << result.dump(2); output.flush();
+          if (!output) throw std::runtime_error("自由目标评测检查点写入失败"); }
+#ifdef _WIN32
+        if (!MoveFileExW(temporary.c_str(), outputPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("自由目标评测检查点替换失败");
+#else
+        std::filesystem::rename(temporary, outputPath);
+#endif
+    };
+    Json events = Json::array({{{"type", "plan_course"}, {"goal", goal}, {"mode", test.value("mode", "deep")}}});
+    for (const auto& event : test.value("turns", Json::array())) events.push_back(event);
+    if (turns.size() > events.size()) throw std::invalid_argument("检查点轮次数超过当前用例");
+    const auto completedTurns = turns.size();
+    std::size_t stopAfterTurns = 0;
+    if (const auto stop = evaluationEnv("GANGYI_EVAL_STOP_AFTER_TURNS")) {
+        const std::string value(stop); std::size_t parsed = 0;
+        stopAfterTurns = std::stoull(value, &parsed);
+        if (parsed != value.size() || stopAfterTurns == 0 || value.front() == '-')
+            throw std::invalid_argument("检查点停止轮次必须是正整数");
+    }
+    checkpoint();
+    int index = 0;
+    for (auto event : events) {
+        if (static_cast<std::size_t>(index) < completedTurns) { ++index; continue; }
+        if (stopAfterTurns && static_cast<std::size_t>(index) >= stopAfterTurns) break;
+        const auto processMode = event.value("process", "complete");
+        if (processMode != "complete" && processMode != "quantum" && processMode != "none")
+            throw std::invalid_argument("评测执行方式只能为 complete、quantum 或 none");
+        event.erase("process");
+        if (event.contains("requestId")) throw std::invalid_argument("评测轮次请求标识由入口生成");
+        event["requestId"] = "free-goal-turn-" + std::to_string(index++);
+        if (event.value("courseId", "") == "$generated") {
+            if (courseId.empty()) throw std::runtime_error("主控尚未保存课程，不能绑定后续事件");
+            event["courseId"] = courseId;
+        }
+        if (event.value("topicId", "") == "$first") {
+            const auto outline = gangyi::agentOutline(db, access, event.at("courseId"));
+            event["topicId"] = outline.at("courseStructure").at(0).at("topics").at(0).at("id");
+        }
+        if (event.value("lessonId", "") == "$latest") {
+            if (lessonId.empty()) throw std::runtime_error("主控尚未保存课时，不能绑定后续事件");
+            event["lessonId"] = lessonId;
+        }
+        if (event.value("sectionId", "") == "$latestQuestion") {
+            const auto row = db.getClassroomActivity(event.at("lessonId"));
+            if (!row) throw std::runtime_error("作答课时不存在");
+            const auto lesson = Json::parse(row->payload);
+            bool found = false;
+            for (auto it = lesson.at("sections").rbegin(); it != lesson.at("sections").rend(); ++it)
+                if (it->value("kind", "") == "question") {
+                    event["sectionId"] = it->at("id"); event["sectionVersion"] = it->at("version");
+                    found = true; break;
+                }
+            if (!found) throw std::runtime_error("主控尚未保存题目，不能提交预装作答");
+        }
+        Json task;
+        if (event.at("type") == "control") {
+            if (event.value("taskId", "") == "$latest") {
+                if (latestTaskId.empty()) throw std::runtime_error("尚无可控制的主控任务");
+                event["taskId"] = latestTaskId;
+            }
+            // 控制操作和回执在同一保存点提交，进程退出后重放不会再次推进控制版本。
+            const auto receiptKey = "free-goal-control:" + event.at("requestId").get<std::string>();
+            db.savepoint([&] {
+                const auto receipt = db.profileMeta(receiptKey);
+                if (receipt.empty()) {
+                    task = gangyi::agentControl(db, access, event);
+                    db.setProfileMeta(receiptKey, Json{{"operation", event}, {"taskId", task.at("id")}}.dump());
+                } else {
+                    const auto saved = Json::parse(receipt);
+                    if (saved.at("operation") != event) throw std::invalid_argument("恢复控制操作与已有回执不匹配");
+                    task = gangyi::agentView(db, access, saved.at("taskId"));
+                }
+            });
+        } else {
+            // 进入课堂沿用产品入口，保留访问记录、首次教学去重与备课接管规则。
+            task = event.at("type") == "lesson_start" ? gangyi::agentStartLesson(db, access, event) :
+                gangyi::agentSubmit(db, access, event);
+        }
+        latestTaskId = task.at("id");
+        const bool mayProcess = event.at("type") != "control" ||
+            event.value("command", "") == "resume" || event.value("command", "") == "retry";
+        if (mayProcess && processMode == "quantum") agent.processQuantum(db, latestTaskId);
+        else if (mayProcess && processMode == "complete") agent.process(db, latestTaskId);
+        const auto row = db.getClassroomActivity(task.at("id"));
+        if (!row) throw std::runtime_error("主控任务未保存");
+        task = Json::parse(row->payload);
+        if (task.value("course", Json()).is_object()) {
+            const auto id = task.at("course").at("id").get<std::string>();
+            if (!db.getCourse(id)) throw std::runtime_error("课程回执与实际保存结果不一致");
+            courseId = id;
+            if (std::find(access.courseIds.begin(), access.courseIds.end(), id) == access.courseIds.end())
+                access.courseIds.push_back(id);
+        }
+        if (task.value("lesson", Json()).is_object()) {
+            const auto id = task.at("lesson").at("id").get<std::string>();
+            const auto lesson = db.getClassroomActivity(id);
+            if (!lesson || lesson->kind != "agent-lesson" || lesson->courseId != courseId)
+                throw std::runtime_error("课时回执与实际课程保存结果不一致");
+            lessonId = id;
+        }
+        gangyi::agentExposeTask(db, access, {{"taskId", task.at("id")}, {"seq", task.at("seq")}, {"complete", true}});
+        Json displayed = Json::array();
+        if (!lessonId.empty()) {
+            const auto saved = Json::parse(db.getClassroomActivity(lessonId)->payload);
+            if (saved.value("entered", false) && saved.at("status") == "ready") {
+                Json evaluations = Json::array();
+                for (const auto& section : saved.at("sections"))
+                    displayed.push_back({{"id", section.at("id")}, {"version", section.at("version")}});
+                const auto view = gangyi::agentLessonView(db, access, lessonId);
+                for (const auto& evaluation : view.at("evaluations"))
+                    if (!evaluation.value("feedback", "").empty())
+                        evaluations.push_back({{"id", evaluation.at("id")},
+                            {"feedback", evaluation.at("feedback")}, {"complete", true}});
+                // 此入口模拟完整阅读已保存课时；不把备课完成当成学生已经看见。
+                gangyi::agentExposeTask(db, access, {{"lessonId", lessonId}, {"sections", displayed},
+                    {"evaluations", evaluations}, {"complete", true}});
+            }
+        }
+        turns.push_back({{"operation", event}, {"processMode", processMode},
+            {"event", task.at("event")}, {"task", task}, {"displayedSections", displayed},
+            {"currentInputs", gangyi::agentContext(db, access, task.at("event")).at("currentInputs")}});
+        checkpoint();
+        if (storageFailed || EvaluationBudget::storageFailed() || evaluationAuthorizationBlocked || evaluationSearchBlocked)
+            throw std::runtime_error("自由目标评测审计或授权检查失败，停止后续请求");
+        if (task.at("status") == "failed" || task.at("status") == "superseded") {
+            // 失败后仅允许用例显式控制原任务；不能自动新建任务冒充恢复成功。
+            if (static_cast<std::size_t>(index) >= events.size() || events.at(index).value("type", "") != "control") break;
+        }
+    }
+    return 0;
+}
+
 // 【逐行批注】 定义函数 main，执行该函数声明的职责。
 #ifdef _WIN32
 int wmain(int argc, wchar_t** wideArgv) {
@@ -437,7 +769,13 @@ int main(int argc, char** argv) {
             std::ifstream input(std::filesystem::u8path(argv[2])); Json source; input >> source;
             Json rows = Json::array(); bool valid = true;
             for (const auto& test : source.at("cases")) {
-                try { rows.push_back({{"caseId",test.at("id")},{"valid",true},{"setup",evaluationComponentSetup(test)}}); }
+                try {
+                    auto setup = evaluationComponentSetup(test);
+                    Json row = {{"caseId", test.at("id")}, {"valid", true}};
+                    if (test.contains("questions")) row["checkedQuestions"] = evaluationQuestions(test, setup).size();
+                    row["setup"] = std::move(setup);
+                    rows.push_back(std::move(row));
+                }
                 catch (const std::exception& error) {
                     valid = false; rows.push_back({{"caseId",test.value("id", "")},{"valid",false},{"error",error.what()}});
                 }
@@ -531,6 +869,9 @@ int main(int argc, char** argv) {
         if (argc != 4) throw std::invalid_argument("参数：用例JSON 隔离数据库 输出JSON");
         // 【逐行批注】 声明对象 input，并通过构造函数初始化其状态。
         std::ifstream input(std::filesystem::u8path(argv[1])); Json test; input >> test;
+        if (test.value("entry", "") == "free_goal") return evaluateFreeGoal(test, argv[2], argv[3]);
+        const auto componentSetup = evaluationComponentSetup(test);
+        const auto seededQuestions = evaluationQuestions(test, componentSetup);
         // 【逐行批注】 执行当前声明或表达式：gangyi::Database db; db.open(argv[2]); db.migrate();。
         gangyi::Database db; db.open(argv[2]); db.migrate();
         // 【逐行批注】 调用 configureUsage 完成本行所需操作：gangyi::AIActivity::configureUsage(argv[2]);。
@@ -593,9 +934,8 @@ int main(int argc, char** argv) {
         // 【逐行批注】 计算右侧结果并写入 int index，更新当前运行状态。
         int index = 0;
         // 【逐行批注】 按循环规则重复处理：for (const auto& question : test.at("questions")) {。
-        for (const auto& question : test.at("questions")) {
+        for (const auto& question : seededQuestions) {
             // 【逐行批注】 判断条件 (index > 0 && !test.value("seedSecond", true)) break;，成立时执行对应分支。
-            if (index > 0 && !test.value("seedSecond", true)) break;
             // 【逐行批注】 计算右侧结果并写入 auto id，更新当前运行状态。
             const auto id = "question-" + std::to_string(index++);
             // 【逐行批注】 执行当前声明或表达式：sections.push_back({{"id", id}, {"kind", "question"}, {"title", "实际作答"}, {"questionK…。
@@ -613,7 +953,6 @@ int main(int argc, char** argv) {
             // 【逐行批注】 执行当前声明或表达式：{"sourceLearningVersion", db.learningRevision()}, {"teachingFocus", {{"practiceSecti…。
             {"sourceLearningVersion", db.learningRevision()}, {"teachingFocus", {{"practiceSectionId", "question-0"}}}};
         // 【逐行批注】 执行当前声明或表达式：db.upsert(gangyi::ClassroomActivity{lessonId, courseId, "agent-lesson", lesson.dump(…。
-        const auto componentSetup = evaluationComponentSetup(test);
         if (!componentSetup.empty()) lesson["deepContent"] = componentSetup.at("content");
         db.upsert(gangyi::ClassroomActivity{lessonId, courseId, "agent-lesson", lesson.dump(), "2026-10-13", 0, 0});
         // 【逐行批注】 调用 agentExposeTask 完成本行所需操作：gangyi::agentExposeTask(db, access, {{"lessonId", lessonId}, {"sectio…。
@@ -647,28 +986,7 @@ int main(int argc, char** argv) {
         }
         // 【逐行批注】 定义函数 agent，执行该函数声明的职责。
         gangyi::LearningAgent agent(argv[2], [&](const gangyi::ChatOptions& options, const std::function<bool(const std::string&)>& sink) {
-            if (responseStorageFailed) throw std::runtime_error("原始回复记录已失败，不能继续实验");
-            // 【逐行批注】 判断条件 (evaluationSearchBlocked) throw gangyi::AIClientError("eval_sear…，成立时执行对应分支。
-            if (evaluationSearchBlocked) throw gangyi::AIClientError("eval_search_mode", "教学对照要求冻结资料；出现新搜索，停止后续模型请求");
-            // 【逐行批注】 计算右侧结果并写入 Json prompt，更新当前运行状态。
-            Json prompt = {{"purpose", options.activity.purpose}, {"inputBytes", 0}};
-            prompt["temperature"] = options.temperature; prompt["maxTokens"] = options.maxTokens;
-            prompt["timeoutMs"] = options.timeoutMs; prompt["requestModel"] = options.model;
-            // 【逐行批注】 计算右侧结果并写入 Json messages，更新当前运行状态。
-            Json messages = Json::array(); std::size_t bytes = 0;
-            // 【逐行批注】 按循环规则重复处理：for (const auto& message : options.messages) {。
-            for (const auto& message : options.messages) {
-                // 【逐行批注】 计算右侧结果并写入 bytes +，更新当前运行状态。
-                bytes += message.content.size(); messages.push_back({{"role", message.role}, {"content", message.content}});
-            // 【逐行批注】 结束当前代码块。
-            }
-            // 【逐行批注】 计算右侧结果并写入 prompt["inputBytes"]，更新当前运行状态。
-            prompt["inputBytes"] = bytes;
-            // 【逐行批注】 判断条件 (test.value("capturePrompts", false)) prompt["messages"] = messa…，成立时执行对应分支。
-            if (test.value("capturePrompts", false)) prompt["messages"] = messages;
-            // 【逐行批注】 调用 move 完成本行所需操作：promptAudit.push_back(std::move(prompt));。
-            promptAudit.push_back(std::move(prompt));
-            // 【逐行批注】 判断条件 (test.value("fixtureMode", false)) {，成立时执行对应分支。
+            const auto messages = evaluationPromptAudit(options, test.value("capturePrompts", false), promptAudit, responseStorageFailed);
             if (test.value("fixtureMode", false)) {
                 // 【逐行批注】 计算右侧结果并写入 auto context，更新当前运行状态。
                 const auto context = Json::parse(options.messages[1].content);
@@ -743,57 +1061,7 @@ int main(int argc, char** argv) {
             // 【逐行批注】 结束当前代码块。
             }
             // 【逐行批注】 计算右侧结果并写入 auto start，更新当前运行状态。
-            const auto start = std::chrono::steady_clock::now();
-            // 【逐行批注】 判断条件 (const auto limit=evaluationEnv("GANGYI_EVAL_MAX_CALLS"))，成立时执行对应分支。
-            if (const auto limit=evaluationEnv("GANGYI_EVAL_MAX_CALLS"))
-                // 【逐行批注】 判断条件 (usage.size()>=static_cast<std::size_t>(std::stoul(limit)))，成立时执行对应分支。
-                if (usage.size()>=static_cast<std::size_t>(std::stoul(limit)))
-                    // 【逐行批注】 检测到错误情形时抛出异常：throw gangyi::AIClientError("eval_call_limit","本次协议复核的请求次数已用完，未继续调用模型…。
-                    throw gangyi::AIClientError("eval_call_limit","本次协议复核的请求次数已用完，未继续调用模型");
-            // 【逐行批注】 计算右侧结果并写入 requestOptions，更新当前运行状态。
-            auto requestOptions=options;
-            // 【逐行批注】 判断条件 (const auto limit=evaluationEnv("GANGYI_EVAL_MAX_OUTPUT_TOKENS"))，成立时执行对应分支。
-            if (const auto limit=evaluationEnv("GANGYI_EVAL_MAX_OUTPUT_TOKENS"))
-                // 【逐行批注】 计算右侧结果并写入 requestOptions.maxTokens，更新当前运行状态。
-                requestOptions.maxTokens=std::min(options.maxTokens,std::stoi(limit));
-            // 原生发送点独立校验本轮授权，不能只靠 Python 或环境开关放行。
-            // 【逐行批注】 计算右侧结果并写入 std::string endpoint，更新当前运行状态。
-            const std::string endpoint = evaluationEnv("AI_BASE_URL") ? evaluationEnv("AI_BASE_URL") : "";
-            // 【逐行批注】 调用 validateEvaluationAuthorization 完成本行所需操作：validateEvaluationAuthorization(endpoint);。
-            validateEvaluationAuthorization(endpoint);
-            // 【逐行批注】 判断条件 (const auto mode = evaluationEnv("GANGYI_EVAL_MODE"); mode && std:…，成立时执行对应分支。
-            if (const auto mode = evaluationEnv("GANGYI_EVAL_MODE"); mode && std::string(mode) == "live" &&
-                // 【逐行批注】 调用 getenv 完成本行所需操作：(evaluationEnv("GANGYI_EVAL_MAX_OUTPUT_TOKENS") || options.maxTokens !=…。
-                (evaluationEnv("GANGYI_EVAL_MAX_OUTPUT_TOKENS") || options.maxTokens != requestOptions.maxTokens))
-                // 【逐行批注】 检测到错误情形时抛出异常：throw gangyi::AIClientError("eval_authorization", "真实对照禁止缩减产品输出上限");。
-                throw gangyi::AIClientError("eval_authorization", "真实对照禁止缩减产品输出上限");
-            // 【逐行批注】 执行当前声明或表达式：gangyi::AIClient client; gangyi::AIResult response;。
-            gangyi::AIClient client; gangyi::AIResult response;
-            // 【逐行批注】 声明对象 budget，并通过构造函数初始化其状态。
-            EvaluationBudget budget(db,requestOptions);
-            // 【逐行批注】 开始可能抛出异常的保护代码块。
-            std::string partial;
-            const auto capture = [&](const std::string& chunk) {
-                recordResponse({{"kind", "chunk"}, {"text", chunk}, {"promptSha256", gangyi::resourceDigest(messages.dump())}});
-                partial += chunk; return sink(chunk);
-            };
-            try { response = client.chatStream(requestOptions, capture); }
-            // 【逐行批注】 捕获并处理异常：catch (...) { budget.settle(db); usage.push_back({{"model", options.m…。
-            catch (...) { recordResponse({{"rawResponse", partial}, {"partial", true}, {"completed", false},
-                {"promptSha256", gangyi::resourceDigest(messages.dump())}}); budget.settle(db); usage.push_back({{"model", options.model}, {"tokenUsage", nullptr}, {"failed", true},
-                // 【逐行批注】 调用 now 完成本行所需操作：{"durationMs", std::chrono::duration_cast<std::chrono::milliseconds>(…。
-                {"durationMs", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count()}}); throw; }
-            // 【逐行批注】 执行当前声明或表达式：budget.settle(db);。
-            recordResponse({{"rawResponse", response.content}, {"partial", false}, {"completed", true}, {"model", response.model},
-                {"usage", response.tokenUsage}, {"promptSha256", gangyi::resourceDigest(messages.dump())}});
-            budget.settle(db);
-            // 【逐行批注】 执行当前声明或表达式：usage.push_back({{"model", response.model}, {"tokenUsage", response.tokenUsage},。
-            usage.push_back({{"model", response.model}, {"tokenUsage", response.tokenUsage},
-                // 【逐行批注】 调用 now 完成本行所需操作：{"durationMs", std::chrono::duration_cast<std::chrono::milliseconds>(…。
-                {"durationMs", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count()}});
-            // 【逐行批注】 结束当前函数并返回结果：return response;。
-            return response;
-        // 【逐行批注】 执行当前声明或表达式：});。
+            return evaluationModelResponse(db, options, sink, messages, usage, recordResponse);
         });
         // 【逐行批注】 调用 registerAgentLessonTools 完成本行所需操作：gangyi::registerAgentLessonTools(agent);。
         gangyi::registerAgentLessonTools(agent);

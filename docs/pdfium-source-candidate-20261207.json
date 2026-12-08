@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "checkedDate": "2026-12-07",
+  "component": "PDFium",
+  "version": "157.0.8100.0",
+  "builderCommit": "5b4d6b2ede1c1b0e17f5dc7b996c42d68d534ca8",
+  "candidateSourceCommit": "f51279699cb59754d1f49aef10eb8e825fe56532",
+  "candidateSourceTree": "5262bde6e919f0b62136d647ac3c568587dcd845",
+  "sourceArchiveSha256": "78d657f6cce9cc17e407fdfa72c5dd08994b980265ac89185ea13a230b785a63",
+  "sourceDepsSha256": "c8fbdab15119dbdf2ff241e6332819977a08b0f28fbafdd35c558bf00cdca977",
+  "sourceGitObjectCheckPassed": true,
+  "releaseChangesHeadMatchesCurrentBranch": true,
+  "buildRun": "https://github.com/bblanchon/pdfium-binaries/actions/runs/38282963322/attempts/1",
+  "windowsBuildJobId": 114924447725,
+  "publishJobId": 114993224468,
+  "archiveSha256": "51621bcc1d9be9ea448f4b84b0516862b928e3968d3fca899af1a6d6e2848d6d",
+  "attestationSha256": "2a1895a363aa7006e406190f93bd6b036c5f52bdf09d4664f93e4e5632fd1fcf",
+  "attestationPayloadParsed": true,
+  "cryptographicVerificationRerun": false,
+  "attestationContainsInternalSourceCommit": false,
+  "headerMappingPassed": true,
+  "exportedIncludeFileCount": 25,
+  "headerFileCount": 24,
+  "patchBackupFileCount": 1,
+  "builderFiles": [
+    {
+      "path": "steps/02-checkout.sh",
+      "gitBlob": "03fceadd64ecd774dcae9f84a89ced80c21fc43a",
+      "sha256": "75eafb141796de6e37a076cb920c305d2aca46d6408c4bc13f64cc65ac7b91a9"
+    },
+    {
+      "path": "steps/03-patch.sh",
+      "gitBlob": "9618b789ea3fe02a673cc3d0e6d63bc8dcdd8b36",
+      "sha256": "2aaa586d124e17f669ee10fc2b5a1c32646a095f9ba704c8adc73ab706e64416"
+    },
+    {
+      "path": "steps/05-configure.sh",
+      "gitBlob": "8c9806ab2028036297c8821b09ef4ec5af48546d",
+      "sha256": "c857babe2451d858f625b23a8a1f1bea3153eed13ea83a88d92081e44e44f7db"
+    },
+    {
+      "path": "steps/07-stage.sh",
+      "gitBlob": "1058bca4ef26672827c1a44b09ff528fa307b73d",
+      "sha256": "1d98cd66666ce08b0aac73dcfb8a519948803ef53220c5ff6a0427b381e8708c"
+    },
+    {
+      "path": ".github/workflows/build-all.yml",
+      "gitBlob": "7e5d62b5dbe9e798960932f5c6a4d95cda186e01",
+      "sha256": "cd17751f875f8770b82c2dafc71d688be47df0c531dddd97b2aa25a0a480e60b"
+    },
+    {
+      "path": ".github/workflows/build.yml",
+      "gitBlob": "146e8f6e0ea4cdb79fa94b907bffadc57306a4ad",
+      "sha256": "cb05c65c906724ca8728fa4840f92c2d6b77ce4a211bd20748096208dfa0896e"
+    },
+    {
+      "path": "patches/shared_library.patch",
+      "gitBlob": "5e50fda7bbb868d812c441639fe4d42a9f4bd82e",
+      "sha256": "0fbc6207a5c9da8528914418598a494a3ed358ccb8ee91c8b3f8c1f95ab84057"
+    },
+    {
+      "path": "patches/public_headers.patch",
+      "gitBlob": "dcafa5b978dace50185221b7ed7f7e1745d0539b",
+      "sha256": "b21cedea243ced82977251000e356240de038712b8cf8721b3dda3d595c6affd"
+    },
+    {
+      "path": "patches/clang_rt.patch",
+      "gitBlob": "9825d8e188cc03f06a8e7d8dc6f40a86bc0863cd",
+      "sha256": "45a4f7b5796c381bbf4cd74c54d613d63b8644df96ab3fa32ad7d9132b21f151"
+    },
+    {
+      "path": "patches/win/build.patch",
+      "gitBlob": "aecd8d2423688e241a3d4504dbd46733ef38ac5e",
+      "sha256": "614c50bac5266255266b48950a949bc08186ff47b052d507f83635a5f15751ad"
+    }
+  ],
+  "headers": [
+    {
+      "path": "cpp/fpdf_deleters.h",
+      "sha256": "8020789862e81775e777c3bb6e44eb429eaba6cbf8904bdf2e915fa50d38c47d"
+    },
+    {
+      "path": "cpp/fpdf_scopers.h",
+      "sha256": "8d2bd2da93bd5564660268203e66576dc82c23bd17157969758ab7c51355c055"
+    },
+    {
+      "path": "fpdf_annot.h",
+      "sha256": "40add618da4d09ee1f8eaa2c1ff301dab90ec8315d94af673feabdb67abfce3b"
+    },
+    {
+      "path": "fpdf_attachment.h",
+      "sha256": "4f007ea052eaed19c9b1c888ca63a2abde96f0252ac8f37805a1a50ef3b9a260"
+    },
+    {
+      "path": "fpdf_catalog.h",
+      "sha256": "7e6a79391f6153deb45bafe49ef4d6eb10f6382eed20fa92c2ee9941342e6668"
+    },
+    {
+      "path": "fpdf_dataavail.h",
+      "sha256": "23a4c77273cdc11b77f4d7ff40e9290429854cd45708f89c93c424b9ecfdab77"
+    },
+    {
+      "path": "fpdf_doc.h",
+      "sha256": "f91bba762f04b2fcda6c10c614ec41742e9d47f7a9813f6c3acc2aa0f6e195b0"
+    },
+    {
+      "path": "fpdf_edit.h",
+      "sha256": "b6050bc6a5505785c28490509b399cbb5c4d3a34dd580004d43f30c52c6e035d"
+    },
+    {
+      "path": "fpdf_ext.h",
+      "sha256": "ef813297753feeecd685ef60a6a6f1ad00f43156615d5570f827c9283e435461"
+    },
+    {
+      "path": "fpdf_flatten.h",
+      "sha256": "b2cf5ed9a7ead79c6d6685a7369573f0a55b16cc9972537d1405f19847504ca3"
+    },
+    {
+      "path": "fpdf_formfill.h",
+      "sha256": "8792ed53df3f5852f1a8b98d2b6e140898ab595888df8a2f70bc8c165d188c12"
+    },
+    {
+      "path": "fpdf_fwlevent.h",
+      "sha256": "60585b9c92227790d7dcce482b2b8f8ebabc810c24aebc83cf6564fc140f06db"
+    },
+    {
+      "path": "fpdf_javascript.h",
+      "sha256": "e1655b56183d1c7dcf68b1bcd73ebb67ee13ea44f506d03d46ed44e9bd0e974c"
+    },
+    {
+      "path": "fpdf_ppo.h",
+      "sha256": "931cccda62d725280b86020c4663df7a4f16bb6cc4fac55f9db26cc657e74556"
+    },
+    {
+      "path": "fpdf_progressive.h",
+      "sha256": "0e99f7e7d2a818ed56ff8529f7a90a121cc86cdecda6b1682eadd60259021b16"
+    },
+    {
+      "path": "fpdf_save.h",
+      "sha256": "96a78a3e3eb8a387dc4a35c1e87b430618e9ee8e7ceae9fea424baf1de6b497a"
+    },
+    {
+      "path": "fpdf_searchex.h",
+      "sha256": "30cee4b25aa8015687a55fd628f84188aed8289e4bd5a3469b8813bbf3de8991"
+    },
+    {
+      "path": "fpdf_signature.h",
+      "sha256": "eadfabc91722d1247321d31dab6a94f8284e36717c0019cc38f54b7c51ec826b"
+    },
+    {
+      "path": "fpdf_structtree.h",
+      "sha256": "a4f8523370b05ef519858d0eea9b4786bc08f3e1a34cdcd941f8b60f8d4ae3f4"
+    },
+    {
+      "path": "fpdf_sysfontinfo.h",
+      "sha256": "ca596613053f4f168acafe0c9469c83a7ef94eb6cb5e59fe5e959308d428d90e"
+    },
+    {
+      "path": "fpdf_text.h",
+      "sha256": "4682f8553dc1d29bbee95cdcddefebbd96522c5be654807906240f8571593726"
+    },
+    {
+      "path": "fpdf_thumbnail.h",
+      "sha256": "b223e622889bca40e4ce709e934bc11a8696a054c97a605486eb7c214e4db197"
+    },
+    {
+      "path": "fpdf_transformpage.h",
+      "sha256": "15321dc2311ea60e04c28deb75a5decb560d29a3bc4b007588a9dbec6430f867"
+    },
+    {
+      "path": "fpdfview.h",
+      "sha256": "21fb11834607c74cbc1e3a9ac14a85a5dba95d7669ec86c21c05a4890a38648d"
+    },
+    {
+      "path": "fpdfview.h.orig",
+      "sha256": "bb9e359d39c132807f731dd2b3c8d5b29dc311f2127aee8f206b5f2ef06f7cc2"
+    }
+  ],
+  "evidenceFiles": [
+    {
+      "path": "windows-x64-build.log",
+      "sha256": "558567588946155016fe60ab5298330a134e3978bd08cfb56d46ed1fd1ada292"
+    },
+    {
+      "path": "publish-release.log",
+      "sha256": "4e57de498edaeb767227a8f11415c8d55601738c86c9f5d4c982d2a2b38a1551"
+    },
+    {
+      "path": "release-metadata.json",
+      "sha256": "da4ba299e0128e324d295ac2306de025435d601c45547ea4a241d50627610e31"
+    },
+    {
+      "path": "jobs-metadata.json",
+      "sha256": "7a6e4f20b4818f7bb8ceb446f14b03b1a45f77d825822e089e807e31242e8989"
+    },
+    {
+      "path": "chromium-8100-current.json",
+      "sha256": "c246ae7f1e50610fede5210ed9ab5351bc5db475d46ccb901bffcdbdaabbf384"
+    }
+  ],
+  "sources": [
+    "https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium/8100",
+    "https://github.com/bblanchon/pdfium-binaries/actions/runs/38282963322/job/114924447725",
+    "https://github.com/bblanchon/pdfium-binaries/actions/runs/38282963322/job/114993224468",
+    "https://pdfium.googlesource.com/pdfium/+/f51279699cb59754d1f49aef10eb8e825fe56532",
+    "https://github.com/bblanchon/pdfium-binaries/tree/5b4d6b2ede1c1b0e17f5dc7b996c42d68d534ca8"
+  ],
+  "sourceCommitMappingComplete": false,
+  "transitiveDependencyClosureComplete": false,
+  "binaryReproduced": false,
+  "windowsBuildFollowUp": {
+    "checkedDate": "2026-12-08",
+    "chromiumBuild": {
+      "repository": "https://chromium.googlesource.com/chromium/src/build.git",
+      "commit": "ebdaeefa62db7c40f27cacb0eb034db3a5cdb849",
+      "tree": "b51932b949d791ea2c8aa9473d6093923aacf65f",
+      "path": "toolchain/win/toolchain.gni",
+      "gitBlob": "c62562f5f4507575bfd8ca8441589563a0b55f4d",
+      "fileSha256": "6290a09f9acaf8ddb8048025bd017ba868b63b7cbaa8e68137fb894844b96c08",
+      "patchSha256": "614c50bac5266255266b48950a949bc08186ff47b052d507f83635a5f15751ad",
+      "gitFsckStrictPassed": true,
+      "dryRunFuzz": 0,
+      "hunkLine": 277,
+      "hunkOffsetLines": 25,
+      "matchesBuildLogPatchLocation": true
+    },
+    "testFonts": {
+      "repository": "https://chromium.googlesource.com/chromium/src/third_party/test_fonts.git",
+      "commit": "7f51783942943e965cd56facf786544ccfc07713",
+      "checksumGitBlob": "077f81048a3c780dc18cc37234103f4afa18506c",
+      "gitFsckStrictPassed": true,
+      "archiveUrl": "https://storage.googleapis.com/chromium-fonts/cd96fc55dc243f6c6f4cb63ad117cad6cd48dceb",
+      "archiveSha1": "cd96fc55dc243f6c6f4cb63ad117cad6cd48dceb",
+      "archiveSha256": "ec973eccd669d417fbf2d0a4dac730744a3174268ff062db5451b55c82bc3492",
+      "archiveBytes": 26759650,
+      "archiveMembers": 33,
+      "matchesBuildLogArchiveSha1AndCount": true
+    },
+    "libyuv": {
+      "repository": "https://chromium.googlesource.com/libyuv/libyuv.git",
+      "candidateDependencyCommit": "eb8eda9c7973704d1103a535059224df7a6063b5",
+      "tree": "7508f9a7d5fd7f888bef803a9221c8edd5082b49",
+      "gitFsckStrictPassed": true,
+      "buildLogShowsStaticLibraryBuilt": true,
+      "buildLogShowsNoticeCollectionWarning": true,
+      "originalArchiveContainsLibyuvNotices": false,
+      "licenseGitBlob": "c911747a6b53f063503992c3903d932f54cf6c57",
+      "patentsGitBlob": "64aa5c90d8fd97484876870a6722163468e9c0e7",
+      "supplementalNotices": ["licenses/pdfium-libyuv/LICENSE", "licenses/pdfium-libyuv/PATENTS"],
+      "supplementalNoticeBytesMatchGitBlobs": true,
+      "isolatedWindowsPackagingNoticeCount": 60,
+      "isolatedWindowsPackagingRuntimeFilesUnchanged": 8,
+      "sourceArchiveContainsSupplementalNotices": true,
+      "sourceArchiveContainsLocalHandoff": false
+    },
+    "publishedArchiveTarMemberCountIncludingDirectories": 53,
+    "publishedArchiveContainsLastchangeOrPdb": false,
+    "runArtifactListHttpStatus": 403,
+    "installedPackageModified": false
+  },
+  "scope": "固定候选源码经上游两项补丁后，其完整导出头文件集合与实际SDK逐字节一致；发行变更首条和当前分支均指向该候选。实际构建日志只记录分支，签名证明只绑定builder提交，故不把候选填作已证明的内部二进制源提交。未执行上游构建脚本。"
+}

@@ -1,0 +1,5 @@
+
+# 固定上游与生成数据原字节，避免Windows换行转换改变来源摘要。
+public/vendor/natural-earth/ne_110m_coastline.geojson -text
+public/geography-coastline-data.js -text
+licenses/pdfium-libyuv/* -text

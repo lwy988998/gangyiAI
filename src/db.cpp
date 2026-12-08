@@ -171,6 +171,12 @@ void Database::transaction(const std::function<void()>& action) {
 // 保存点既可作为独立原子单元，也可嵌入同线程已有的写事务。
 void Database::savepoint(const std::function<void()>& action) {
     ConnectionGuard guard(db_);
+    // 最外层先取得写入保留锁，避免 WAL 读取快照被其它连接更新后无法升级写入。
+    // 已有事务继续使用嵌套保存点，保留内层失败和外层回滚的边界。
+    if (sqlite3_get_autocommit(db_)) {
+        transaction(action);
+        return;
+    }
     static std::atomic<unsigned long long> sequence{0};
     const auto name = "gangyi_operation_" + std::to_string(++sequence);
     exec(db_, ("SAVEPOINT " + name).c_str());
@@ -688,6 +694,16 @@ std::vector<LearningInteraction> Database::listInteractions() const {
     return rows;
 // 【逐行批注】 结束当前代码块。
 }
+std::optional<LearningInteraction> Database::getLearningInteraction(const std::string& id) const {
+    if (id.empty()) return {};
+    Stmt s(db_, "SELECT id,courseId,conversationId,subject,kind,payload,createdAt FROM LearningInteraction WHERE id=?");
+    text(s, 1, id);
+    const auto status = sqlite3_step(s.p);
+    check(status, db_, "read learning interaction");
+    if (status != SQLITE_ROW) return {};
+    return LearningInteraction{str(s.p,0),str(s.p,4),str(s.p,5),str(s.p,6),ostr(s.p,1),ostr(s.p,2),ostr(s.p,3)};
+}
+
 // 【逐行批注】 定义函数 Database::upsert，执行该函数声明的职责。
 bool Database::upsert(const ClassroomActivity& value) {
     // 【逐行批注】 计算右侧结果并写入 bool assessment，更新当前运行状态。
@@ -753,12 +769,8 @@ std::vector<std::string> Database::agentRunEvents(const std::string& taskId, int
     limit = std::clamp(limit, 1, 2000);
     // 【逐行批注】 执行当前声明或表达式：std::vector<std::string> result;。
     std::vector<std::string> result;
-    // 先取最近一段，再按正序交给页面；长任务的完整历史不会拖垮每次状态刷新。
-    // 【逐行批注】 声明对象 s，并通过构造函数初始化其状态。
-    Stmt s(db_, "WITH recent AS (SELECT payload,seq FROM AgentRunEvent WHERE taskId=? AND seq>? "
-                // 【逐行批注】 执行当前声明或表达式："ORDER BY seq DESC LIMIT ?) SELECT payload FROM recent ORDER BY seq");。
-                "ORDER BY seq DESC LIMIT ?) SELECT payload FROM recent ORDER BY seq");
-    // 【逐行批注】 调用 text、integer、max 完成本行所需操作：text(s, 1, taskId); integer(s, 2, std::max(0, afterSeq)); integer(s, …。
+    // 从已确认序号后按正序读取下一页，长回复可连续恢复而不跳过中间事件。
+    Stmt s(db_, "SELECT payload FROM AgentRunEvent WHERE taskId=? AND seq>? ORDER BY seq LIMIT ?");
     text(s, 1, taskId); integer(s, 2, std::max(0, afterSeq)); integer(s, 3, limit);
     // 【逐行批注】 在条件成立期间循环处理：while (sqlite3_step(s.p) == SQLITE_ROW) result.push_back(str(s.p, 0));。
     while (sqlite3_step(s.p) == SQLITE_ROW) result.push_back(str(s.p, 0));
@@ -877,7 +889,7 @@ bool Database::clearIndependentChat(const std::string& lessonId) {
     // 【逐行批注】 计算右侧结果并写入 bool saved，更新当前运行状态。
     bool saved = false;
     // 【逐行批注】 调用 transaction 完成本行所需操作：transaction([&] {。
-    transaction([&] {
+    savepoint([&] {
         // 【逐行批注】 声明对象 messages，并通过构造函数初始化其状态。
         Stmt messages(db_, "DELETE FROM IndependentChatMessage WHERE lessonId=?");
         // 【逐行批注】 调用 text、done 完成本行所需操作：text(messages, 1, lessonId); done(messages);。

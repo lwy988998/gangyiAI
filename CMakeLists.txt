@@ -1,11 +1,16 @@
 # 【逐行批注】 声明最低 CMake 版本要求：cmake_minimum_required(VERSION 3.20)。
 cmake_minimum_required(VERSION 3.20)
 
-# 【逐行批注】 声明项目名称、版本与编译语言：project(gangyiAI VERSION 5.7.2 LANGUAGES C CXX)。
-project(gangyiAI VERSION 5.7.2 LANGUAGES C CXX)
+# 【逐行批注】 声明项目名称、版本与编译语言：project(gangyiAI VERSION 5.7.3 LANGUAGES C CXX)。
+project(gangyiAI VERSION 5.7.3 LANGUAGES C CXX)
 
 # 提示词编译进程序，并以源码摘要追踪每次请求实际使用的模块。
 include(cmake/TeachingPrompts.cmake)
+include(cmake/PeriodicElements.cmake)
+include(cmake/LewisMolecules.cmake)
+include(cmake/CirculationData.cmake)
+include(cmake/ClozeExample.cmake)
+include(cmake/GeographyAssets.cmake)
 
 # 【逐行批注】 根据构建条件选择配置：if(WIN32)。
 if(WIN32)
@@ -84,28 +89,49 @@ endif()
 # 【逐行批注】 加载额外 CMake 配置：include(FetchContent)。
 include(FetchContent)
 
-# 优先使用本地依赖；缺失时由 FetchContent 拉取。
-# 【逐行批注】 根据构建条件选择配置：if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/Crow-1.3.0)。
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/Crow-1.3.0)
-    # 【逐行批注】 设置构建变量或源码列表：set(FETCHCONTENT_SOURCE_DIR_CROW ${CMAKE_CURRENT_SOURCE_DIR}/third_party/Crow-1.3.0)。
-    set(FETCHCONTENT_SOURCE_DIR_CROW ${CMAKE_CURRENT_SOURCE_DIR}/third_party/Crow-1.3.0)
-# 【逐行批注】 结束构建条件块：endif()。
+set(bundledCrowDir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/Crow-1.3.0")
+set(bundledJsonDir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/json-3.11.3")
+# 在执行任何依赖的 CMakeLists 或补丁前，核对预置的 Windows 缓存。
+if(WIN32)
+    include(cmake/VerifyWindowsDependencyCache.cmake)
+    set(bundledAsioDir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio-asio-1-28-2")
+    set(SQLITE_AMALG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite/sqlite-amalgamation-3530400")
+    set(CURL_MINGW_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/curl/curl-8.22.0_1-win64-mingw")
+    if(EXISTS "${bundledCrowDir}" OR IS_SYMLINK "${bundledCrowDir}")
+        gangyi_verify_dependency_cache("${bundledCrowDir}"
+            4dd6fe5c0d8ff499a96852f50fafca5621236907226f9787a060ba3fca3e9f4d ALLOW_CROW_PATCHES)
+    endif()
+    if(EXISTS "${bundledJsonDir}" OR IS_SYMLINK "${bundledJsonDir}")
+        gangyi_verify_dependency_cache("${bundledJsonDir}"
+            9e8fb5fe0fc3e7054de57a5aac5b451d7f51f6091828b8ddc9b1116ced66e5ca)
+    endif()
+    if(EXISTS "${bundledAsioDir}" OR IS_SYMLINK "${bundledAsioDir}")
+        gangyi_verify_dependency_cache("${bundledAsioDir}"
+            022c20bf082522381f774268d7719be1bef884c37ab962d00bafa9bc1b33fb11)
+    endif()
+    if(EXISTS "${SQLITE_AMALG_DIR}" OR IS_SYMLINK "${SQLITE_AMALG_DIR}")
+        gangyi_verify_dependency_cache("${SQLITE_AMALG_DIR}"
+            b75b857f6ee196fb97ad998a89e905e135f37aeccd7db5645f3d88eece3bd124)
+    endif()
+    if(EXISTS "${CURL_MINGW_DIR}" OR IS_SYMLINK "${CURL_MINGW_DIR}")
+        gangyi_verify_dependency_cache("${CURL_MINGW_DIR}"
+            d8be997b49672a0ab0c7de9d26d41ef079078fae9283b9798f1ced6e13b2603f)
+    endif()
 endif()
-# 【逐行批注】 根据构建条件选择配置：if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/json-3.11.3)。
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/json-3.11.3)
-    # 【逐行批注】 设置构建变量或源码列表：set(FETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON ${CMAKE_CURRENT_SOURCE_DIR}/third_party/json-3.…。
-    set(FETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON ${CMAKE_CURRENT_SOURCE_DIR}/third_party/json-3.11.3)
-# 【逐行批注】 结束构建条件块：endif()。
+
+# 优先使用本地依赖；缺失时由 FetchContent 拉取。
+if(EXISTS "${bundledCrowDir}")
+    set(FETCHCONTENT_SOURCE_DIR_CROW "${bundledCrowDir}")
+endif()
+if(EXISTS "${bundledJsonDir}")
+    set(FETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON "${bundledJsonDir}")
 endif()
 # Windows 使用固定版本的 Asio，Crow 使用正式版本修复连接释放问题。
 # 【逐行批注】 根据构建条件选择配置：if(WIN32)。
 if(WIN32)
-    # 【逐行批注】 设置构建变量或源码列表：set(ASIO_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio-asio-1-28-2/asio/includ…。
-    set(ASIO_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio-asio-1-28-2/asio/include)
-    # 【逐行批注】 根据构建条件选择配置：if(EXISTS ${ASIO_INCLUDE_DIR}/asio.hpp)。
-    if(EXISTS ${ASIO_INCLUDE_DIR}/asio.hpp)
-        # 【逐行批注】 设置构建变量或源码列表：set(FETCHCONTENT_SOURCE_DIR_ASIO ${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio-asio-1-28-2)。
-        set(FETCHCONTENT_SOURCE_DIR_ASIO ${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio-asio-1-28-2)
+    set(ASIO_INCLUDE_DIR "${bundledAsioDir}/asio/include")
+    if(EXISTS "${ASIO_INCLUDE_DIR}/asio.hpp")
+        set(FETCHCONTENT_SOURCE_DIR_ASIO "${bundledAsioDir}")
         # 【逐行批注】 设置构建变量或源码列表：set(ASIO_FOUND TRUE CACHE INTERNAL "")。
         set(ASIO_FOUND TRUE CACHE INTERNAL "")
     # 【逐行批注】 结束构建条件块：endif()。
@@ -126,18 +152,17 @@ FetchContent_Declare(
 # 【逐行批注】 执行 CMake 构建配置：)。
 )
 
-# 【逐行批注】 执行 CMake 构建配置：FetchContent_Declare(。
+# 核对 nlohmann/json 3.11.3 固定提交的源码归档，下载时校验完整摘要。
+cmake_policy(PUSH)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
 FetchContent_Declare(
-    # 【逐行批注】 执行 CMake 构建配置：nlohmann_json。
     nlohmann_json
-    # 【逐行批注】 执行 CMake 构建配置：GIT_REPOSITORY https://github.com/nlohmann/json.git。
-    GIT_REPOSITORY https://github.com/nlohmann/json.git
-    # 【逐行批注】 执行 CMake 构建配置：GIT_TAG v3.11.3。
-    GIT_TAG v3.11.3
-    # 【逐行批注】 执行 CMake 构建配置：GIT_SHALLOW TRUE。
-    GIT_SHALLOW TRUE
-# 【逐行批注】 执行 CMake 构建配置：)。
+    URL https://codeload.github.com/nlohmann/json/zip/9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03
+    URL_HASH SHA256=42013e884a8a38d2a974619844a294de614dab4bc14e0ad23711ef4dacbb24c1
 )
+cmake_policy(POP)
 
 # 【逐行批注】 设置构建变量或源码列表：set(CROW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)。
 set(CROW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -145,6 +170,7 @@ set(CROW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CROW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 # 【逐行批注】 执行 CMake 构建配置：FetchContent_MakeAvailable(Crow nlohmann_json)。
 FetchContent_MakeAvailable(Crow nlohmann_json)
+include(cmake/PatchCrowWebsocketRegistry.cmake)
 # 延迟响应会清空持有连接的完成回调；发送期间必须另持有连接，避免提前析构。
 # 【逐行批注】 设置构建变量或源码列表：set(crowHttpHeader "${crow_SOURCE_DIR}/include/crow/http_connection.h")。
 set(crowHttpHeader "${crow_SOURCE_DIR}/include/crow/http_connection.h")
@@ -242,10 +268,9 @@ endif()
 set(crowSocketHeader "${crow_SOURCE_DIR}/include/crow/socket_adaptors.h")
 # 【逐行批注】 执行文件或路径相关配置：file(READ "${crowSocketHeader}" crowSocketSource)。
 file(READ "${crowSocketHeader}" crowSocketSource)
+set(crowSocketPatched "${crowSocketSource}")
 # 【逐行批注】 根据构建条件选择配置：if(NOT crowSocketSource MATCHES "remote_endpoint\\(ec\\)")。
 if(NOT crowSocketSource MATCHES "remote_endpoint\\(ec\\)")
-    # 【逐行批注】 设置构建变量或源码列表：set(crowSocketPatched "${crowSocketSource}")。
-    set(crowSocketPatched "${crowSocketSource}")
     # 【逐行批注】 执行 CMake 构建配置：string(REPLACE。
     string(REPLACE
         # 【逐行批注】 执行 CMake 构建配置：" return socket_.remote_endpoint();"。
@@ -268,15 +293,10 @@ if(NOT crowSocketSource MATCHES "remote_endpoint\\(ec\\)")
         message(FATAL_ERROR "无法修复 Crow 1.2.0 的对端地址读取")
     # 【逐行批注】 结束构建条件块：endif()。
     endif()
-    # 【逐行批注】 执行文件或路径相关配置：file(WRITE "${crowSocketHeader}" "${crowSocketPatched}")。
-    file(WRITE "${crowSocketHeader}" "${crowSocketPatched}")
 # 【逐行批注】 结束构建条件块：endif()。
 endif()
-# 请求处理还会调用 address()；提前断开的连接不能让服务线程异常退出。
-# 【逐行批注】 执行文件或路径相关配置：file(READ "${crowSocketHeader}" crowSocketSource)。
-file(READ "${crowSocketHeader}" crowSocketSource)
-# 【逐行批注】 设置构建变量或源码列表：set(crowAddressPatched "${crowSocketSource}")。
-set(crowAddressPatched "${crowSocketSource}")
+# 请求处理还会调用 address()，两个补丁合并后再写入同一个头文件。
+set(crowAddressPatched "${crowSocketPatched}")
 # 【逐行批注】 执行 CMake 构建配置：string(REPLACE。
 string(REPLACE
     # 【逐行批注】 执行 CMake 构建配置：" return socket_.remote_endpoint().address().to_string();"。
@@ -305,36 +325,37 @@ if(NOT crowAddressPatched STREQUAL crowSocketSource)
     file(WRITE "${crowSocketHeader}" "${crowAddressPatched}")
 # 【逐行批注】 结束构建条件块：endif()。
 endif()
+if(WIN32 AND "${crow_SOURCE_DIR}" STREQUAL "${bundledCrowDir}")
+    gangyi_verify_dependency_cache("${bundledCrowDir}"
+        7726a1cdd3eb26465bf0fd96b9583eebb9c64240ade5669cddbd7c4643caed15)
+endif()
 # 【逐行批注】 根据构建条件选择配置：if(WIN32)。
 if(WIN32)
-    # 【逐行批注】 执行 CMake 构建配置：FetchContent_Declare(。
+    # 先声明默认 SDK 的完整校验值，保留调用方指定其他 SDK 版本的方式。
+    if(NOT DEFINED WEBVIEW_MSWEBVIEW2_VERSION OR WEBVIEW_MSWEBVIEW2_VERSION STREQUAL "1.0.1150.38")
+        cmake_policy(PUSH)
+        if(POLICY CMP0135)
+            cmake_policy(SET CMP0135 NEW)
+        endif()
+        FetchContent_Declare(microsoft_web_webview2
+            URL https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.1150.38/microsoft.web.webview2.1.0.1150.38.nupkg
+            URL_HASH SHA256=921c004bd1764b585496b2eb3eec0a59a9a98e698246f1d9a3f1c08d1d84ebd5
+        )
+        cmake_policy(POP)
+    endif()
+
+    # webview 0.12.0 对应的固定提交。
     FetchContent_Declare(
-        # 【逐行批注】 执行 CMake 构建配置：webview。
         webview
-        # 【逐行批注】 执行 CMake 构建配置：GIT_REPOSITORY https://github.com/webview/webview.git。
         GIT_REPOSITORY https://github.com/webview/webview.git
-        # 【逐行批注】 执行 CMake 构建配置：GIT_TAG 0.12.0。
-        GIT_TAG 0.12.0
-        # 【逐行批注】 执行 CMake 构建配置：GIT_SHALLOW TRUE。
-        GIT_SHALLOW TRUE
-    # 【逐行批注】 执行 CMake 构建配置：)。
+        GIT_TAG 3ab4b5d722438fc8a13e6ca830c5e2372d19a01d
     )
-    # 【逐行批注】 执行 CMake 构建配置：FetchContent_MakeAvailable(webview)。
     FetchContent_MakeAvailable(webview)
 # 【逐行批注】 结束构建条件块：endif()。
 endif()
 
 # SQLite：Windows 使用本地 amalgamation，Linux 使用系统库。
-# 【逐行批注】 根据构建条件选择配置：if(WIN32)。
-if(WIN32)
-    # 【逐行批注】 设置构建变量或源码列表：set(SQLITE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite)。
-    set(SQLITE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite)
-    # 【逐行批注】 执行文件或路径相关配置：file(GLOB SQLITE_AMALG_DIR ${SQLITE_SRC}/sqlite-amalgamation-*)。
-    file(GLOB SQLITE_AMALG_DIR ${SQLITE_SRC}/sqlite-amalgamation-*)
-# 【逐行批注】 结束构建条件块：endif()。
-endif()
-# 【逐行批注】 根据构建条件选择配置：if(WIN32 AND SQLITE_AMALG_DIR AND EXISTS ${SQLITE_AMALG_DIR}/sqlite3.c)。
-if(WIN32 AND SQLITE_AMALG_DIR AND EXISTS ${SQLITE_AMALG_DIR}/sqlite3.c)
+if(WIN32 AND EXISTS "${SQLITE_AMALG_DIR}/sqlite3.c")
     # 【逐行批注】 声明库目标：add_library(sqlite3_amalgamation STATIC ${SQLITE_AMALG_DIR}/sqlite3.c)。
     add_library(sqlite3_amalgamation STATIC ${SQLITE_AMALG_DIR}/sqlite3.c)
     # 【逐行批注】 为构建目标设置头文件路径：target_include_directories(sqlite3_amalgamation PUBLIC ${SQLITE_AMALG_DIR})。
@@ -350,16 +371,7 @@ else()
 # 【逐行批注】 结束构建条件块：endif()。
 endif()
 # CURL：Windows 使用本地 MinGW 开发包，Linux 使用系统库。
-# 【逐行批注】 根据构建条件选择配置：if(WIN32)。
-if(WIN32)
-    # 【逐行批注】 设置构建变量或源码列表：set(CURL_DEV_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/curl)。
-    set(CURL_DEV_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/curl)
-    # 【逐行批注】 执行文件或路径相关配置：file(GLOB CURL_MINGW_DIR ${CURL_DEV_DIR}/curl-*-win64-mingw)。
-    file(GLOB CURL_MINGW_DIR ${CURL_DEV_DIR}/curl-*-win64-mingw)
-# 【逐行批注】 结束构建条件块：endif()。
-endif()
-# 【逐行批注】 根据构建条件选择配置：if(WIN32 AND CURL_MINGW_DIR AND EXISTS ${CURL_MINGW_DIR}/include/curl/curl.h)。
-if(WIN32 AND CURL_MINGW_DIR AND EXISTS ${CURL_MINGW_DIR}/include/curl/curl.h)
+if(WIN32 AND EXISTS "${CURL_MINGW_DIR}/include/curl/curl.h")
     # 【逐行批注】 设置构建变量或源码列表：set(GANGYI_CURL_INCLUDE ${CURL_MINGW_DIR}/include)。
     set(GANGYI_CURL_INCLUDE ${CURL_MINGW_DIR}/include)
     # 官方 Windows 包的 libcurl DLL 已静态包含传输层依赖，这里只链接导入库。
@@ -379,7 +391,7 @@ else()
 endif()
 
 # 【逐行批注】 声明可执行程序目标：add_executable(gangyiAI src/my_ai_pages.cpp src/main.cpp src/db.cpp src/ai_client.cpp src…。
-add_executable(gangyiAI src/my_ai_pages.cpp src/main.cpp src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/json_fix.cpp src/plan_generator.cpp src/page_renderer.cpp
+add_executable(gangyiAI src/my_ai_pages.cpp src/main.cpp src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/structured_reply.cpp src/plan_generator.cpp src/page_renderer.cpp
     # 【逐行批注】 执行 CMake 构建配置：src/plan_cache.cpp src/plan_adapter.cpp src/search_client.cpp src/quality_gate.cpp src/co…。
     src/plan_cache.cpp src/plan_adapter.cpp src/search_client.cpp src/quality_gate.cpp src/course_service.cpp
     # 【逐行批注】 执行 CMake 构建配置：src/progress_service.cpp src/profile_service.cpp src/phase_generator.cpp src/ask_generato…。
@@ -502,6 +514,12 @@ else()
 endif()
 # 【逐行批注】 根据构建条件选择配置：if(BUILD_TESTING)。
 if(BUILD_TESTING)
+    # 测试在 Release 下也必须执行断言，部分测试用断言同时核对操作返回值。
+    # 产品目标已在上方定义，以下选项只影响后续测试目标。
+    add_compile_options(
+        "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/UNDEBUG>"
+        "$<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>:-UNDEBUG>"
+    )
     add_executable(model-evidence-tests tests/model_evidence_log_tests.cpp)
     target_include_directories(model-evidence-tests PRIVATE include)
     target_link_libraries(model-evidence-tests PRIVATE nlohmann_json::nlohmann_json)
@@ -511,9 +529,43 @@ if(BUILD_TESTING)
     target_link_libraries(review-interval-tests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME review-interval COMMAND review-interval-tests)
     add_executable(interactive-labs-tests tests/interactive_labs_tests.cpp)
-    target_include_directories(interactive-labs-tests PRIVATE include)
+    target_include_directories(interactive-labs-tests PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(interactive-labs-tests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME interactive-labs COMMAND interactive-labs-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/interactive-labs-v1.json")
+    add_executable(interactive-ecology-tests tests/interactive_ecology_tests.cpp)
+    target_include_directories(interactive-ecology-tests PRIVATE include)
+    target_link_libraries(interactive-ecology-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME interactive-ecology COMMAND interactive-ecology-tests)
+
+    add_executable(interactive-forces-tests tests/interactive_forces_tests.cpp)
+    add_executable(generated-interaction-tests tests/generated_interaction_tests.cpp)
+    target_include_directories(generated-interaction-tests PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(generated-interaction-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME generated-interaction COMMAND generated-interaction-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/generated_interaction_programs.json")
+    target_include_directories(interactive-forces-tests PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(interactive-forces-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME interactive-forces COMMAND interactive-forces-tests)
+
+    add_executable(interactive-energy-tests tests/interactive_energy_tests.cpp)
+    target_include_directories(interactive-energy-tests PRIVATE include)
+    target_link_libraries(interactive-energy-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME interactive-energy COMMAND interactive-energy-tests)
+    add_executable(interactive-lewis-tests tests/interactive_lewis_tests.cpp)
+    target_include_directories(interactive-lewis-tests PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(interactive-lewis-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME interactive-lewis COMMAND interactive-lewis-tests)
+    add_executable(interactive-cloze-tests tests/interactive_cloze_tests.cpp)
+    target_include_directories(interactive-cloze-tests PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(interactive-cloze-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME interactive-cloze COMMAND interactive-cloze-tests)
+    add_executable(interactive-circulation-tests tests/interactive_circulation_tests.cpp)
+    target_include_directories(interactive-circulation-tests PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(interactive-circulation-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME interactive-circulation COMMAND interactive-circulation-tests)
+    add_executable(interactive-map-tests tests/interactive_map_tests.cpp)
+    target_include_directories(interactive-map-tests PRIVATE include)
+    target_link_libraries(interactive-map-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME interactive-map COMMAND interactive-map-tests)
     add_executable(teaching-policy-tests tests/teaching_policy_tests.cpp)
     target_include_directories(teaching-policy-tests PRIVATE include)
     target_link_libraries(teaching-policy-tests PRIVATE gangyi-teaching-prompts nlohmann_json::nlohmann_json)
@@ -534,8 +586,8 @@ if(BUILD_TESTING)
 
     # 【逐行批注】 声明可执行程序目标：add_executable(next-lesson-tests tests/next_lesson_tests.cpp src/learning_generator.cpp。
     add_executable(next-lesson-tests tests/next_lesson_tests.cpp src/learning_generator.cpp
-        # 【逐行批注】 执行 CMake 构建配置：src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp)。
-        src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp)
+        # 【逐行批注】 执行 CMake 构建配置：src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp)。
+        src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp)
     # 【逐行批注】 为构建目标设置头文件路径：target_include_directories(next-lesson-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include …。
     target_include_directories(next-lesson-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${GANGYI_CURL_INCLUDE})
     # 【逐行批注】 为构建目标链接依赖库：target_link_libraries(next-lesson-tests PRIVATE nlohmann_json::nlohmann_json ${GANGYI_CUR…。
@@ -554,8 +606,8 @@ if(BUILD_TESTING)
         add_executable(question-dialogue-tests tests/question_dialogue_tests.cpp src/learning_flow.cpp
             # 【逐行批注】 执行 CMake 构建配置：src/next_lesson.cpp src/classroom_service.cpp src/learning_generator.cpp src/profile_serv…。
             src/next_lesson.cpp src/classroom_service.cpp src/learning_generator.cpp src/profile_service.cpp
-            # 【逐行批注】 执行 CMake 构建配置：src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp s…。
-            src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp src/course_service.cpp src/progress_service.cpp)
+            # 【逐行批注】 执行 CMake 构建配置：src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp s…。
+            src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp src/course_service.cpp src/progress_service.cpp)
         # 【逐行批注】 为构建目标设置头文件路径：target_include_directories(question-dialogue-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/in…。
         target_include_directories(question-dialogue-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${GANGYI_CURL_INCLUDE})
         # 【逐行批注】 为构建目标链接依赖库：target_link_libraries(question-dialogue-tests PRIVATE nlohmann_json::nlohmann_json ${GANG…。
@@ -580,6 +632,15 @@ if(BUILD_TESTING)
     target_link_libraries(agent-stream-tests PRIVATE nlohmann_json::nlohmann_json)
     # 【逐行批注】 注册自动化测试：add_test(NAME agent-stream COMMAND agent-stream-tests)。
     add_test(NAME agent-stream COMMAND agent-stream-tests)
+
+    add_executable(crow-websocket-registry-tests tests/crow_websocket_registry_tests.cpp)
+    target_link_libraries(crow-websocket-registry-tests PRIVATE Crow::Crow)
+    if(MINGW)
+        target_link_libraries(crow-websocket-registry-tests PRIVATE ws2_32 mswsock)
+        target_link_options(crow-websocket-registry-tests PRIVATE -static-libgcc -static-libstdc++)
+    endif()
+    add_test(NAME crow-websocket-registry COMMAND crow-websocket-registry-tests)
+    set_tests_properties(crow-websocket-registry PROPERTIES TIMEOUT 30)
     # 【逐行批注】 声明可执行程序目标：add_executable(learning-agent-tests tests/learning_agent_tests.cpp src/deep_course.cpp sr…。
     add_executable(learning-agent-tests tests/learning_agent_tests.cpp src/deep_course.cpp src/learning_agent.cpp src/learning_library.cpp src/library_io.cpp src/independent_chat.cpp src/exam_explanation.cpp src/exam_sources.cpp
         # 【逐行批注】 执行 CMake 构建配置：src/agent_stream.cpp src/agent_preferences.cpp src/agent_lessons.cpp src/agent_profiles.c…。
@@ -587,7 +648,7 @@ if(BUILD_TESTING)
         # 【逐行批注】 执行 CMake 构建配置：src/learning_flow.cpp src/next_lesson.cpp src/classroom_service.cpp src/learning_generato…。
         src/learning_flow.cpp src/next_lesson.cpp src/classroom_service.cpp src/learning_generator.cpp src/profile_service.cpp
         # 【逐行批注】 执行 CMake 构建配置：src/course_service.cpp src/progress_service.cpp src/db.cpp src/ai_client.cpp src/ai_activ…。
-        src/course_service.cpp src/progress_service.cpp src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp)
+        src/course_service.cpp src/progress_service.cpp src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp)
     # 【逐行批注】 为构建目标设置头文件路径：target_include_directories(learning-agent-tests PRIVATE include ${GANGYI_CURL_INCLUDE})。
     target_include_directories(learning-agent-tests PRIVATE include ${GANGYI_CURL_INCLUDE})
     target_link_libraries(learning-agent-tests PRIVATE gangyi-teaching-prompts)
@@ -603,11 +664,19 @@ if(BUILD_TESTING)
     endif()
     # 【逐行批注】 执行 CMake 构建配置：target_sources(learning-agent-tests PRIVATE tests/library_checks.cpp tests/deep_course_ch…。
     target_sources(learning-agent-tests PRIVATE tests/library_checks.cpp tests/deep_course_checks.cpp)
+    # 评测入口复用当前目标的产品对象，不链接增量构建目录遗留的旧对象。
+    get_target_property(TEACHING_EVAL_SOURCES learning-agent-tests SOURCES)
+    list(FILTER TEACHING_EVAL_SOURCES INCLUDE REGEX "^src/")
+    string(JOIN "\n" TEACHING_EVAL_SOURCE_LIST ${TEACHING_EVAL_SOURCES})
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/teaching-eval-sources.txt" CONTENT "${TEACHING_EVAL_SOURCE_LIST}\n")
     # 【逐行批注】 注册自动化测试：add_test(NAME deep-course COMMAND learning-agent-tests --deep-course-only)。
     add_test(NAME deep-course COMMAND learning-agent-tests --deep-course-only)
+    add_test(NAME generated-interaction-recovery COMMAND learning-agent-tests --generated-recovery-only)
     # 【逐行批注】 注册自动化测试：add_test(NAME learning-agent COMMAND learning-agent-tests)。
     add_test(NAME learning-agent COMMAND learning-agent-tests)
     add_test(NAME component-activity-agent COMMAND learning-agent-tests --component-activity-only)
+    add_test(NAME set-exercise-agent COMMAND learning-agent-tests --set-exercise-only)
+    add_test(NAME teaching-reply-recovery COMMAND learning-agent-tests --teaching-protocol-only)
     add_test(NAME exact-calculation-agent COMMAND learning-agent-tests --calculation-only)
     add_test(NAME learning-mastery-agent COMMAND learning-agent-tests --mastery-only)
     add_test(NAME teaching-preferences-agent COMMAND learning-agent-tests --teaching-preferences-only)
@@ -641,8 +710,8 @@ if(BUILD_TESTING)
     set_tests_properties(http-lifetime PROPERTIES TIMEOUT 20)
     # 【逐行批注】 声明可执行程序目标：add_executable(ai-client-tests tests/ai_client_tests.cpp src/ai_client.cpp src/ai_activit…。
     add_executable(ai-client-tests tests/ai_client_tests.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/ask_generator.cpp
-        # 【逐行批注】 执行 CMake 构建配置：src/json_fix.cpp src/plan_generator.cpp)。
-        src/json_fix.cpp src/plan_generator.cpp)
+        # 【逐行批注】 执行 CMake 构建配置：src/structured_reply.cpp src/plan_generator.cpp)。
+        src/structured_reply.cpp src/plan_generator.cpp)
     # 【逐行批注】 为构建目标设置头文件路径：target_include_directories(ai-client-tests PRIVATE。
     target_include_directories(ai-client-tests PRIVATE
         # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/include。
@@ -680,7 +749,7 @@ if(BUILD_TESTING)
     # 【逐行批注】 声明可执行程序目标：add_executable(ai-content-generation-tests tests/ai_content_generation_tests.cpp。
     add_executable(ai-content-generation-tests tests/ai_content_generation_tests.cpp
         # 【逐行批注】 执行 CMake 构建配置：src/learning_generator.cpp src/phase_generator.cpp src/ai_client.cpp src/ai_activity.cpp …。
-        src/learning_generator.cpp src/phase_generator.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp)
+        src/learning_generator.cpp src/phase_generator.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp)
     # 【逐行批注】 为构建目标设置头文件路径：target_include_directories(ai-content-generation-tests PRIVATE。
     target_include_directories(ai-content-generation-tests PRIVATE
         # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/include。
@@ -719,7 +788,7 @@ if(BUILD_TESTING)
     add_test(NAME course-deletion COMMAND course-deletion-tests)
 
     # 【逐行批注】 声明可执行程序目标：add_executable(profile-service-tests tests/profile_service_tests.cpp src/db.cpp src/profi…。
-    add_executable(profile-service-tests tests/profile_service_tests.cpp src/db.cpp src/profile_service.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp)
+    add_executable(profile-service-tests tests/profile_service_tests.cpp src/db.cpp src/profile_service.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp)
     # 【逐行批注】 为构建目标设置头文件路径：target_include_directories(profile-service-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/incl…。
     target_include_directories(profile-service-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${GANGYI_CURL_INCLUDE})
     # 【逐行批注】 为构建目标链接依赖库：target_link_libraries(profile-service-tests PRIVATE nlohmann_json::nlohmann_json ${GANGYI…。
@@ -744,8 +813,8 @@ if(BUILD_TESTING)
 
     # 【逐行批注】 声明可执行程序目标：add_executable(classroom-service-tests tests/classroom_service_tests.cpp src/classroom_se…。
     add_executable(classroom-service-tests tests/classroom_service_tests.cpp src/classroom_service.cpp
-        # 【逐行批注】 执行 CMake 构建配置：src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp s…。
-        src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp src/course_service.cpp
+        # 【逐行批注】 执行 CMake 构建配置：src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp s…。
+        src/db.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp src/course_service.cpp
         # 【逐行批注】 执行 CMake 构建配置：src/next_lesson.cpp src/learning_flow.cpp src/learning_generator.cpp src/profile_service.…。
         src/next_lesson.cpp src/learning_flow.cpp src/learning_generator.cpp src/profile_service.cpp src/progress_service.cpp)
     # 【逐行批注】 为构建目标设置头文件路径：target_include_directories(classroom-service-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/in…。
@@ -792,6 +861,25 @@ if(BUILD_TESTING)
     target_link_libraries(database-atomic-tests PRIVATE nlohmann_json::nlohmann_json ${GANGYI_SQLITE_LIB})
     # 【逐行批注】 注册自动化测试：add_test(NAME database-atomic COMMAND database-atomic-tests)。
     add_test(NAME database-atomic COMMAND database-atomic-tests)
+    add_executable(db-interaction-lookup-tests tests/db_interaction_lookup_tests.cpp src/db.cpp)
+    target_include_directories(db-interaction-lookup-tests PRIVATE include)
+    target_link_libraries(db-interaction-lookup-tests PRIVATE nlohmann_json::nlohmann_json ${GANGYI_SQLITE_LIB})
+    add_test(NAME db-interaction-lookup COMMAND db-interaction-lookup-tests)
+    add_executable(component-activity-page-tests tests/component_activity_page_tests.cpp)
+    target_include_directories(component-activity-page-tests PRIVATE include)
+    target_link_libraries(component-activity-page-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME component-activity-page COMMAND component-activity-page-tests)
+    add_executable(stream-cadence-metrics-tests tests/stream_cadence_metrics_tests.cpp)
+    target_include_directories(stream-cadence-metrics-tests PRIVATE include)
+    target_link_libraries(stream-cadence-metrics-tests PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME stream-cadence-metrics COMMAND stream-cadence-metrics-tests)
+    add_executable(stream-cadence-client-probe tests/stream_cadence_client_probe.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp)
+    target_include_directories(stream-cadence-client-probe PRIVATE include ${GANGYI_CURL_INCLUDE})
+    target_link_libraries(stream-cadence-client-probe PRIVATE nlohmann_json::nlohmann_json ${GANGYI_CURL_LINK} ${GANGYI_SQLITE_LIB} Threads::Threads)
+    if(WIN32)
+        target_compile_definitions(stream-cadence-client-probe PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+        target_link_libraries(stream-cadence-client-probe PRIVATE ws2_32)
+    endif()
     add_executable(exam-explanation-service-tests tests/exam_explanation_service_tests.cpp src/exam_explanation.cpp src/exam_sources.cpp src/library_io.cpp src/search_client.cpp src/db.cpp)
     target_include_directories(exam-explanation-service-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${GANGYI_CURL_INCLUDE})
     target_link_libraries(exam-explanation-service-tests PRIVATE nlohmann_json::nlohmann_json ${GANGYI_SQLITE_LIB} ${GANGYI_CURL_LINK} Threads::Threads)
@@ -822,7 +910,10 @@ if(BUILD_TESTING)
     find_program(GANGYI_NODE_EXECUTABLE NAMES node)
     # 【逐行批注】 根据构建条件选择配置：if(GANGYI_NODE_EXECUTABLE)。
     if(GANGYI_NODE_EXECUTABLE)
-        add_test(NAME interactive-labs-js COMMAND ${GANGYI_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_labs_tests.cjs)
+        add_test(NAME generated-interaction-js COMMAND ${CMAKE_COMMAND} -E env
+            "GANGYI_GENERATED_DRIVER=$<TARGET_FILE:generated-interaction-tests>"
+            ${GANGYI_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/generated_interaction_tests.cjs)
+        add_test(NAME interactive-labs-js COMMAND ${GANGYI_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_labs_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_wave_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_periodic_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_map_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_circulation_tests.cjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_cloze_tests.cjs)
         # 【逐行批注】 注册自动化测试：add_test(NAME chat-links COMMAND ${GANGYI_NODE_EXECUTABLE}。
         add_test(NAME chat-links COMMAND ${GANGYI_NODE_EXECUTABLE}
             # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/tests/chat_link_tests.cjs)。
@@ -844,6 +935,8 @@ if(BUILD_TESTING)
         add_test(NAME agent-watch COMMAND ${GANGYI_NODE_EXECUTABLE}
             # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/tests/agent_watch_tests.cjs)。
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/agent_watch_tests.cjs)
+        add_test(NAME exposure-queue COMMAND ${GANGYI_NODE_EXECUTABLE}
+            --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/exposure_queue_tests.cjs)
         # 【逐行批注】 注册自动化测试：add_test(NAME agent-status-panel COMMAND ${GANGYI_NODE_EXECUTABLE}。
         add_test(NAME agent-status-panel COMMAND ${GANGYI_NODE_EXECUTABLE}
             # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/tests/agent_status_panel_tests.cjs)。
@@ -864,6 +957,20 @@ if(BUILD_TESTING)
     endif()
     # 【逐行批注】 根据构建条件选择配置：if(Python3_Interpreter_FOUND)。
     if(Python3_Interpreter_FOUND)
+        add_test(NAME stream-cadence-diagnostics COMMAND ${Python3_EXECUTABLE} -B -X utf8
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/stream_cadence_diagnostics_smoke.py $<TARGET_FILE:stream-cadence-client-probe>)
+        set_tests_properties(stream-cadence-diagnostics PROPERTIES TIMEOUT 120)
+        add_test(NAME cloze-example-build COMMAND ${Python3_EXECUTABLE} -B -X utf8
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/cloze_example_build_tests.py)
+        add_test(NAME circulation-data-build COMMAND ${Python3_EXECUTABLE} -B -X utf8
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/circulation_data_build_tests.py)
+        add_test(NAME geography-assets COMMAND ${Python3_EXECUTABLE} -B -X utf8
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/geography_assets_tests.py)
+        add_test(NAME teaching-prompt-build COMMAND ${Python3_EXECUTABLE} -B -X utf8
+                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/teaching_prompt_build_tests.py")
+        set_tests_properties(teaching-prompt-build PROPERTIES TIMEOUT 90)
+        add_test(NAME periodic-data-build COMMAND ${Python3_EXECUTABLE} -B -X utf8
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/periodic_data_build_tests.py -v)
         # 开发评测测试不进入源码交付包；原生入口由独立构建脚本刷新。
         add_test(NAME tutor-experiment COMMAND ${Python3_EXECUTABLE} -B -X utf8
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/tutor_experiment_tests.py -v)
@@ -878,6 +985,8 @@ if(BUILD_TESTING)
         endif()
         add_test(NAME tutor-benchmark COMMAND ${Python3_EXECUTABLE} -B -X utf8
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/tutor_benchmark_tests.py -v)
+        add_test(NAME tutor-native-human-review COMMAND ${Python3_EXECUTABLE} -B -X utf8
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/native_human_review_tests.py -v)
         add_test(NAME tutor-component-scenes COMMAND ${Python3_EXECUTABLE} -B -X utf8
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/tutor_component_scenes_tests.py -v)
         # 【逐行批注】 注册自动化测试：add_test(NAME release-publish COMMAND ${Python3_EXECUTABLE} -B -X utf8。
@@ -941,6 +1050,8 @@ if(BUILD_TESTING)
         add_test(NAME learning-agent-api COMMAND ${Python3_EXECUTABLE}
             # 【逐行批注】 执行 CMake 构建配置：${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_agent_api_smoke.py $<TARGET_FILE:gangyiAI>)。
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_agent_api_smoke.py $<TARGET_FILE:gangyiAI>)
+        # 单项等待必须先于整个 CI 超时，保留失败阶段和服务日志。
+        set_tests_properties(learning-agent-api PROPERTIES TIMEOUT 1200)
         add_test(NAME learning-agent-recovery COMMAND ${Python3_EXECUTABLE} -X utf8
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/learning_agent_recovery_smoke.py $<TARGET_FILE:gangyiAI>)
         set_tests_properties(learning-agent-recovery PROPERTIES TIMEOUT 180)
@@ -1001,7 +1112,7 @@ endif()
 # 【逐行批注】 根据构建条件选择配置：if(BUILD_TESTING)。
 if(BUILD_TESTING)
   # 【逐行批注】 声明可执行程序目标：add_executable(my-ai-tests tests/my_ai_tests.cpp src/my_ai.cpp src/db.cpp src/course_serv…。
-  add_executable(my-ai-tests tests/my_ai_tests.cpp src/my_ai.cpp src/db.cpp src/course_service.cpp src/profile_service.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/json_fix.cpp)
+  add_executable(my-ai-tests tests/my_ai_tests.cpp src/my_ai.cpp src/db.cpp src/course_service.cpp src/profile_service.cpp src/ai_client.cpp src/ai_activity.cpp src/search_client.cpp src/structured_reply.cpp)
   # 【逐行批注】 为构建目标设置头文件路径：target_include_directories(my-ai-tests PRIVATE include ${GANGYI_CURL_INCLUDE})。
   target_include_directories(my-ai-tests PRIVATE include ${GANGYI_CURL_INCLUDE})
   # 【逐行批注】 为构建目标链接依赖库：target_link_libraries(my-ai-tests PRIVATE nlohmann_json::nlohmann_json ${GANGYI_SQLITE_LI…。

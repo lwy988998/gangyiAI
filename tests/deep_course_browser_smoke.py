@@ -542,7 +542,7 @@ def run(output):
             # 【逐行批注】 计算右侧结果并赋给 tab.locator('#dc-chat-scroll a[href，更新脚本状态。
             tab.locator('#dc-chat-scroll a[href="https://example.com/source"]').wait_for()
             # 【逐行批注】 计算右侧结果并赋给 tab.locator('[data-action，更新脚本状态。
-            tab.locator('[data-action=close-chat]').click()
+            tab.locator('#dc-answer-panel [data-action=close-chat]').click()
             # 【逐行批注】 计算右侧结果并赋给 tab.locator('[data-question-id，更新脚本状态。
             tab.locator('[data-question-id="question-one"] input[value="0"]').check()
             # 【逐行批注】 计算右侧结果并赋给 tab.locator('[data-question-id，更新脚本状态。
@@ -587,16 +587,16 @@ def run(output):
             assert not tab.locator('#dc-outline-dialog').is_visible()
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-chat-toggle').click()。
             tab.locator('#dc-chat-toggle').click()
-            # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-chat-dialog').is_visible()。
-            assert tab.locator('#dc-chat-dialog').is_visible()
+            # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-answer-panel').is_visible()。
+            assert tab.locator('#dc-answer-panel').is_visible()
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-chat-input').is_visible()。
             assert tab.locator('#dc-chat-input').is_visible()
             # 【逐行批注】 计算右侧结果并赋给 tab.screenshot(path，更新脚本状态。
             tab.screenshot(path=str(output / 'deep-course-390-chat.png'), full_page=True)
             # 【逐行批注】 执行当前 Python 语句：tab.keyboard.press('Escape')。
             tab.keyboard.press('Escape')
-            # 【逐行批注】 校验关键条件，测试失败时立即报错：assert not tab.locator('#dc-chat-dialog').is_visible()。
-            assert not tab.locator('#dc-chat-dialog').is_visible()
+            # 【逐行批注】 校验关键条件，测试失败时立即报错：assert not tab.locator('#dc-answer-panel').is_visible()。
+            assert not tab.locator('#dc-answer-panel').is_visible()
 
             # 备课任务尚未创建课时时切换到其它知识点，再返回必须重新绑定同一任务。
             # 【逐行批注】 执行当前 Python 语句：tab.set_viewport_size({'width': 1280, 'height': 720})。
@@ -985,8 +985,8 @@ def run(output):
             tab.goto(f'http://127.0.0.1:{server.server_port}/deep?lessonId=long-fixture-lesson')
             # 【逐行批注】 计算右侧结果并赋给 tab.add_style_tag(url，更新脚本状态。
             tab.add_style_tag(url='/clarity.css')
-            # 【逐行批注】 执行当前 Python 语句：tab.locator('.dc-lecture-section').wait_for()。
-            tab.locator('.dc-lecture-section').wait_for()
+            # 长页同时含讲义与小结分节，明确等待讲义原节，避免多元素歧义。
+            tab.locator('.dc-lecture-section[data-section-id="lecture-one"]').wait_for()
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert not tab.locator('#dc-slide-navigation').is_visible()。
             assert not tab.locator('#dc-slide-navigation').is_visible()
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-tab-slides').click()。
@@ -1038,7 +1038,8 @@ def run(output):
                 # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('.dc-slide h2').inner_text() == '用定义说明'。
                 assert tab.locator('.dc-slide h2').inner_text() == '用定义说明'
                 # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.evaluate("document.activeElement.id === 'dc-slide-next' && document.…。
-                assert tab.evaluate("document.activeElement.id === 'dc-slide-next' && document.getElementById('dc-reading').scrollTop === 0")
+                paging_position = tab.evaluate("({focus:document.activeElement.id,scrollTop:document.getElementById('dc-reading').scrollTop})")
+                assert paging_position['focus'] == 'dc-slide-next' and paging_position['scrollTop'] == 0, paging_position
                 # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-slide-next').click()。
                 tab.locator('#dc-slide-next').click()
                 # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-slide-count').inner_text() == '3 / 3' and tab.locator('…。

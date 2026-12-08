@@ -178,12 +178,15 @@ $cmakeArgs = @('-S', $repoRoot, '-B', $buildDir, '-G', $Generator, '-DCMAKE_BUIL
 # 开发仓库继续跑完整回归；纯源码交付包不携带测试，不将“未执行”写成“通过”。
 $hasDevelopmentTests = Test-Path -LiteralPath (Join-Path $repoRoot 'tests\learning_agent_tests.cpp')
 $cmakeArgs += "-DBUILD_TESTING=$(if ($hasDevelopmentTests) { 'ON' } else { 'OFF' })"
-# 【逐行批注】 执行命令并将结果保存到 $curlCa。
-$curlCa = Get-ChildItem -LiteralPath (Join-Path $thirdParty 'curl') -Filter 'curl-ca-bundle.crt' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-# 【逐行批注】 判断条件 ($curlCa) { $cmakeArgs += "-DCMAKE_TLS_CAINFO=$($curlCa.FullName…，成立时执行对应流程。
-if ($curlCa) { $cmakeArgs += "-DCMAKE_TLS_CAINFO=$($curlCa.FullName.Replace('\', '/'))" }
+# 与 CMake 选定的固定 curl 缓存使用同一份 CA 文件，不从其他版本目录选取。
+$curlCa = Join-Path $thirdParty 'curl/curl-8.22.0_1-win64-mingw/bin/curl-ca-bundle.crt'
+if (Test-Path -LiteralPath $curlCa -PathType Leaf) {
+    $cmakeArgs += "-DCMAKE_TLS_CAINFO=$($curlCa.Replace('\', '/'))"
+}
 # 【逐行批注】 判断条件 (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'third_party\…，成立时执行对应流程。
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'third_party\pdfium-8100\bin\pdfium.dll'))) { & (Join-Path $PSScriptRoot 'setup_library_dependencies.ps1') }
+# 现有缓存同样必须核对头文件、导入库、DLL和通知，不能仅检查文件存在。
+& (Join-Path $PSScriptRoot 'verify_pdfium_dependency.ps1') -DependencyRoot (Join-Path $repoRoot 'third_party\pdfium-8100')
 # 【逐行批注】 执行命令并将结果保存到 $myAIPreviewMode。
 $myAIPreviewMode = if ($Preview) { "ON" } else { "OFF" }
 # 【逐行批注】 执行命令并将结果保存到 $cmakeArgs +。
@@ -282,19 +285,14 @@ if (Test-Path -LiteralPath $caBundle) { Copy-Item -LiteralPath $caBundle -Destin
 $publicDist = Join-Path $distDir 'public'
 # 【逐行批注】 执行当前 PowerShell 构建或测试命令：New-Item -ItemType Directory -Force -Path $publicDist | Out-Null。
 New-Item -ItemType Directory -Force -Path $publicDist | Out-Null
-# 【逐行批注】 逐个处理集合中的元素：foreach ($asset in @('clarity.css', 'clarity.js', 'deep-course.css', 'deep-cour…。
-foreach ($asset in @('exam-import.css', 'exam-import.js', 'exam-page.css', 'exam-page.js', 'exam-rich-output.css', 'exam-rich-output.js', 'clarity.css', 'clarity.js', 'workspace.css', 'workspace.js', 'deep-course.css', 'deep-course.js', 'interactive-learning.js', 'interactive-subjects.js', 'interactive-vectors.js', 'interactive-equations.js', 'interactive-statistics.js', 'interactive-labs.js', 'interactive-labs.html', 'interactive-labs-page.js', 'interactive-labs-page.css', 'library.css', 'library.js', 'my-ai.css', 'my-ai.js', 'my-ai-study.js', 'styles.css', 'plan.css', 'dark.css', 'dark.js', 'app-layout.css', 'app-layout.js', 'profile-radar.js', 'profile-radar.css', 'startup.css', 'startup.js', 'ask.js', 'classroom.js', 'classroom.css', 'learning-flow.js', 'learning-flow.css', 'study-intent.js', 'learning-agent.js', 'agent-trace.css', 'agent-trace.js', 'agent-shell.js', 'agent-classroom.html', 'agent-classroom.js', 'agent-classroom.css', 'agent-prepare.html', 'agent-prepare.js', 'chat-render.js', 'user-center.js', 'school-logo.png', 'campus-background.jpg')) {
-    # 【逐行批注】 执行当前 PowerShell 构建或测试命令：Copy-Item -LiteralPath (Join-Path $repoRoot "public\$asset") -Destination $publicDist。
-    Copy-Item -LiteralPath (Join-Path $repoRoot "public\$asset") -Destination $publicDist
-# 【逐行批注】 开始或结束当前脚本代码块。
-}
-# 公式渲染引擎随包发布：断网也能显示数学公式。
-# 【逐行批注】 执行当前 PowerShell 构建或测试命令：Copy-Item -LiteralPath (Join-Path $repoRoot 'public\vendor') -Destination $publicDist -Re…。
-Copy-Item -LiteralPath (Join-Path $repoRoot 'public\vendor') -Destination $publicDist -Recurse -Force
+# 产品资源由源目录统一同步，含新组件、第三方离线资源与逐文件摘要。
+& (Join-Path $PSScriptRoot 'copy_public_assets.ps1') -SourceDir (Join-Path $repoRoot 'public') -DistDir $distDir
+# 依赖通知属于交付文件；缺失或内容与归档不符时停止打包。
+& (Join-Path $PSScriptRoot 'copy_third_party_notices.ps1') -DistDir $distDir -CompilerPath $compiler
 # 【逐行批注】 执行命令并将结果保存到 $requiredFiles。
 $requiredFiles = @(
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'gangyiAI.exe', 'gangyiAI-launcher.exe', 'gangyiAI-source-reader.exe', 'pdfium.dll', 'pub…。
-    'gangyiAI.exe', 'gangyiAI-launcher.exe', 'gangyiAI-source-reader.exe', 'pdfium.dll', 'public\library.js', 'public\library.css', 'libcurl-x64.dll',
+    'public-assets-manifest.json', 'gangyiAI.exe', 'gangyiAI-launcher.exe', 'gangyiAI-source-reader.exe', 'pdfium.dll', 'public\library.js', 'public\library.css', 'libcurl-x64.dll',
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll',。
     'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll',
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'public\clarity.css', 'public\clarity.js', 'public\deep-course.css', 'public\deep-course.…。
@@ -302,13 +300,15 @@ $requiredFiles = @(
     'public\clarity.css', 'public\clarity.js', 'public\deep-course.css', 'public\deep-course.js', 'public\study-intent.js',
     'public\workspace.css', 'public\workspace.js',
     # 缺失交互引擎时阻止打包，避免安装后只剩静态讲义。
-    'public\interactive-learning.js', 'public\interactive-subjects.js', 'public\interactive-vectors.js', 'public\interactive-equations.js', 'public\interactive-statistics.js', 'public\interactive-labs.js', 'public\vendor\jsxgraph\jsxgraphcore.js', 'public\vendor\jsxgraph\LICENSE.MIT',
+    'public\interactive-learning.js', 'public\interactive-subjects.js', 'public\interactive-vectors.js', 'public\interactive-equations.js', 'public\interactive-statistics.js', 'public\interactive-geometry.js', 'public\interactive-waves.js', 'public\periodic-elements-data.js', 'public\interactive-elements.js', 'public\interactive-elements.css', 'public\interactive-labs.js', 'public\vendor\jsxgraph\jsxgraphcore.js', 'public\vendor\jsxgraph\LICENSE.MIT',
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'public\my-ai.css', 'public\my-ai.js', 'public\my-ai-study.js', 'public\vendor\echarts\ec…。
     'public\my-ai.css', 'public\my-ai.js', 'public\my-ai-study.js', 'public\vendor\echarts\echarts.min.js', 'public\styles.css', 'public\dark.css', 'public\dark.js', 'public\startup.css', 'public\startup.js', 'public\ask.js',
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'public\app-layout.js', 'public\app-layout.css', 'public\profile-radar.js', 'public\profi…。
     'public\app-layout.js', 'public\app-layout.css', 'public\profile-radar.js', 'public\profile-radar.css', 'public\classroom.js', 'public\classroom.css', 'public\learning-flow.js', 'public\learning-flow.css', 'public\learning-agent.js', 'public\agent-shell.js', 'public\agent-classroom.html', 'public\agent-classroom.js', 'public\agent-classroom.css', 'public\agent-prepare.html', 'public\agent-prepare.js', 'public\chat-render.js', 'public\user-center.js',
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'public\vendor\katex\katex.min.js', 'public\vendor\katex\katex.min.css',。
     'public\vendor\katex\katex.min.js', 'public\vendor\katex\katex.min.css',
+    'public\vendor\katex\LICENSE', 'public\vendor\katex\SOURCE.json',
+    'licenses\notices-manifest.json', 'licenses\dependency-inventory.json',
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'public\vendor\katex\fonts\KaTeX_Main-Regular.woff2',。
     'public\vendor\katex\fonts\KaTeX_Main-Regular.woff2',
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'public\school-logo.png', 'public\campus-background.jpg'。

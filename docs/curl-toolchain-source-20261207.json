@@ -1,0 +1,203 @@
+{
+  "schema": "gangyi-curl-toolchain-collection-v1",
+  "assets": [
+    {
+      "name": "llvm-mingw-20260826-ucrt-ubuntu-22.04-x86_64.tar.xz",
+      "bytes": 83880560,
+      "sha256": "cee8d2ce3da5145ce4dc882e70d0b0719a783d53a99752c60948fc0659975a65",
+      "upstreamUrl": "https://github.com/mstorsjo/llvm-mingw/releases/download/20260826/llvm-mingw-20260826-ucrt-ubuntu-22.04-x86_64.tar.xz",
+      "assetId": 531241525,
+      "officialReleaseDigestVerified": true,
+      "localSignatureVerified": false
+    },
+    {
+      "name": "llvm-project-23.1.0.src.tar.xz",
+      "bytes": 179140728,
+      "sha256": "ab1f0e3ec52448c33e8782eaf0422504b87c7b016b22514653ee0d8fcee479ff",
+      "upstreamUrl": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.0/llvm-project-23.1.0.src.tar.xz",
+      "assetId": 530633327,
+      "officialReleaseDigestVerified": true,
+      "localSignatureVerified": false
+    }
+  ],
+  "gitSources": [
+    {
+      "component": "llvm-mingw",
+      "repository": "https://github.com/mstorsjo/llvm-mingw.git",
+      "commit": "14614551fb5fc0f725933e4959c75c06d347acfa",
+      "tree": "c622c93fb94c69c1e109b33cee98bcdfff6dff51",
+      "gitObjectIntegrityVerified": true,
+      "archive": "llvm-mingw-1461455-source.tar",
+      "archiveBytes": 471040,
+      "archiveSha256": "035e2d5d64b02d95a61144509420c5e48a5daf68ac7596d991b4cb6d072f9f02",
+      "sourceArchiveAcquired": true
+    },
+    {
+      "component": "mingw-w64",
+      "repository": "https://github.com/mingw-w64/mingw-w64.git",
+      "commit": "a3d708261d5ba659205067cb82cae36e7ae8bbb0",
+      "tree": "cec0e5bf3467021a2a5cfa291c037922aaf61a72",
+      "gitObjectIntegrityVerified": true,
+      "archive": "mingw-w64-a3d7082-source.tar",
+      "archiveBytes": 142929920,
+      "archiveSha256": "aaac15775182f85844710c1674636124b553c804173bf014826d75234622d290",
+      "sourceArchiveAcquired": true
+    }
+  ],
+  "builderFiles": [
+    {
+      "path": "build-llvm.sh",
+      "gitBlob": "830210fa12bebffc09aca219307d2c0f751c896a",
+      "sha256": "b7ad216e983f16d78842053db1ea538b08cffe054136a4d7564bfbfb6478653c",
+      "gitBlobVerified": true
+    },
+    {
+      "path": "build-mingw-w64.sh",
+      "gitBlob": "f4eb852e049ea435a936a8f5eba9c0269f199839",
+      "sha256": "912e692fc24a50749f63ae06fca0cad55686df6bd627ec890a5492c0cc751862",
+      "gitBlobVerified": true
+    },
+    {
+      "path": "build-all.sh",
+      "gitBlob": "9294ed078eca14d1cc1b6fbecc2a3d185d30c113",
+      "sha256": "6217aa0016aeeedeb06cc49f7135a052c5c04df05f7e6d1480fa40dda4654191",
+      "gitBlobVerified": true
+    },
+    {
+      "path": ".github/workflows/build.yml",
+      "gitBlob": "b0c1b6448542405e35b499b39e41113bc64b343e",
+      "sha256": "4f899b7571898f9b2c698c924b4f4914e896030279b8ecd452de5799342af94f",
+      "gitBlobVerified": true
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "gitBlob": "6db42f96394c24eee2c0c82660e5fa7161fbe10b",
+      "sha256": "4b9516575bfc3c45f68c5537b8a7058a1a9151c43da78f275d883d1ea819f682",
+      "gitBlobVerified": true
+    },
+    {
+      "path": ".github/workflows/store-version.sh",
+      "gitBlob": "7180c21c55c0b6899cfb2cd6c883f8a4c5f4bad8",
+      "sha256": "ef2e02a1cabb0ae1ff1a38564f3c2761c102e968c6d40217df82df7d4fcc6eac",
+      "gitBlobVerified": true
+    },
+    {
+      "path": "release.sh",
+      "gitBlob": "a08dacc2b102aa20ddbf8a194665a4ff0c134971",
+      "sha256": "5b9485e7c97c913a53095859fc972b9b01cd10a24e9512cd2a7f851959d5fe7c",
+      "gitBlobVerified": true
+    },
+    {
+      "path": "Dockerfile",
+      "gitBlob": "05237bc53a54477fb9cfad6de51d535e7750a2b4",
+      "sha256": "7b8264c3df5fc5f6e63982f71b06f8a93c86faca102397093c88f3cf87681b1a",
+      "gitBlobVerified": true
+    },
+    {
+      "path": "Dockerfile.toolchain",
+      "gitBlob": "ccb70973db52fbaa7ef9a53032c9fc628e3ac0d8",
+      "sha256": "cc5badc512b5aa43cfa7375c469ecb85a37d9f92467bac31e0d80a1f1d459f66",
+      "gitBlobVerified": true
+    }
+  ],
+  "builderFilesVerified": 9,
+  "upstreamBuildScriptsExecuted": false,
+  "downloadedProgramsExecuted": false,
+  "binaryReproduced": false,
+  "allDependencyFreezeComplete": false,
+  "paidModelRequests": 0,
+  "llvmSourceCommit": "ea7d852a70e8bdfaf601d6626a760f9771b2c4b4",
+  "llvmSourceTag": "llvmorg-23.1.0",
+  "llvmFixedFileChecks": [
+    {
+      "path": "cmake/Modules/LLVMVersion.cmake",
+      "bytes": 325,
+      "sha256": "2644590fcc382b727a85b55d6059bda5a5b9f2e4b75706b0f92dfe4339483d4f",
+      "gitBlob": "42daf82be2831ebb1e5ce590e12cef77716a9546",
+      "matchesPinnedGitBlob": true
+    },
+    {
+      "path": "clang/lib/Headers/__clang_cuda_runtime_wrapper.h",
+      "bytes": 18786,
+      "sha256": "6caeb75ad8b888bc93141b700608cf3581f334fc5cc0971e96e3f699e86ceb45",
+      "gitBlob": "29178bf0db8a1bff39fd3ddaf9bc0cf385f99325",
+      "matchesPinnedGitBlob": true
+    },
+    {
+      "path": "LICENSE.TXT",
+      "bytes": 15141,
+      "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+      "gitBlob": "fa6ac540007032cbd0ec772a1c72e6cb5527a4fe",
+      "matchesPinnedGitBlob": true
+    }
+  ],
+  "toolArchiveSelectedFileChecks": [
+    {
+      "path": "generic-w64-mingw32/include/_mingw_mac.h",
+      "bytes": 12934,
+      "sha256": "a23e0228c8b760492cd7e150221f75d1888fcb59eefaabf71b7296d903533eb1",
+      "sourcePath": "mingw-w64-headers/crt/_mingw_mac.h",
+      "originalBytesMatch": true
+    },
+    {
+      "path": "lib/clang/23/include/__clang_cuda_runtime_wrapper.h",
+      "bytes": 18786,
+      "sha256": "6caeb75ad8b888bc93141b700608cf3581f334fc5cc0971e96e3f699e86ceb45",
+      "sourcePath": "clang/lib/Headers/__clang_cuda_runtime_wrapper.h",
+      "originalBytesMatch": true
+    },
+    {
+      "path": "LICENSE.TXT",
+      "bytes": 15141,
+      "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+      "sourcePath": "LICENSE.TXT",
+      "originalBytesMatch": true
+    }
+  ],
+  "mingwSourceVersion": "15.0.0",
+  "mingwSourceVersionState": "alpha",
+  "toolchainSourceMaterialsAcquired": 3,
+  "fullLlvmArchiveMatchesGitExport": false,
+  "sameBuildRevisionDirectlyVerified": false,
+  "curlBuilderCommitVerified": false,
+  "sourceClosureComplete": false,
+  "actionsLogAttempts": [
+    {
+      "jobId": 98295171571,
+      "httpStatus": 410
+    },
+    {
+      "jobId": 98295173087,
+      "httpStatus": 410
+    },
+    {
+      "jobId": 98295174320,
+      "httpStatus": 410
+    },
+    {
+      "jobId": 98298662969,
+      "httpStatus": 410
+    }
+  ],
+  "observedDate": "2026-12-07",
+  "scope": "curl 8.22.0_1 Windows分发清单所指工具链的来源材料；不等于实际curl完整构建对应源码或统一依赖冻结",
+  "collectionScriptsLocation": "仅本机迁移证据目录，不打入产品",
+  "llvmMingwTag": {
+    "tag": "20260826",
+    "annotatedTagObject": "993b5219b769cc59cb9b48be56e5edfd9e5c6226",
+    "commit": "14614551fb5fc0f725933e4959c75c06d347acfa",
+    "tagSigned": false
+  },
+  "upstreamBuilds": {
+    "buildRun": 32955800518,
+    "event": "push",
+    "headSha": "14614551fb5fc0f725933e4959c75c06d347acfa",
+    "releaseRun": 33005671823,
+    "jobMetadataObserved": true,
+    "jobLogsAvailable": false
+  },
+  "llvmTagVerification": {
+    "githubApiReportedVerified": true,
+    "localCryptographicVerificationPerformed": false
+  }
+}

@@ -20,9 +20,63 @@
     landing:{label:'登月舱着陆月面',date:'1969-07-20'},
     return:{label:'指令舱返回地球溅落',date:'1969-07-24'}
   };
+  function historyDateValid(date) {
+    if(typeof date==='string'&&/^-?\d{4}$/.test(date))return Number(date)!==0;
+    if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;
+    const [year,month,day]=date.split('-').map(Number),leap=year%4===0&&(year%100!==0||year%400===0);
+    return year>=1&&month>=1&&month<=12&&day>=1&&day<=[31,28+(leap?1:0),31,30,31,30,31,31,30,31,30,31][month-1];
+  }
+  function historyDateRange(date) {
+    if(date.length<10)return [Number(date)*372+1,Number(date)*372+372];
+    const [year,month,day]=date.split('-').map(Number),key=year*372+(month-1)*31+day;
+    return [key,key];
+  }
+  function historyDateLabel(date) {
+    if(date.startsWith('-'))return `公元前${-Number(date)}年`;
+    return date.length===4?`${Number(date)}年`:date;
+  }
+  function historySourceUrlValid(url) {
+    if(typeof url!=='string'||url.length>2048||!url.startsWith('https://')||/[^\x21-\x7e]|\\/.test(url))return false;
+    const host=url.slice(8).split(/[/?#]/,1)[0];
+    return host.includes('.')&&/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(host);
+  }
+  function historyDatasetFacts(config) {
+    const dataset=Object.hasOwn(config,'datasetId')?config.datasetId:'apollo11';
+    if(dataset==='apollo11') {
+      if(Object.hasOwn(config,'events'))throw new Error('课程事件须显式使用course_events资料集。');
+      return Object.fromEntries(Object.entries(events).map(([id,event])=>[id,{...event,sourceUrl:'https://www.nasa.gov/mission/apollo-11/'}]));
+    }
+    if(dataset!=='course_events')throw new Error('历史资料集尚未注册。');
+    if(!Array.isArray(config.events)||config.events.length<2||config.events.length>12)throw new Error('课程时间轴需要2至12个事件。');
+    const facts=Object.create(null);
+    for(const event of config.events) {
+      if(!event||typeof event!=='object'||Object.keys(event).length!==4||!['id','label','date','sourceUrl'].every(key=>typeof event[key]==='string')||
+        !/^[A-Za-z0-9_-]{1,40}$/.test(event.id)||Object.hasOwn(facts,event.id)||!event.label.trim()||new TextEncoder().encode(event.label).length>480||
+        !historyDateValid(event.date)||!historySourceUrlValid(event.sourceUrl))throw new Error('历史事件标识、标题、日期或HTTPS来源无效。');
+      facts[event.id]={label:event.label,date:event.date,sourceUrl:event.sourceUrl};
+    }
+    return facts;
+  }
   // 自编教学数据，不能据此推断某个真实地区的气候类型。
   const temperatures = [2,4,8,14,19,23,26,25,21,15,9,4];
   const rainfall = [30,35,50,75,110,150,180,160,100,65,40,25];
+  function climateSeries(source) {
+    const dataset=Object.hasOwn(source,'datasetId')?source.datasetId:'illustrative_north';
+    if(dataset==='illustrative_north') {
+      if(['stationName','year','sourceUrl','temperaturesC','precipitationMm'].some(key=>Object.hasOwn(source,key)))throw new Error('站点数据须显式使用course_station资料集。');
+      return {temperaturesC:[...temperatures],precipitationMm:[...rainfall],dataKind:'illustrative_not_observed'};
+    }
+    if(dataset!=='course_station')throw new Error('气候数据集尚未注册。');
+    if(typeof source.stationName!=='string'||!source.stationName.trim()||new TextEncoder().encode(source.stationName).length>240||!historySourceUrlValid(source.sourceUrl))throw new Error('站点名称或HTTPS来源无效。');
+    const result={stationName:source.stationName,year:integer(source.year,1,9999),sourceUrl:source.sourceUrl,
+      dataKind:'course_provided_not_verified',aggregation:'monthly_mean_temperature_and_monthly_total_precipitation'};
+    for(const key of ['temperaturesC','precipitationMm']) {
+      const values=source[key],temperature=key==='temperaturesC';
+      if(!Array.isArray(values)||values.length!==12||values.some(value=>value!==null&&(typeof value!=='number'||!Number.isFinite(value)||value<(temperature?-100:0)||value>(temperature?100:20000))))throw new Error('月数据须为十二项范围内数值，缺测显式填null。');
+      result[key]=[...values];
+    }
+    return result;
+  }
   const labels = {annotation_lab:['未标注','意象','表达','疑问'],sentence_lab:['未标注','主语','谓语动词','宾语','修饰或状语']};
   const fields = type => ({cell_lab:['cellType','selectedPart'],history_lab:['order','selectedEvent'],climate_lab:['month','compareMonth'],
     annotation_lab:['marks'],sentence_lab:['roles'],algorithm_lab:['step']})[type];
@@ -75,16 +129,18 @@
       config.cellType=source.cellType??'plant';config.selectedPart=source.selectedPart??'nucleus';
       if(!['plant','animal'].includes(config.cellType)||!parts(config.cellType).includes(config.selectedPart)) throw new Error('当前细胞示意中没有这个结构。');
     } else if(type==='history_lab') {
-      config.datasetId=source.datasetId??'apollo11';
-      if(config.datasetId!=='apollo11') throw new Error('历史资料集尚未核对。');
-      const order=source.order??['landing','return','launch'];
-      if(!Array.isArray(order)||order.length!==3||new Set(order).size!==3||order.some(id=>!Object.hasOwn(events,id))) throw new Error('历史事件重复或未知。');
-      config.order=[...order];config.selectedEvent=source.selectedEvent??'landing';
+      config.datasetId=Object.hasOwn(source,'datasetId')?source.datasetId:'apollo11';
+      const facts=historyDatasetFacts(source),custom=config.datasetId==='course_events';
+      if(custom)config.events=structuredClone(source.events);
+      const defaults=custom?source.events.map(event=>event.id):['landing','return','launch'],order=Object.hasOwn(source,'order')?source.order:defaults;
+      if(!Array.isArray(order)||order.length!==defaults.length||new Set(order).size!==defaults.length||order.some(id=>typeof id!=='string'||!Object.hasOwn(facts,id))) throw new Error('历史事件重复或未知。');
+      config.order=[...order];config.selectedEvent=Object.hasOwn(source,'selectedEvent')?source.selectedEvent:(custom?defaults[0]:'landing');
       if(!order.includes(config.selectedEvent)) throw new Error('所选事件不在资料中。');
     } else if(type==='climate_lab') {
-      config.datasetId=source.datasetId??'illustrative_north';
-      if(config.datasetId!=='illustrative_north') throw new Error('气候数据集尚未注册。');
-      config.month=integer(source.month??1,1,12);config.compareMonth=integer(source.compareMonth??7,1,12);
+      config.datasetId=Object.hasOwn(source,'datasetId')?source.datasetId:'illustrative_north';
+      const series=climateSeries(source);
+      if(config.datasetId==='course_station')for(const key of ['stationName','year','sourceUrl','temperaturesC','precipitationMm'])config[key]=series[key];
+      config.month=integer(Object.hasOwn(source,'month')?source.month:1,1,12);config.compareMonth=integer(Object.hasOwn(source,'compareMonth')?source.compareMonth:7,1,12);
     } else if(type==='annotation_lab'||type==='sentence_lab') {
       config.fragments=fragments(source.fragments);
       const key=type==='annotation_lab'?'marks':'roles', values=source[key]??config.fragments.map(()=>0);
@@ -128,13 +184,24 @@
     if(type==='cell_lab') {
       result.part=[...facts[state.selectedPart]];result.availableParts=parts(state.cellType);
     } else if(type==='history_lab') {
-      result.dates=state.order.map(id=>events[id].date);result.chronological=result.dates.every((date,i)=>i===0||date>result.dates[i-1]);
-      result.selectedFact={...events[state.selectedEvent]};result.sourceUrl='https://www.nasa.gov/mission/apollo-11/';
+      const facts=historyDatasetFacts(config);
+      result.dates=state.order.map(id=>facts[id].date);result.chronology='consistent';
+      const ranges=result.dates.map(historyDateRange);
+      for(let i=0;i<ranges.length;i++)for(let j=i+1;j<ranges.length;j++) {
+        if(ranges[i][0]>ranges[j][1])result.chronology='inconsistent';
+        else if(ranges[i][1]>ranges[j][0]&&result.chronology!=='inconsistent')result.chronology='uncertain';
+      }
+      result.chronological=result.chronology==='uncertain'?null:result.chronology==='consistent';
+      result.selectedFact={...facts[state.selectedEvent]};result.sourceUrl=result.selectedFact.sourceUrl;
+      if(config.datasetId==='apollo11')delete result.selectedFact.sourceUrl;
+      result.factVerification=config.datasetId==='course_events'?'course_provided_not_verified':'curated_source';
     } else if(type==='climate_lab') {
       const index=state.month-1, compare=state.compareMonth-1;
-      result.temperatureC=temperatures[index];result.precipitationMm=rainfall[index];
-      result.temperatureDifferenceC=temperatures[index]-temperatures[compare];result.precipitationDifferenceMm=rainfall[index]-rainfall[compare];
-      result.dataKind='illustrative_not_observed';
+      const series=climateSeries(config),difference=values=>values[index]===null||values[compare]===null?null:values[index]-values[compare];
+      result.temperatureC=series.temperaturesC[index];result.precipitationMm=series.precipitationMm[index];
+      result.temperatureDifferenceC=difference(series.temperaturesC);result.precipitationDifferenceMm=difference(series.precipitationMm);
+      result.dataKind=series.dataKind;
+      if(config.datasetId==='course_station')for(const key of ['stationName','year','sourceUrl','aggregation'])result[key]=series[key];
     } else if(labels[type]) {
       if(config.mode==='selection') {
         const passage=Array.from(config.fragments.join(''));
@@ -202,9 +269,10 @@
       listen(cellSvg,'click',event=>{const id=event.target.closest('[data-part]')?.dataset.part;if(parts(state.cellType).includes(id)){state.selectedPart=id;changed();}});
     } else if(type==='history_lab') {
       historyRows=new Map();const list=node('ol','','il-history-list');diagram.append(list);
-      for(const [id,event] of Object.entries(events)) {
-        const row=node('li'),name=button(event.label,()=>{state.selectedEvent=id;changed();},row),date=node('time',event.date);date.dateTime=event.date;
-        const move=delta=>{const index=state.order.indexOf(id),target=index+delta;if(target<0||target>=3)return;[state.order[index],state.order[target]]=[state.order[target],state.order[index]];changed();
+      for(const [id,event] of Object.entries(historyDatasetFacts(config))) {
+        const row=node('li'),name=button(event.label,()=>{state.selectedEvent=id;changed();},row),date=node('time',historyDateLabel(event.date));
+        if(!event.date.startsWith('-'))date.dateTime=event.date;
+        const move=delta=>{const index=state.order.indexOf(id),target=index+delta;if(target<0||target>=state.order.length)return;[state.order[index],state.order[target]]=[state.order[target],state.order[index]];changed();
           // 到达边界后方向按钮会禁用，把焦点交给同一事件，避免落回页面BODY。
           const control=delta<0?up:down;(control.disabled?name:control).focus();};
         const up=button('提前',()=>move(-1),row),down=button('推后',()=>move(1),row);
@@ -214,11 +282,13 @@
     } else if(type==='climate_lab') {
       const months=Array.from({length:12},(_,i)=>[i+1,`${i+1}月`]);
       select('观察月份',months,()=>state.month,value=>state.month=Number(value));select('比较月份',months,()=>state.compareMonth,value=>state.compareMonth=Number(value));
-      diagram.append(node('p','教学示例数据 · 非真实城市观测记录','il-data-source'));
+      diagram.append(node('p',config.datasetId==='course_station'?'课程月数据 · 来源尚未自动核验':'教学示例数据 · 非真实城市观测记录','il-data-source'));
       climateSvg=svg('svg',{viewBox:'0 0 600 330',role:'img','aria-label':'十二个月气温与降水，气温和降水分别使用标明单位的坐标'});diagram.append(climateSvg);
-      const details=node('details'),summary=node('summary','查看完整示例数据表'),table=node('table','','il-atom-table'),head=node('tr');
+      const details=node('details'),summary=node('summary',config.datasetId==='course_station'?'查看完整月数据表':'查看完整示例数据表'),table=node('table','','il-atom-table'),head=node('tr');
       ['月份','气温 / °C','降水 / mm'].forEach(text=>head.append(node('th',text)));table.append(node('caption','自编的十二个月教学数据'),head);
-      temperatures.forEach((value,index)=>{const row=node('tr');[`${index+1}月`,value,rainfall[index]].forEach(text=>row.append(node('td',String(text))));table.append(row);});
+      const series=climateSeries(config);
+      table.querySelector('caption').textContent=config.datasetId==='course_station'?`${config.stationName} · ${config.year}年课程月数据（来源未自动核验）`:'自编的十二个月教学数据';
+      series.temperaturesC.forEach((value,index)=>{const row=node('tr');[`${index+1}月`,value,series.precipitationMm[index]].forEach(text=>row.append(node('td',text===null?'缺测':String(text))));table.append(row);});
       details.append(summary,table);diagram.append(details);
     } else if(config.mode==='selection') {
       const passage=node('textarea','','il-selection-text');passage.readOnly=true;passage.rows=4;
@@ -267,14 +337,22 @@
       sentence_lab:'本组件记录你的句法分析，不自动判定唯一正确结构，不提供听力或发音评价。',
       algorithm_lab:config.algorithm==='binary_search'?'在升序数组中每次比较一个中点，再缩小查找区间。重复值返回本次命中的索引，找到或区间为空时结束。':'只重放固定的升序冒泡排序；每步比较一对相邻项。不执行任意代码，数组长度最多8项，完成排序不等于已掌握算法。'};
     frame.append(node('p',boundaries[type],'il-note'));
-    if(type==='cell_lab'||type==='history_lab') {
+    if(type==='climate_lab'&&config.datasetId==='course_station') {
+      frame.lastChild.textContent=`${config.stationName} · ${config.year}年，月平均气温与月累计降水。课程提供的数值和来源尚未自动核验；缺测不按零处理，单年数据不能当作多年气候平均值或证明气候类型、因果关系。`;
+      const link=node('a','查看月数据来源');link.href=config.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';frame.append(link);
+    }
+    let historySourceLink;
+    if(type==='history_lab'&&config.datasetId==='course_events') {
+      frame.append(node('p','课程提供的事件与来源链接尚未自动核验；同日事件不区分先后，仅知年份时不补造月日，同年顺序可能无法判定。','il-note'));
+      historySourceLink=node('a','查看当前事件来源');historySourceLink.target='_blank';historySourceLink.rel='noopener noreferrer';frame.append(historySourceLink);
+    } else if(type==='cell_lab'||type==='history_lab') {
       const source=node('p','','il-note'),link=node('a',type==='cell_lab'?'结构依据：OpenStax Biology 2e 4.3':'日期依据：NASA Apollo 11');
       link.href=type==='cell_lab'?'https://openstax.org/books/biology-2e/pages/4-3-eukaryotic-cells':'https://www.nasa.gov/mission/apollo-11/';
       link.target='_blank';link.rel='noopener noreferrer';source.append(link);frame.append(source);
     }
     const note=node('p',invalid?'上次探索与当前内容不符，已载入当前示例。':restored?'已恢复上次探索。':'自由探索不会计入成绩。','il-note');
     const actions=node('div','','il-actions');frame.append(note,actions);
-    button('重置探索',()=>{state=initial(config,version);changed('reset');note.textContent='已恢复本次示例。';},actions);
+    button('重置探索',()=>{state=initial(config,version);changed('reset');note.textContent=config.datasetId==='course_station'?'已恢复初始比较月份。':'已恢复本次示例。';},actions);
     if(options.onExplain){const explain=button('请老师解释当前结果',async()=>{explain.disabled=true;try{await options.onExplain(getState());}catch(_){note.textContent='解释请求未完成，可以稍后重试。';}finally{explain.disabled=false;}},actions);}
     host.append(frame);
     function update() {
@@ -291,19 +369,25 @@
         shape('mitochondrion','ellipse',{cx:330,cy:202,rx:32,ry:15});
         readout.textContent=`${result.part[0]}：${result.part[1]}`;
       } else if(type==='history_lab') {
-        state.order.forEach((id,index)=>{const row=historyRows.get(id);row.list.append(row.row);row.name.setAttribute('aria-pressed',String(state.selectedEvent===id));row.up.disabled=index===0;row.down.disabled=index===2;});
-        readout.textContent=`${result.selectedFact.label}：${result.selectedFact.date}。${result.chronological?'当前顺序符合日期先后。':'当前顺序与日期先后不一致，可以继续调整。'}`;
+        state.order.forEach((id,index)=>{const row=historyRows.get(id);row.list.append(row.row);row.name.setAttribute('aria-pressed',String(state.selectedEvent===id));row.up.disabled=index===0;row.down.disabled=index===state.order.length-1;});
+        if(historySourceLink)historySourceLink.href=result.sourceUrl;
+        readout.textContent=`${result.selectedFact.label}：${historyDateLabel(result.selectedFact.date)}。${result.chronology==='uncertain'?'日期精度不足，不能判定这些事件的完整先后顺序。':result.chronological?'当前顺序符合日期先后。':'当前顺序与日期先后不一致，可以继续调整。'}`;
       } else if(type==='climate_lab') {
         climateSvg.replaceChildren();const text=(x,y,value)=>{const element=svg('text',{x,y});element.textContent=value;climateSvg.append(element);};
         text(12,18,'气温 / °C');text(12,182,'降水 / mm');
-        [0,10,20,30].forEach(value=>{text(12,145-value*3,String(value));climateSvg.append(svg('path',{d:`M45 ${141-value*3}H580`,class:'il-chart-grid'}));});
-        [0,100,200].forEach(value=>{text(5,300-value*.5,String(value));climateSvg.append(svg('path',{d:`M45 ${296-value*.5}H580`,class:'il-chart-grid'}));});
-        climateSvg.append(svg('polyline',{points:temperatures.map((value,index)=>`${60+index*46},${141-value*3}`).join(' '),class:'il-temperature-line'}));
-        temperatures.forEach((value,index)=>{const selected=index===state.month-1,compare=index===state.compareMonth-1;
-          climateSvg.append(svg('circle',{cx:60+index*46,cy:141-value*3,r:selected?6:3,class:selected?'il-chart-current':'il-temperature-point'}));
-          climateSvg.append(svg('rect',{x:49+index*46,y:296-rainfall[index]*.5,width:22,height:rainfall[index]*.5,class:selected?'il-chart-current':compare?'il-chart-compare':'il-rainfall-bar'}));
+        const series=climateSeries(config),temps=series.temperaturesC,rain=series.precipitationMm;
+        const minT=Math.floor(Math.min(0,...temps.filter(value=>value!==null))/10)*10,maxT=Math.max(10,Math.ceil(Math.max(0,...temps.filter(value=>value!==null))/10)*10);
+        const maxRain=Math.max(50,Math.ceil(Math.max(0,...rain.filter(value=>value!==null))/50)*50),format=value=>value===null?'缺测':String(Math.round(value*100)/100);
+        const ty=value=>145-(value-minT)/(maxT-minT)*110,ry=value=>300-value/maxRain*95;
+        [0,1,2,3].forEach(i=>{const value=minT+(maxT-minT)*i/3;text(5,ty(value),format(value));climateSvg.append(svg('path',{d:`M45 ${ty(value)}H580`,class:'il-chart-grid'}));});
+        [0,1,2].forEach(i=>{const value=maxRain*i/2;text(5,ry(value),format(value));climateSvg.append(svg('path',{d:`M45 ${ry(value)}H580`,class:'il-chart-grid'}));});
+        let segment=[];const flushLine=()=>{if(segment.length)climateSvg.append(svg('polyline',{points:segment.join(' '),class:'il-temperature-line'}));segment=[];};
+        temps.forEach((value,index)=>{if(value===null)flushLine();else segment.push(`${60+index*46},${ty(value)}`);});flushLine();
+        temps.forEach((value,index)=>{const selected=index===state.month-1,compare=index===state.compareMonth-1;
+          if(value!==null)climateSvg.append(svg('circle',{cx:60+index*46,cy:ty(value),r:selected?6:3,class:selected?'il-chart-current':'il-temperature-point'}));
+          if(rain[index]!==null)climateSvg.append(svg('rect',{x:49+index*46,y:ry(rain[index]),width:22,height:300-ry(rain[index]),class:selected?'il-chart-current':compare?'il-chart-compare':'il-rainfall-bar'}));
           text(53+index*46,322,String(index+1));});
-        text(548,162,'月份');readout.textContent=`${state.month}月：${result.temperatureC} °C、${result.precipitationMm} mm；相对${state.compareMonth}月，气温差 ${result.temperatureDifferenceC} °C，降水差 ${result.precipitationDifferenceMm} mm。`;
+        text(548,162,'月份');readout.textContent=`${state.month}月：${format(result.temperatureC)} °C、${format(result.precipitationMm)} mm；相对${state.compareMonth}月，气温差 ${format(result.temperatureDifferenceC)} °C，降水差 ${format(result.precipitationDifferenceMm)} mm。`;
       } else if(config.mode==='selection') {
         selectionList.replaceChildren();
         result.annotations.forEach((entry,index)=>{

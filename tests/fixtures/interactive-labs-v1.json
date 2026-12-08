@@ -2964,6 +2964,2201 @@
           }
         }
       }
+    },
+    {
+      "name": "课程来源事件排序待调整",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具事件甲",
+            "date": "2000-02-29",
+            "sourceUrl": "https://example.org/a"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具事件乙",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/b"
+          },
+          {
+            "id": "gamma",
+            "label": "协议夹具事件丙",
+            "date": "1999-12-31",
+            "sourceUrl": "https://example.org/c"
+          },
+          {
+            "id": "delta",
+            "label": "协议夹具同日事件丁",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/d"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "gamma",
+          "beta",
+          "delta"
+        ],
+        "selectedEvent": "delta"
+      },
+      "expected": {
+        "chronological": false,
+        "dates": [
+          "2000-02-29",
+          "1999-12-31",
+          "2000-03-01",
+          "2000-03-01"
+        ],
+        "sourceUrl": "https://example.org/d",
+        "factVerification": "course_provided_not_verified",
+        "selectedFact": {
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      }
+    },
+    {
+      "name": "课程来源事件排序同日并列",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具事件甲",
+            "date": "2000-02-29",
+            "sourceUrl": "https://example.org/a"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具事件乙",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/b"
+          },
+          {
+            "id": "gamma",
+            "label": "协议夹具事件丙",
+            "date": "1999-12-31",
+            "sourceUrl": "https://example.org/c"
+          },
+          {
+            "id": "delta",
+            "label": "协议夹具同日事件丁",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/d"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "gamma",
+          "alpha",
+          "delta",
+          "beta"
+        ],
+        "selectedEvent": "delta"
+      },
+      "expected": {
+        "chronological": true,
+        "dates": [
+          "1999-12-31",
+          "2000-02-29",
+          "2000-03-01",
+          "2000-03-01"
+        ],
+        "sourceUrl": "https://example.org/d",
+        "factVerification": "course_provided_not_verified",
+        "selectedFact": {
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      }
+    },
+    {
+      "name": "日期精度-0500,-0400,0001",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "-0500",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "-0400",
+            "sourceUrl": "https://example.org/beta"
+          },
+          {
+            "id": "gamma",
+            "label": "协议夹具年份事件gamma",
+            "date": "0001",
+            "sourceUrl": "https://example.org/gamma"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta",
+          "gamma"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "-0500",
+          "-0400",
+          "0001"
+        ],
+        "chronology": "consistent",
+        "chronological": true,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度-0001,-0002",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "-0001",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "-0002",
+            "sourceUrl": "https://example.org/beta"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "-0001",
+          "-0002"
+        ],
+        "chronology": "inconsistent",
+        "chronological": false,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度2000,2000-03-01",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "2000",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/beta"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "2000",
+          "2000-03-01"
+        ],
+        "chronology": "uncertain",
+        "chronological": null,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度2000-03-01,2000,2000-01-01",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "2000-03-01",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "2000",
+            "sourceUrl": "https://example.org/beta"
+          },
+          {
+            "id": "gamma",
+            "label": "协议夹具年份事件gamma",
+            "date": "2000-01-01",
+            "sourceUrl": "https://example.org/gamma"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta",
+          "gamma"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "2000-03-01",
+          "2000",
+          "2000-01-01"
+        ],
+        "chronology": "inconsistent",
+        "chronological": false,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度0001,-0001",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "0001",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "-0001",
+            "sourceUrl": "https://example.org/beta"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "0001",
+          "-0001"
+        ],
+        "chronology": "inconsistent",
+        "chronological": false,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "日期精度1999,2000",
+      "config": {
+        "type": "history_lab",
+        "datasetId": "course_events",
+        "events": [
+          {
+            "id": "alpha",
+            "label": "协议夹具年份事件alpha",
+            "date": "1999",
+            "sourceUrl": "https://example.org/alpha"
+          },
+          {
+            "id": "beta",
+            "label": "协议夹具年份事件beta",
+            "date": "2000",
+            "sourceUrl": "https://example.org/beta"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "order": [
+          "alpha",
+          "beta"
+        ],
+        "selectedEvent": "alpha"
+      },
+      "expected": {
+        "dates": [
+          "1999",
+          "2000"
+        ],
+        "chronology": "consistent",
+        "chronological": true,
+        "scoringEligible": false
+      }
+    },
+    {
+      "name": "生态单链能量教学假设",
+      "config": {
+        "type": "ecology_lab",
+        "levels": 3
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "producerEnergy": 10000,
+        "transferPercents": [
+          10,
+          20
+        ]
+      },
+      "expected": {
+        "energies": [
+          10000,
+          1000,
+          200
+        ],
+        "notTransferred": [
+          9000,
+          800
+        ],
+        "dataKind": "illustrative_not_observed",
+        "scoringEligible": false,
+        "energyUnit": "kJ/(m²·年)"
+      }
+    },
+    {
+      "name": "站点月数据1-7",
+      "config": {
+        "type": "climate_lab",
+        "datasetId": "course_station",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly",
+        "temperaturesC": [
+          -15.5,
+          null,
+          0,
+          8,
+          15,
+          20,
+          30,
+          29,
+          22,
+          10,
+          0,
+          -10
+        ],
+        "precipitationMm": [
+          0,
+          10,
+          null,
+          50,
+          90,
+          150,
+          2000,
+          300,
+          100,
+          30,
+          10,
+          0
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "month": 1,
+        "compareMonth": 7
+      },
+      "expected": {
+        "temperatureC": -15.5,
+        "precipitationMm": 0,
+        "temperatureDifferenceC": -45.5,
+        "precipitationDifferenceMm": -2000,
+        "dataKind": "course_provided_not_verified",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly"
+      }
+    },
+    {
+      "name": "站点月数据2-3",
+      "config": {
+        "type": "climate_lab",
+        "datasetId": "course_station",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly",
+        "temperaturesC": [
+          -15.5,
+          null,
+          0,
+          8,
+          15,
+          20,
+          30,
+          29,
+          22,
+          10,
+          0,
+          -10
+        ],
+        "precipitationMm": [
+          0,
+          10,
+          null,
+          50,
+          90,
+          150,
+          2000,
+          300,
+          100,
+          30,
+          10,
+          0
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "month": 2,
+        "compareMonth": 3
+      },
+      "expected": {
+        "temperatureC": null,
+        "precipitationMm": 10,
+        "temperatureDifferenceC": null,
+        "precipitationDifferenceMm": null,
+        "dataKind": "course_provided_not_verified",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly"
+      }
+    },
+    {
+      "name": "站点月数据1-1",
+      "config": {
+        "type": "climate_lab",
+        "datasetId": "course_station",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly",
+        "temperaturesC": [
+          -15.5,
+          null,
+          0,
+          8,
+          15,
+          20,
+          30,
+          29,
+          22,
+          10,
+          0,
+          -10
+        ],
+        "precipitationMm": [
+          0,
+          10,
+          null,
+          50,
+          90,
+          150,
+          2000,
+          300,
+          100,
+          30,
+          10,
+          0
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "month": 1,
+        "compareMonth": 1
+      },
+      "expected": {
+        "temperatureDifferenceC": 0,
+        "precipitationDifferenceMm": 0,
+        "dataKind": "course_provided_not_verified",
+        "stationName": "协议夹具站（非实测）",
+        "year": 2025,
+        "sourceUrl": "https://example.org/monthly"
+      }
+    },
+    {
+      "name": "机械能预算0-0",
+      "config": {
+        "type": "energy_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "heightM": 0,
+        "nonConservativeWorkJ": 0
+      },
+      "expected": {
+        "energyFeasible": true,
+        "kineticJ": 196,
+        "speedMps": 14,
+        "kind": "exploration",
+        "scoringEligible": false,
+        "energyUnit": "J"
+      }
+    },
+    {
+      "name": "机械能预算-196-0",
+      "config": {
+        "type": "energy_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "heightM": 0,
+        "nonConservativeWorkJ": -196
+      },
+      "expected": {
+        "energyFeasible": true,
+        "kineticJ": 0,
+        "speedMps": 0,
+        "kind": "exploration",
+        "scoringEligible": false,
+        "energyUnit": "J"
+      }
+    },
+    {
+      "name": "机械能预算-197-0",
+      "config": {
+        "type": "energy_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "heightM": 0,
+        "nonConservativeWorkJ": -197
+      },
+      "expected": {
+        "energyFeasible": false,
+        "kineticJ": null,
+        "speedMps": null,
+        "energyDeficitJ": 1,
+        "kind": "exploration",
+        "scoringEligible": false,
+        "energyUnit": "J"
+      }
+    },
+    {
+      "name": "机械能预算200-20",
+      "config": {
+        "type": "energy_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "heightM": 20,
+        "nonConservativeWorkJ": 200
+      },
+      "expected": {
+        "energyFeasible": true,
+        "kineticJ": 4,
+        "speedMps": 2,
+        "kind": "exploration",
+        "scoringEligible": false,
+        "energyUnit": "J"
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "h2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1
+        ],
+        "lonePairs": [
+          0,
+          0
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 2,
+        "assignedElectrons": 2,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "n2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          3
+        ],
+        "lonePairs": [
+          1,
+          1
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 10,
+        "assignedElectrons": 10,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "o2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          2
+        ],
+        "lonePairs": [
+          2,
+          2
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 12,
+        "assignedElectrons": 12,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "h2o"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1,
+          1
+        ],
+        "lonePairs": [
+          2,
+          0,
+          0
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 8,
+        "assignedElectrons": 8,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "nh3"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1,
+          1,
+          1
+        ],
+        "lonePairs": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 8,
+        "assignedElectrons": 8,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "ch4"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "lonePairs": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 8,
+        "assignedElectrons": 8,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "co2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          2,
+          2
+        ],
+        "lonePairs": [
+          0,
+          2,
+          2
+        ],
+        "selectedAtom": 0
+      },
+      "expected": {
+        "expectedValenceElectrons": 16,
+        "assignedElectrons": 16,
+        "formalChargeSum": 0,
+        "electronBudgetBalanced": true,
+        "allShellTargetsMet": true,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": false
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab",
+        "moleculeId": "co2"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          1,
+          3
+        ],
+        "lonePairs": [
+          0,
+          3,
+          1
+        ],
+        "selectedAtom": 1
+      },
+      "expected": {
+        "assignedElectrons": 16,
+        "lewisBookkeepingConsistent": true,
+        "hasFormalChargeSeparation": true,
+        "formalChargeSum": 0
+      }
+    },
+    {
+      "config": {
+        "type": "lewis_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "bondOrders": [
+          2,
+          1
+        ],
+        "lonePairs": [
+          2,
+          0,
+          0
+        ],
+        "selectedAtom": 1
+      },
+      "expected": {
+        "assignedElectrons": 10,
+        "electronDifference": 2,
+        "lewisBookkeepingConsistent": false,
+        "allShellTargetsMet": false,
+        "formalChargeSum": -2
+      }
+    },
+    {
+      "config": {
+        "type": "map_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "selectedId": "a",
+        "comparisonId": "b",
+        "probeLatitude": 0,
+        "probeLongitude": 0
+      },
+      "expected": {
+        "comparisonDistanceKm": 10007.543398010286,
+        "longitudeSeparationDeg": 90,
+        "latitudeDifferenceDeg": 0,
+        "probeToSelectedKm": 0,
+        "dataKind": "illustrative_not_observed",
+        "sphereRadiusKm": 6371
+      }
+    },
+    {
+      "config": {
+        "type": "map_lab",
+        "datasetId": "course_locations",
+        "points": [
+          {
+            "id": "a",
+            "label": "反经线西侧示例",
+            "latitude": 0,
+            "longitude": 179,
+            "sourceUrl": "https://example.org/a",
+            "timeLabel": "材料时期A"
+          },
+          {
+            "id": "b",
+            "label": "反经线东侧示例",
+            "latitude": 0,
+            "longitude": -179,
+            "sourceUrl": "https://example.org/b"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "selectedId": "a",
+        "comparisonId": "b",
+        "probeLatitude": 0,
+        "probeLongitude": 180
+      },
+      "expected": {
+        "comparisonDistanceKm": 222.38985328911747,
+        "longitudeSeparationDeg": 2,
+        "dataKind": "course_provided_not_verified",
+        "projection": "equirectangular_illustration"
+      }
+    },
+    {
+      "config": {
+        "type": "circulation_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "step": 3,
+        "selectedVesselId": "pulmonary_artery",
+        "comparisonVesselId": "pulmonary_vein"
+      },
+      "expected": {
+        "withinLoopStep": 3,
+        "completedSchematicLoops": 0,
+        "sameVesselKind": false,
+        "sameRelativeOxygen": false,
+        "oxygenationDefinesVesselKind": false,
+        "bloodOxygenPercent": null,
+        "elapsedPhysiologicalSeconds": null
+      }
+    },
+    {
+      "config": {
+        "type": "circulation_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "step": 20,
+        "selectedVesselId": "pulmonary_vein",
+        "comparisonVesselId": "systemic_artery"
+      },
+      "expected": {
+        "withinLoopStep": 0,
+        "completedSchematicLoops": 2,
+        "sameVesselKind": false,
+        "sameRelativeOxygen": true,
+        "sameFlowDirection": false
+      }
+    },
+    {
+      "config": {
+        "type": "cloze_lab"
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "choices": [
+          "because",
+          "and"
+        ],
+        "reasons": [
+          "原因",
+          "补充"
+        ],
+        "focusedGap": 1
+      },
+      "expected": {
+        "filledCount": 2,
+        "gapCount": 2,
+        "allFilled": true,
+        "correctness": null,
+        "passageWithChoices": "I stayed home because it was raining, and I finished my reading.",
+        "dataKind": "self_authored_teaching_example"
+      }
+    },
+    {
+      "config": {
+        "type": "cloze_lab",
+        "datasetId": "course_cloze",
+        "sourceLabel": "课堂上传片段（协议示例）",
+        "fragments": [
+          "Lena opened the book ",
+          " she wanted to review, ",
+          " the bus was noisy."
+        ],
+        "options": [
+          {
+            "id": "a",
+            "text": "because"
+          },
+          {
+            "id": "b",
+            "text": "although"
+          }
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "choices": [
+          "a",
+          null
+        ],
+        "reasons": [
+          "it gives a reason",
+          ""
+        ],
+        "focusedGap": 0
+      },
+      "expected": {
+        "filledCount": 1,
+        "allFilled": false,
+        "correctness": null,
+        "passageWithChoices": "Lena opened the book because she wanted to review, [未选择] the bus was noisy.",
+        "dataKind": "course_provided_text_not_verified"
+      }
+    },
+    {
+      "config": {
+        "type": "cloze_lab",
+        "mode": "multiple_choice",
+        "datasetId": "course_cloze",
+        "sourceLabel": "自编逐空选项（协议示例）",
+        "fragments": [
+          "A ",
+          " B ",
+          " C"
+        ],
+        "gapOptions": [
+          [
+            {
+              "id": "a",
+              "text": "before"
+            },
+            {
+              "id": "b",
+              "text": "while"
+            }
+          ],
+          [
+            {
+              "id": "a",
+              "text": "Then"
+            },
+            {
+              "id": "c",
+              "text": "Instead"
+            }
+          ]
+        ]
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "choices": [
+          "a",
+          "a"
+        ],
+        "reasons": [
+          "原文前半部分",
+          "后半部分"
+        ],
+        "focusedGap": 1
+      },
+      "expected": {
+        "mode": "multiple_choice",
+        "allFilled": true,
+        "correctness": null,
+        "passageWithChoices": "A before B Then C",
+        "gapCount": 2
+      }
+    },
+    {
+      "config": {
+        "type": "force_lab",
+        "gravityMps2": 10
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "appliedForceN": 5,
+        "staticCoefficient": 0.4,
+        "kineticCoefficient": 0.3
+      },
+      "expected": {
+        "regime": "static",
+        "frictionForceN": -5,
+        "netForceN": 0,
+        "accelerationMps2": 0,
+        "atStaticLimit": false,
+        "normalForceN": 20,
+        "scoringEligible": false
+      }
+    },
+    {
+      "config": {
+        "type": "force_lab",
+        "gravityMps2": 10
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "appliedForceN": 8,
+        "staticCoefficient": 0.4,
+        "kineticCoefficient": 0.3
+      },
+      "expected": {
+        "regime": "static",
+        "frictionForceN": -8,
+        "netForceN": 0,
+        "accelerationMps2": 0,
+        "atStaticLimit": true,
+        "normalForceN": 20,
+        "scoringEligible": false
+      }
+    },
+    {
+      "config": {
+        "type": "force_lab",
+        "gravityMps2": 10
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "appliedForceN": 10,
+        "staticCoefficient": 0.4,
+        "kineticCoefficient": 0.3
+      },
+      "expected": {
+        "regime": "starts_sliding",
+        "frictionForceN": -6,
+        "netForceN": 4,
+        "accelerationMps2": 2,
+        "atStaticLimit": false,
+        "normalForceN": 20,
+        "scoringEligible": false
+      }
+    },
+    {
+      "config": {
+        "type": "force_lab",
+        "gravityMps2": 10
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "appliedForceN": -10,
+        "staticCoefficient": 0.4,
+        "kineticCoefficient": 0.3
+      },
+      "expected": {
+        "regime": "starts_sliding",
+        "frictionForceN": 6,
+        "netForceN": -4,
+        "accelerationMps2": -2,
+        "atStaticLimit": false,
+        "normalForceN": 20,
+        "scoringEligible": false
+      }
+    },
+    {
+      "config": {
+        "type": "force_lab",
+        "gravityMps2": 10
+      },
+      "state": {
+        "schemaVersion": 1,
+        "contentVersion": 1,
+        "massKg": 2,
+        "appliedForceN": 0,
+        "staticCoefficient": 0.4,
+        "kineticCoefficient": 0.3
+      },
+      "expected": {
+        "regime": "static",
+        "frictionForceN": 0,
+        "netForceN": 0,
+        "accelerationMps2": 0,
+        "atStaticLimit": false,
+        "normalForceN": 20,
+        "scoringEligible": false
+      }
+    }
+  ],
+  "invalidHistoryConfigs": [
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "1900-02-29",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2001-04-31",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "0000-01-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "javascript:alert(1)"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://user@example.org/a"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org\\evil"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "alpha",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        },
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        },
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        },
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a",
+          "verified": true
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "2000-02-29",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ],
+      "order": [
+        "alpha",
+        "beta"
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "0000",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "-0000",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "-500",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "-0500-01-01",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    },
+    {
+      "type": "history_lab",
+      "datasetId": "course_events",
+      "events": [
+        {
+          "id": "alpha",
+          "label": "协议夹具事件甲",
+          "date": "+0500",
+          "sourceUrl": "https://example.org/a"
+        },
+        {
+          "id": "beta",
+          "label": "协议夹具事件乙",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/b"
+        },
+        {
+          "id": "gamma",
+          "label": "协议夹具事件丙",
+          "date": "1999-12-31",
+          "sourceUrl": "https://example.org/c"
+        },
+        {
+          "id": "delta",
+          "label": "协议夹具同日事件丁",
+          "date": "2000-03-01",
+          "sourceUrl": "https://example.org/d"
+        }
+      ]
+    }
+  ],
+  "invalidClimateConfigs": [
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": true,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 0,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "javascript:evil",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ],
+      "month": null
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        true,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        101,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        0,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        -1,
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
+    },
+    {
+      "type": "climate_lab",
+      "datasetId": "course_station",
+      "stationName": "协议夹具站（非实测）",
+      "year": 2025,
+      "sourceUrl": "https://example.org/monthly",
+      "temperaturesC": [
+        -15.5,
+        null,
+        0,
+        8,
+        15,
+        20,
+        30,
+        29,
+        22,
+        10,
+        0,
+        -10
+      ],
+      "precipitationMm": [
+        "missing",
+        10,
+        null,
+        50,
+        90,
+        150,
+        2000,
+        300,
+        100,
+        30,
+        10,
+        0
+      ]
     }
   ]
 }

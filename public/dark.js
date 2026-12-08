@@ -106,6 +106,46 @@
   let recentLoading = false;
   // 【逐行批注】 声明前端变量 recentSignature，保存本行计算出的数据或对象。
   let recentSignature = '';
+  let continuationSignature = '';
+
+  function updateContinuation(courses, resume) {
+    const content = document.getElementById('clarity-continue-content');
+    if (!content) return;
+    const lesson = resume?.id ? resume : null;
+    const course = lesson ? courses.find(item => item.courseId === lesson.courseId) : courses[0];
+    const signature = JSON.stringify([course, lesson]);
+    if (signature === continuationSignature) return;
+    continuationSignature = signature;
+
+    const title = course?.title || course?.goal || lesson?.title || '准备好，开始新的探索。';
+    const description = lesson ? (course ? `上次学习 · ${lesson.title}` : '') :
+      (course ? '进入课程目录，选择一个课时开始学习。' : '创建一门课程后，可以在这里接着学习。');
+    content.replaceChildren(node('h3', title));
+    if (description) content.append(node('p', description));
+
+    let progress = '学习记录保存在本机';
+    let state = lesson ? '学习中' : '本机课程';
+    if (course) {
+      const completed = course.totalTopics > 0 && course.doneTopics === course.totalTopics;
+      state = completed ? '已完成' : (lesson ? '学习中' : '待开始');
+      if (course.totalTopics) {
+        progress = `课时完成 ${course.doneTopics} / ${course.totalTopics} 节`;
+        const track = node('div', '', 'clarity-course-track');
+        const fill = node('span', '');
+        fill.style.width = `${Math.max(0, Math.min(100, course.percent || 0))}%`;
+        track.append(fill);
+        content.append(track);
+      }
+    }
+    document.getElementById('clarity-continue-progress').textContent = progress;
+    document.getElementById('clarity-continue-state').textContent = state;
+    const link = document.getElementById('clarity-continue-link');
+    const view = ['practice', 'summary'].includes(lesson?.view) ? lesson.view : 'learn';
+    link.href = lesson ? `/${view}?lessonId=${encodeURIComponent(lesson.id)}` :
+      (course ? `/plan?courseId=${encodeURIComponent(course.courseId)}` : '/current-course');
+    link.firstChild.textContent = lesson ? '继续学习 ' : '查看课程 ';
+  }
+
   // 【逐行批注】 定义函数 loadRecentCourses，封装可复用的前端行为。
   async function loadRecentCourses() {
     // 【逐行批注】 判断条件 (!recentCards || recentLoading || document.hidden) return;，成立时执行对应逻辑。
@@ -122,6 +162,7 @@
       const data = await response.json();
       // 【逐行批注】 声明前端变量 courses，保存本行计算出的数据或对象。
       const courses = (data.courses || []).slice(0, 3);
+      updateContinuation(courses, data.resume);
       // 【逐行批注】 声明前端变量 signature，保存本行计算出的数据或对象。
       const signature = JSON.stringify(courses);
       // 【逐行批注】 计算右侧结果并更新 recentMessage.textContent，改变页面或请求状态。

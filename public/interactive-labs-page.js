@@ -2,6 +2,21 @@
 (() => {
   'use strict';
   const examples={
+    cloze_free:{title:'结合前后文，写下你的词语',question:'在同一段自编材料中尝试填写单词或短语，再解释每个空位的理由。这里保留你的原始填写，填满后也不自动判分。',
+      config:{type:'cloze_lab',mode:'free_text',datasetId:'course_cloze',sourceLabel:'自编连词讨论（自由填写示例）',fragments:window.GangyiClozeExample.fragments}},
+    cloze:{title:'结合上下文，说明选词理由',question:'先读空位前后文，再比较because、and、but和although。选择后说明你的想法；本组件不存放或显示标准答案。',config:{type:'cloze_lab'}},
+    cloze_choice:{title:'每个空位，分别比较候选词',question:'这是同一段自编材料的另一种探索：每个空位都有自己的候选组。结合前后文解释选择，填满后也不自动判分。',
+      config:{type:'cloze_lab',mode:'multiple_choice',datasetId:'course_cloze',sourceLabel:'自编连词讨论（逐空独立候选示例）',
+        fragments:window.GangyiClozeExample.fragments,gapOptions:[window.GangyiClozeExample.options.slice(0,3),window.GangyiClozeExample.options.slice(1)]}},
+    circulation:{title:'沿血流方向比较动脉与静脉',question:'走到肺动脉、肺毛细血管和肺静脉，比较相对含氧变化；再把比较B改为体动脉，说明血管类别依据。',config:{type:'circulation_lab'}},
+    map:{title:'从经纬度到球面距离',question:'默认两个自编坐标在赤道上相差90°经度。把探针纬度改为90°，比较探针到A的距离；球极的经度是否唯一？',config:{type:'map_lab'}},
+    lewis:{title:'分子中的共享与孤电子对',question:'把一个O—H连接改为两对，再查看电子总数与氢的二电子目标。这里只核对记账，不判断真实稳定性。',config:{type:'lewis_lab',moleculeId:'h2o'}},
+    forces:{title:'拉力增加，摩擦力一直不变吗',question:'先把拉力设为 5 N，再设为 7.84 N 和 8 N，比较静止、静摩擦极限和开始滑动。反向施力时，摩擦方向怎样变化？',config:{type:'force_lab'}},
+    energy:{title:'高度、速率与额外功',question:'先比较质量变化，再将额外功设为−196 J与−197 J，观察动能和预算条件。这里比较理想模型，不代表实测轨迹。',config:{type:'energy_lab'}},
+    ecology:{title:'比较营养级能量',question:'保持同一面积和年度，改变逐级效率，比较末级生产能量。效率是教学假设，不是固定定律。',config:{type:'ecology_lab',levels:3,producerEnergy:10000,transferPercents:[10,20]}},
+    periodic:{title:'从元素位置到原子组成',question:'比较 Na 与 Cl 的周期和族，再把当前元素改为 K、比较元素改为 Na，观察两者的联系。展开电子层示意，注意中性原子的电子数。',config:{type:'periodic_lab'}},
+    wave:{title:'波形向前，质点怎样运动',question:'播放并观察 P 点。暂停后改变周期，保持波速不变，比较波长；再改变振幅，波速会变化吗？',config:{type:'wave_lab'}},
+    triangle:{title:'移动顶点，观察三角形怎样变化',question:'从直角三角形开始，移动 C 点比较边长、角度与面积；再让三个点共线，观察哪些结论不再适用。',config:{type:'triangle_lab'}},
     statistics:{title:'一项数据会怎样影响整组统计量',question:'原数据为 2、3、3、4、8。把 8 改成 3，再比较平均数与中位数；切换两种方差，说明分母为什么不同。',config:{type:'statistics_lab'}},
     equation:{title:'等式两边怎样变，解才不变',question:'从 2x+3=x+7 开始。先把一次项留在一边，再把常数留在另一边。每一步都说明两边做了什么。',config:{type:'equation_lab'}},
     vector:{title:'向量相加，长度也相加吗',question:'从 A=(3,0)、B=(0,4) 开始，比较 |A+B| 和 |A|+|B|；再把 B 调到与 A 同方向，观察有什么不同。',config:{type:'vector_lab'}},

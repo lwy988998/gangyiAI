@@ -336,6 +336,58 @@
   // 【逐行批注】 结束当前前端代码块。
   }
 
+  function setupCourseResume() {
+    const tabs = $('courses-tab')?.closest('.uc-tabs');
+    if (!tabs) return;
+
+    const section = document.createElement('section');
+    section.className = 'uc-resume';
+    section.setAttribute('aria-labelledby', 'uc-resume-title');
+    section.innerHTML = `
+      <div class="uc-resume-copy">
+        <h2 id="uc-resume-title">上次离开的课堂</h2>
+        <p role="status">正在读取上次课堂…</p>
+      </div>
+      <a class="uc-primary" hidden>回到上次课堂</a>
+    `;
+    tabs.before(section);
+    const status = section.querySelector('p');
+    const link = section.querySelector('a');
+    let request;
+
+    async function loadResume() {
+      request?.abort();
+      request = new AbortController();
+      const {signal} = request;
+      try {
+        const response = await fetch('/api/recent-courses', {cache: 'no-store', signal});
+        if (!response.ok) throw new Error();
+        const {courses, resume} = await response.json();
+        if (signal.aborted) return;
+        if (!resume?.id) {
+          link.hidden = true;
+          status.textContent = '进入过课堂后，可在这里继续学习。';
+          return;
+        }
+        const courseName = courses?.find(course => course.courseId === resume.courseId)?.title;
+        status.textContent = courseName && courseName !== resume.title ? `${courseName} · ${resume.title}` : resume.title;
+        const view = ['practice', 'summary'].includes(resume.view) ? resume.view : 'learn';
+        link.href = `/${view}?lessonId=${encodeURIComponent(resume.id)}`;
+        link.hidden = false;
+      } catch {
+        if (signal.aborted) return;
+        link.hidden = true;
+        status.textContent = '暂时无法读取上次课堂，请刷新重试。';
+      }
+    }
+
+    loadResume();
+    // 从历史缓存返回课程列表时，读取刚离开的课堂。
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) loadResume();
+    });
+  }
+
   // 【逐行批注】 定义函数 setupCourseActions，封装可复用的前端行为。
   function setupCourseActions() {
     // 【逐行批注】 声明前端变量 message，保存本行计算出的数据或对象。
@@ -400,6 +452,7 @@
   setupAvailability();
   // 【逐行批注】 调用 setupApiSettings 执行页面交互或数据处理：setupApiSettings();。
   setupApiSettings();
+  setupCourseResume();
   // 【逐行批注】 调用 setupCourseActions 执行页面交互或数据处理：setupCourseActions();。
   setupCourseActions();
   // 【逐行批注】 调用 setupNav 执行页面交互或数据处理：setupNav();。

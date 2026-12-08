@@ -30,7 +30,8 @@ class FakeGitHub:
     # 【逐行批注】 定义函数 __init__，封装可复用的处理步骤。
     def __init__(self, exists=True, error=None, upload_fails=False, verify_bad=False, no_digest=False,
                  # 【逐行批注】 计算右侧结果并赋给 by_tag_404，更新脚本状态。
-                 by_tag_404=False, list_error=None, fail_create_response=False, omit_upload=False):
+                 by_tag_404=False, list_error=None, fail_create_response=False, omit_upload=False, expected_assets=3):
+        self.expected_assets = expected_assets
         # 【逐行批注】 计算右侧结果并赋给 self.exists, self.error, self.upload_fails，更新脚本状态。
         self.exists, self.error, self.upload_fails = exists, error, upload_fails
         # 【逐行批注】 计算右侧结果并赋给 self.verify_bad, self.no_digest，更新脚本状态。
@@ -218,7 +219,7 @@ class FakeGitHub:
             # 【逐行批注】 当前一条件不成立时继续判断：method == 'PATCH':。
             elif method == 'PATCH':
                 # 【逐行批注】 校验关键条件，测试失败时立即报错：assert len(self.assets) == 3 and body['draft'] is False and body['prerelease'] …。
-                assert len(self.assets) == 3 and body['draft'] is False and body['prerelease'] is False
+                assert len(self.assets) == self.expected_assets and body['draft'] is False and body['prerelease'] is False
                 # 【逐行批注】 校验关键条件，测试失败时立即报错：assert body['make_latest'] == 'true'。
                 assert body['make_latest'] == 'true'
                 # 【逐行批注】 计算右侧结果并赋给 self.draft, self.latest，更新脚本状态。
@@ -288,6 +289,18 @@ class ReleasePublishTests(unittest.TestCase):
     def run_publish(self, fake):
         # 【逐行批注】 结束当前函数并返回结果：return publisher.publish('fixture/repository', self.tag, self.root, s…。
         return publisher.publish('fixture/repository', self.tag, self.root, self.notes, fake)
+
+    def test_source_patch_is_verified_and_uploaded(self):
+        patch = self.root/f'gangyiAI-v5.6.6-to-{self.tag}.patch'
+        patch.write_bytes(b'diff --git a/fixture b/fixture\n')
+        digest = hashlib.sha256(patch.read_bytes()).hexdigest()
+        with (self.root/'SHA256SUMS.txt').open('a', encoding='utf-8') as manifest:
+            manifest.write(f'{digest}  {patch.name}\n')
+
+        fake = FakeGitHub(exists=False, expected_assets=4)
+        result = self.run_publish(fake)
+        self.assertEqual(len(result['verifiedAssets']), 4)
+        self.assertTrue(any(patch.name in request['endpoint'] for request in fake.uploads()))
 
     # 【逐行批注】 定义函数 test_existing_release_receives_missing_assets_before_latest，封装可复用的处理步骤。
     def test_existing_release_receives_missing_assets_before_latest(self):
