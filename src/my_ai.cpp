@@ -116,6 +116,16 @@ bool validInteractionFrequency(const Json& value) {
     return value == "low" || value == "normal" || value == "high";
 }
 
+bool validMemoryCategory(const std::string& category) {
+    return category == "student_background" || category == "learning_goal" ||
+           category == "preference" || category == "learning_habit" ||
+           category == "strength_weakness" || category == "other";
+}
+
+bool validMemoryScope(const std::string& scope) {
+    return scope == "global" || scope == "course";
+}
+
 Json preferences(Database& db) {
     auto value = read(db, "preferences", {{"style", "循序引导"}, {"tone", "自然鼓励"},
         {"pace", "随理解程度调整"}, {"detail", "适中"}, {"instructions", ""}, {"autoMemory", true}});
@@ -184,7 +194,11 @@ Json myAIRead(Database& db,const std::string& section,const Json& query) {
         // 【逐行批注】 按循环规则重复处理：for(const auto& row:db.myAIRecords(kind)){。
         for(const auto& row:db.myAIRecords(kind)){
             // 【逐行批注】 计算右侧结果并写入 value，更新当前运行状态。
-            auto value=read(db,row.id);if(value.value("deleted",false))continue;
+            auto value=read(db,row.id);if(value.value("deleted",false)||(section=="memories"&&value.value("superseded",false)))continue;
+            if(section=="memories"){
+                if(!value.contains("category")||!value["category"].is_string()||value["category"].get_ref<const std::string&>().empty())value["category"]="preference";
+                if(!value.contains("scope")||!value["scope"].is_string()||value["scope"].get_ref<const std::string&>().empty())value["scope"]=value.value("courseId","").empty()?"global":"course";
+            }
             // 【逐行批注】 执行当前声明或表达式：if(section=="chats"){value.erase("requests");value.erase("draft");value.erase("scrol…。
             if(section=="chats"){value.erase("requests");value.erase("draft");value.erase("scroll");}
             // 【逐行批注】 执行当前声明或表达式：if(section=="chats"&&value.value("archived",false)!=query.value("archived",false))co…。
@@ -502,6 +516,36 @@ Json myAIWrite(Database& db,const std::string& section,const Json& body,bool tra
             if(body.contains("sourceId"))value["sourceId"]=text(body,"sourceId",160);
             // 【逐行批注】 按循环规则重复处理：for(const auto* key:{"sourceChatId","sourceLessonId"})if(body.contains(key…。
             for(const auto* key:{"sourceChatId","sourceLessonId"})if(body.contains(key))value[key]=text(body,key,160);
+            if(body.contains("category")){
+                const auto category=text(body,"category",64);
+                if(!validMemoryCategory(category))throw std::invalid_argument("记忆分类无效");
+                value["category"]=category;
+            }else if(!value.contains("category")||!value["category"].is_string()||value["category"].get_ref<const std::string&>().empty()){
+                value["category"]="preference";
+            }
+            if(body.contains("scope")){
+                const auto scope=text(body,"scope",32);
+                if(!validMemoryScope(scope))throw std::invalid_argument("记忆范围无效");
+                value["scope"]=scope;
+            }else if(!value.contains("scope")||!value["scope"].is_string()||value["scope"].get_ref<const std::string&>().empty()){
+                value["scope"]="global";
+            }
+            if(value.at("scope")=="course"){
+                if(body.contains("courseId"))value["courseId"]=text(body,"courseId",160);
+                if(value.value("courseId","").empty())throw std::invalid_argument("单课记忆必须提供有效的 courseId");
+            }else{
+                value.erase("courseId");
+            }
+            std::string replacesId;
+            if(body.contains("replacesMemoryId")&&!body["replacesMemoryId"].is_null()){
+                replacesId=text(body,"replacesMemoryId",160);
+                if(!replacesId.empty()){
+                    if(replacesId==key)throw std::invalid_argument("不能用自身替换旧记忆");
+                    const auto replaced=required(db,replacesId,"memory");
+                    if(replaced.value("deleted",false))throw std::invalid_argument("已删除的记忆不能被替换或恢复");
+                    value["replacesMemoryId"]=replacesId;
+                }
+            }
             // 【逐行批注】 调用 preferences、invalid_argument 完成本行所需操作：if(value.value("source","")=="inferred"&&!preferences(db).value("auto…。
             if(value.value("source","")=="inferred"&&!preferences(db).value("autoMemory",true))throw std::invalid_argument("自动记忆已关闭");
             // 【逐行批注】 计算右侧结果并写入 auto contentHash，更新当前运行状态。
@@ -509,12 +553,24 @@ Json myAIWrite(Database& db,const std::string& section,const Json& body,bool tra
             // 【逐行批注】 执行当前声明或表达式：if(!value.contains("originalContentHash"))value["originalContentHash"]=contentHash;。
             if(!value.contains("originalContentHash"))value["originalContentHash"]=contentHash;
             // 【逐行批注】 按循环规则重复处理：for(const auto& old:db.myAIRecords("memory")){auto other=parse(old.payload…。
-            for(const auto& old:db.myAIRecords("memory")){auto other=parse(old.payload);if(old.id==key)continue;
+            for(const auto& old:db.myAIRecords("memory")){auto other=read(db,old.id);if(old.id==key||other.value("superseded",false))continue;
                 // 【逐行批注】 计算右侧结果并写入 bool same，更新当前运行状态。
                 const bool same=other.value("content","")==value.value("content","")||other.value("contentHash","")==contentHash||other.value("originalContentHash","")==contentHash;
                 // 【逐行批注】 调用 invalid_argument 完成本行所需操作：if(same&&((other.value("deleted",false)&&(value.value("source","")=="…。
                 if(same&&((other.value("deleted",false)&&(value.value("source","")=="inferred"||other.value("sourceId","")==value.value("sourceId","")))||(!other.value("deleted",false)&&other.value("sourceId","")==value.value("sourceId",""))))throw std::invalid_argument("这条记忆已经保存或被删除，不能从旧来源重复建立");
+                if(same&&!other.value("deleted",false)&&!body.contains("id")&&(value.value("source","")=="explicit"||value.value("source","")=="inferred")){
+                    if(!other.contains("category"))other["category"]="preference";
+                    if(!other.contains("scope"))other["scope"]=other.value("courseId","").empty()?"global":"course";
+                    result=other;result["alreadyRemembered"]=true;return;
+                }
             // 【逐行批注】 结束当前代码块。
+            }
+            if(!replacesId.empty()&&!value.value("deleted",false)){
+                auto replaced=required(db,replacesId,"memory");
+                const int oldVersion=replaced.at("version");
+                replaced["superseded"]=true;
+                replaced["replacedBy"]=key;
+                save(db,replacesId,"memory",replaced,oldVersion);
             }
             // 【逐行批注】 计算右侧结果并写入 if(value.value("deleted",false)){value["cont…，更新当前运行状态。
             if(value.value("deleted",false)){value["contentHash"]=contentHash;value["content"]="";value.erase("sourceChatId");value.erase("sourceLessonId");}

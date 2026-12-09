@@ -11,6 +11,8 @@
 #include "agent_lessons.hpp"
 // 【逐行批注】 引入头文件 "library_io.hpp"，为后续实现提供类型或接口声明。
 #include "library_io.hpp"
+#include "learning_library.hpp"
+#include "my_ai_context.hpp"
 // 【逐行批注】 引入头文件 "search_client.hpp"，为后续实现提供类型或接口声明。
 #include "search_client.hpp"
 // 【逐行批注】 引入头文件 <curl/curl.h>，为后续实现提供类型或接口声明。
@@ -221,6 +223,10 @@ Json bindDeepSections(const Json& lesson, Json input) {
         block["id"] = id; block["sectionId"] = id;
         // 【逐行批注】 计算右侧结果并写入 block["title"]，更新当前运行状态。
         block["title"] = section.at("title"); block["body"] = section.at("body");
+        if (!block.contains("citations") && section.contains("citations") && section.at("citations").is_array() && !section.at("citations").empty())
+            block["citations"] = section.at("citations");
+        if (!block.contains("materialOrigin") && section.contains("materialOrigin") && section.at("materialOrigin").is_string())
+            block["materialOrigin"] = section.at("materialOrigin");
     // 【逐行批注】 结束当前代码块。
     }
     // 【逐行批注】 按循环规则重复处理：for (auto& slide : input["slides"]) {。
@@ -231,10 +237,47 @@ Json bindDeepSections(const Json& lesson, Json input) {
         if (!ids.is_array() || ids.empty() || ids.size() > 20) throw std::invalid_argument("课件须填写本课真实sourceSectionIds");
         // 【逐行批注】 执行当前声明或表达式：std::string body;。
         std::string body;
+        Json inheritedCitations = Json::array();
+        std::set<std::string> seenCitations;
+        const auto appendCitations = [&](const Json& list) {
+            if (!list.is_array()) return;
+            for (const auto& c : list) {
+                if (!c.is_object() || inheritedCitations.size() >= 30) continue;
+                const auto key = c.value("sourceId", "") + ":" + c.value("snapshotId", "") + ":" + c.value("segmentId", "");
+                if (seenCitations.insert(key).second) inheritedCitations.push_back(c);
+            }
+        };
+        std::string inheritedOrigin;
         // 【逐行批注】 按循环规则重复处理：for (const auto& id : ids) { if (!id.is_string()) throw std::invalid_argum…。
-        for (const auto& id : ids) { if (!id.is_string()) throw std::invalid_argument("课件来源板块标识无效"); const auto& section = find(id.get<std::string>(), false); if (!body.empty()) body += "\n\n"; body += section.at("body").get<std::string>(); }
+        for (const auto& id : ids) {
+            if (!id.is_string()) throw std::invalid_argument("课件来源板块标识无效");
+            const auto secId = id.get<std::string>();
+            const auto& section = find(secId, false);
+            if (!body.empty()) body += "\n\n";
+            body += section.at("body").get<std::string>();
+            if (!slide.contains("citations")) {
+                appendCitations(section.value("citations", Json::array()));
+                for (const auto& lec : input["lecture"]) {
+                    if (lec.is_object() && lec.value("sectionId", "") == secId)
+                        appendCitations(lec.value("citations", Json::array()));
+                }
+            }
+            if (inheritedOrigin.empty() && !slide.contains("materialOrigin")) {
+                if (section.contains("materialOrigin") && section.at("materialOrigin").is_string())
+                    inheritedOrigin = section.at("materialOrigin").get<std::string>();
+                else for (const auto& lec : input["lecture"]) {
+                    if (lec.is_object() && lec.value("sectionId", "") == secId &&
+                        lec.contains("materialOrigin") && lec.at("materialOrigin").is_string()) {
+                        inheritedOrigin = lec.at("materialOrigin").get<std::string>();
+                        break;
+                    }
+                }
+            }
+        }
         // 【逐行批注】 计算右侧结果并写入 slide["body"]，更新当前运行状态。
         slide["body"] = body;
+        if (!slide.contains("citations") && !inheritedCitations.empty()) slide["citations"] = std::move(inheritedCitations);
+        if (!slide.contains("materialOrigin") && !inheritedOrigin.empty()) slide["materialOrigin"] = inheritedOrigin;
     // 【逐行批注】 结束当前代码块。
     }
     // 【逐行批注】 结束当前函数并返回结果：return input;。
@@ -701,6 +744,17 @@ Json normalizeDeepContent(const Json& input) {
                 item["sourceSectionIds"] = ids;
             // 【逐行批注】 结束当前代码块。
             }
+            if (block.contains("materialOrigin") && block.at("materialOrigin").is_string()) {
+                const auto origin = block.at("materialOrigin").get<std::string>();
+                if (origin != "source_based" && origin != "ai_supplement" && origin != "ai_exercise")
+                    throw std::invalid_argument("课件板块 materialOrigin 无效");
+                item["materialOrigin"] = origin;
+            }
+            if (block.contains("citations")) {
+                const auto& citations = block.at("citations");
+                if (!citations.is_array() || citations.size() > 30) throw std::invalid_argument("课件板块引用必须为最多30项数组");
+                if (!citations.empty()) item["citations"] = citations;
+            }
             // 【逐行批注】 调用 move 完成本行所需操作：result[kind].push_back(std::move(item));。
             result[kind].push_back(std::move(item));
         // 【逐行批注】 结束当前代码块。
@@ -943,6 +997,8 @@ Json deepCourseView(Database& db, const AgentAccess& access, const Json& scope) 
     // 页面在任务刚提交、尚未创建课时时也能按课程/知识点重新找到真实任务。
     // 【逐行批注】 计算右侧结果并写入 result["activeTask"]，更新当前运行状态。
     result["activeTask"] = agentDeepPreparationView(db, access, scope);
+    result["webResearch"] = libraryClassroomWebResearch(db, courseId);
+    result["studentMemory"] = myAIStudentMemorySummary(db, courseId);
     // 【逐行批注】 结束当前函数并返回结果：return result;。
     return result;
 // 【逐行批注】 结束当前代码块。
@@ -1228,6 +1284,23 @@ void registerDeepCourseTools(LearningAgent& agent) {
             // 【逐行批注】 结束当前代码块。
             }
             auto bound = bindDeepSections(lesson, std::move(input));
+            for (const auto* kind : {"lecture", "slides"}) {
+                if (!bound.contains(kind) || !bound.at(kind).is_array()) continue;
+                for (auto& block : bound[kind]) {
+                    if (!block.is_object()) continue;
+                    const auto origin = block.value("materialOrigin", std::string(""));
+                    if (!origin.empty() && origin != "source_based" && origin != "ai_supplement" && origin != "ai_exercise")
+                        throw std::invalid_argument("课件板块 materialOrigin 无效");
+                    if (block.contains("citations")) {
+                        const auto validated = libraryValidateCitations(db, block.at("citations"), true, lesson.at("courseId"));
+                        if (origin == "source_based" && validated.empty())
+                            throw std::invalid_argument("依据资料的课件板块需要真实原文引用");
+                        block["citations"] = validated;
+                    } else if (origin == "source_based") {
+                        throw std::invalid_argument("依据资料的课件板块需要真实原文引用");
+                    }
+                }
+            }
             const bool newLecture = event.value("type", "") == "prepare_next" && previous.value("lecture", Json::array()).empty();
             bound["guidedLecture"] = newLecture || previous.value("guidedLecture", Json()) == true;
             auto preparedSections = previous.value("preparedSectionIds", Json::array());
@@ -1459,7 +1532,8 @@ std::string deepCoursePrompt(Database& db, const Json& task) {
            u8"没有合适的互动或互动生成重试用尽时，先交付已保存的讲义。进入课堂后按教学节奏围绕当前内容教学，每轮至多安排一个新操作。"
            u8"安排互动时先复用当前页合适的组件；确需新建时，读取本课实际页面并调用create_generated_interaction写入，成功保存后再请学生操作，等待观察或回答。"
            u8"讲义不泄露未作答题的私有标准，课件按教学层次组织。真实图片通过search_lesson_images检索并保存来源，失败时保留讲义和单项重试状态。"
-           u8"已有内容直接复用，翻页、换视图和操作本地图示不生成评分。学生新作答仍先评价后讲解，纯答疑不评分。只重试素材时保留其余已保存内容。";
+           u8"已有内容直接复用，翻页、换视图和操作本地图示不生成评分。学生新作答仍先评价后讲解，纯答疑不评分。只重试素材时保留其余已保存内容。"
+           u8"联网资料与全局记忆：每次备课与课堂教学中，若 savedLibrary.webSearch.available 为 true，可主动调用 search_resources 与 read_resource 上网查阅权威资料，并在 append_section、set_deep_content 或教学回复中附上真实 citations（不可虚构来源）。同时结合 personalCenter.profile 与 personalCenter.memories（全局学生记忆）个性化教学，遇到学生表达稳定背景、长期目标、学习习惯或偏好时主动调用 remember_preference（默认 scope:\"global\"）记住学生。";
 // 【逐行批注】 结束当前代码块。
 }
 

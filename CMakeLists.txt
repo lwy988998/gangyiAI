@@ -1,8 +1,8 @@
 # 【逐行批注】 声明最低 CMake 版本要求：cmake_minimum_required(VERSION 3.20)。
 cmake_minimum_required(VERSION 3.20)
 
-# 【逐行批注】 声明项目名称、版本与编译语言：project(gangyiAI VERSION 5.7.7 LANGUAGES C CXX)。
-project(gangyiAI VERSION 5.7.7 LANGUAGES C CXX)
+# 【逐行批注】 声明项目名称、版本与编译语言：project(gangyiAI VERSION 5.7.8 LANGUAGES C CXX)。
+project(gangyiAI VERSION 5.7.8 LANGUAGES C CXX)
 
 # 提示词编译进程序，并以源码摘要追踪每次请求实际使用的模块。
 include(cmake/TeachingPrompts.cmake)

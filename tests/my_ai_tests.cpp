@@ -303,6 +303,26 @@ int main() {
     assert(gangyi::AIActivity::taskTiming("clock-bound-fixture-0").empty());
     // 【逐行批注】 调用 assert 完成本行所需操作：assert(db.getClassroomActivity("clock-bound-fixture-0")->payload == f…。
     assert(db.getClassroomActivity("clock-bound-fixture-0")->payload == firstClock.dump());
+
+    // 全局学生记忆扩展：分类、全局与单课作用域、替换旧记忆（拒绝复活已删除记忆）以及 AI 同内容新增幂等去重。
+    const auto bgMem = gangyi::myAIWrite(db, "memories", {{"content", "高二理科生，目标冲刺物理 90+"}, {"category", "student_background"}, {"scope", "global"}, {"source", "explicit"}, {"sourceId", "req-bg-1"}});
+    assert(bgMem.at("category") == "student_background" && bgMem.at("scope") == "global" && !bgMem.contains("courseId"));
+    // AI 不同来源重复记住同一内容时返回现有记忆而不重复新建。
+    const auto dupMem = gangyi::myAIWrite(db, "memories", {{"content", "高二理科生，目标冲刺物理 90+"}, {"category", "student_background"}, {"scope", "global"}, {"source", "explicit"}, {"sourceId", "req-bg-2"}});
+    assert(dupMem.at("id") == bgMem.at("id") && dupMem.value("alreadyRemembered", false) == true);
+    // 替换旧记忆后，旧记忆不再出现在列表与个人上下文中。
+    const auto updatedGoal = gangyi::myAIWrite(db, "memories", {{"content", "高二理科生，物理目标调整为 95+"}, {"category", "learning_goal"}, {"scope", "global"}, {"source", "explicit"}, {"sourceId", "req-bg-3"}, {"replacesMemoryId", bgMem.at("id")}});
+    assert(updatedGoal.at("replacesMemoryId") == bgMem.at("id"));
+    const auto listedMems = gangyi::myAIRead(db, "memories").at("items");
+    assert(listedMems.size() == 1 && listedMems[0].at("id") == updatedGoal.at("id"));
+    const auto summary = gangyi::myAIStudentMemorySummary(db, "time-course");
+    assert(summary.at("items").size() == 1 && summary.at("items")[0].at("category") == "learning_goal" && summary.at("items")[0].at("scope") == "global");
+    // 已删除记忆绝不允许被 replacesMemoryId 替换或恢复。
+    gangyi::myAIWrite(db, "memories", {{"id", updatedGoal.at("id")}, {"version", updatedGoal.at("version")}, {"deleted", true}});
+    bool blockedReplace = false;
+    try { gangyi::myAIWrite(db, "memories", {{"content", "试图替换已删记忆"}, {"source", "explicit"}, {"sourceId", "req-bg-4"}, {"replacesMemoryId", updatedGoal.at("id")}}); } catch (...) { blockedReplace = true; }
+    assert(blockedReplace && gangyi::myAIRead(db, "memories").at("items").empty());
+
     // 【逐行批注】 执行当前声明或表达式：std::cout << "个人中心版本、聊天、记忆、用量恢复和确认操作通过\n";。
     std::cout << "个人中心版本、聊天、记忆、用量恢复和确认操作通过\n";
 // 【逐行批注】 结束当前代码块。

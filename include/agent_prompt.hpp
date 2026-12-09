@@ -128,8 +128,9 @@ inline nlohmann::json agentPromptContext(nlohmann::json context, bool assessment
             // 旧记录没有明确课程归属时保留，不能靠关键词猜测删除偏好。
             // 【逐行批注】 计算右侧结果并写入 auto owner，更新当前运行状态。
             const auto owner = memory.value("courseId", "");
-            // 【逐行批注】 判断条件 (!owner.empty() && owner != courseId && memory.value("source", "…，成立时执行对应分支。
-            if (!owner.empty() && owner != courseId && memory.value("source", "") != "manual")
+            const auto scope = memory.value("scope", owner.empty() ? "global" : "course");
+            // 全局记忆及手动记忆跨全部课程生效；仅单课范围的推测记忆按课程隔离。
+            if (scope != "global" && !owner.empty() && owner != courseId && memory.value("source", "") != "manual")
                 // 【逐行批注】 执行当前声明或表达式：omittedMemories.push_back(memory.value("id", ""));。
                 omittedMemories.push_back(memory.value("id", ""));
             // 【逐行批注】 执行前一条件不成立时的分支。

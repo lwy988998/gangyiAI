@@ -153,16 +153,21 @@
   }
   // 【逐行批注】 定义函数 memories，封装可复用的前端行为。
   async function memories() {
+    const categoryLabels={student_background:'学生背景',learning_goal:'学习目标',preference:'教学偏好',learning_habit:'学习习惯',strength_weakness:'强弱项',other:'其他'};
+    const categorySelect=(id,selected)=>'<div class="ma-field"><label for="'+id+'">记忆分类</label><select id="'+id+'">'+
+      Object.entries(categoryLabels).map(([val,label])=>'<option value="'+val+'" '+(val===(selected||'preference')?'selected':'')+'>'+label+'</option>').join('')+'</select></div>';
     // 【逐行批注】 声明前端变量 data，保存本行计算出的数据或对象。
-    const data=await api('memories');
+    const [data, prefs]=await Promise.all([api('memories'), api('preferences')]);
     // 【逐行批注】 计算右侧结果并更新 root.innerHTML，改变页面或请求状态。
-    root.innerHTML=card('添加记忆',field('new-memory','希望AI记住什么？','','textarea')+button('添加记忆','add-memory'))+card('已保存的记忆',data.items.length?data.items.map((m,i)=>'<div class="ma-row">'+field('memory-'+i,'记忆内容',m.content,'textarea')+'<p class="ma-note">来源：'+escape(({manual:'手动添加',explicit:'明确表达',inferred:'AI根据互动推测'}[m.source]||m.source))+' · '+escape(time(m.updatedAt))+'</p>'+(m.sourceChatId?'<a class="ma-link" href="/my-ai/chat?id='+encodeURIComponent(m.sourceChatId)+'">查看来源聊天 →</a>':m.sourceLessonId?'<a class="ma-link" href="/learn?lessonId='+encodeURIComponent(m.sourceLessonId)+'">查看来源课时 →</a>':'')+'<div class="ma-actions"><button class="ma-button secondary" data-save-memory="'+i+'">保存修改</button><button class="ma-button danger" data-delete-memory="'+i+'">删除</button></div></div>').join(''):empty('还没有长期记忆。'));
+    root.innerHTML=card('全局学生记忆说明', '<p>这里的记忆会作为<strong>全局学生档案</strong>，跨所有新旧课程的规划、备课、课堂讲解和答疑生效（独立旁栏聊天除外）。</p><p class="ma-note">当前自动记忆开关：<strong>'+(prefs.autoMemory!==false?'已开启':'已关闭')+'</strong>（AI 可在日常对话和课堂中自动记住你的稳定特点）。<a class="ma-link" href="/my-ai/preferences">前往教学偏好调整 →</a></p>')+
+      card('添加全局记忆',categorySelect('new-memory-category','student_background')+field('new-memory','希望 AI 全局记住关于你的什么？（如年级、基础、目标、习惯或讲解偏好）','','textarea')+'<p class="ma-note">示例：高二理科生，目标冲刺物理 90+，喜欢先看生活例子再推公式。</p>'+button('添加记忆','add-memory'))+
+      card('已保存的记忆',data.items.length?data.items.map((m,i)=>'<div class="ma-row"><div class="ma-memory-badges"><span class="ma-memory-badge">'+escape(categoryLabels[m.category]||'教学偏好')+'</span><span class="ma-memory-badge">'+(m.scope==='course'?'仅单课':'全局生效')+'</span></div>'+categorySelect('memory-category-'+i,m.category)+field('memory-'+i,'记忆内容',m.content,'textarea')+'<p class="ma-note">来源：'+escape(({manual:'手动添加',explicit:'明确表达',inferred:'AI根据互动推测'}[m.source]||m.source))+' · '+escape(time(m.updatedAt))+'</p>'+(m.sourceChatId?'<a class="ma-link" href="/my-ai/chat?id='+encodeURIComponent(m.sourceChatId)+'">查看来源聊天 →</a>':m.sourceLessonId?'<a class="ma-link" href="/learn?lessonId='+encodeURIComponent(m.sourceLessonId)+'">查看来源课时 →</a>':'')+'<div class="ma-actions"><button class="ma-button secondary" data-save-memory="'+i+'">保存修改</button><button class="ma-button danger" data-delete-memory="'+i+'">删除</button></div></div>').join(''):empty('还没有长期记忆。'));
     // 【逐行批注】 计算右侧结果并更新 document.getElementById('add-memory').onclick，改变页面或请求状态。
-    document.getElementById('add-memory').onclick=action(async()=>{await api('memories',{content:document.getElementById('new-memory').value,source:'manual'});await memories();status('记忆已添加。');});
+    document.getElementById('add-memory').onclick=action(async()=>{await api('memories',{content:document.getElementById('new-memory').value,category:document.getElementById('new-memory-category').value,scope:'global',source:'manual'});await memories();status('全局记忆已添加，后续所有课程都会参考。');});
     // 【逐行批注】 计算右侧结果并更新 root.querySelectorAll('[data-save-memory]').…，改变页面或请求状态。
-    root.querySelectorAll('[data-save-memory]').forEach(b=>b.onclick=action(async()=>{const i=Number(b.dataset.saveMemory),m=data.items[i];await api('memories',{id:m.id,version:m.version,content:document.getElementById('memory-'+i).value,source:'manual'});await memories();status('记忆已修改。');}));
+    root.querySelectorAll('[data-save-memory]').forEach(b=>b.onclick=action(async()=>{const i=Number(b.dataset.saveMemory),m=data.items[i];await api('memories',{id:m.id,version:m.version,content:document.getElementById('memory-'+i).value,category:document.getElementById('memory-category-'+i).value,scope:m.scope||'global',...(m.courseId?{courseId:m.courseId}:{}),source:'manual'});await memories();status('记忆已修改。');}));
     // 【逐行批注】 计算右侧结果并更新 root.querySelectorAll('[data-delete-memory]'…，改变页面或请求状态。
-    root.querySelectorAll('[data-delete-memory]').forEach(b=>b.onclick=action(async()=>{const m=data.items[Number(b.dataset.deleteMemory)];await api('memories',{id:m.id,version:m.version,deleted:true});await memories();status('记忆已删除，旧来源不会再次自动建立它。');}));status('你可以决定AI记住什么。');
+    root.querySelectorAll('[data-delete-memory]').forEach(b=>b.onclick=action(async()=>{const m=data.items[Number(b.dataset.deleteMemory)];await api('memories',{id:m.id,version:m.version,deleted:true});await memories();status('记忆已删除，旧来源不会再次自动建立它。');}));status('你可以决定 AI 全局记住什么。');
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 定义函数 chart，封装可复用的前端行为。

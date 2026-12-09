@@ -60,6 +60,8 @@ public:
     SearchClient();
     // 【逐行批注】 计算右侧结果并写入 bool testBochaKey(const std::string& key, st…，更新当前运行状态。
     static bool testBochaKey(const std::string& key, std::string* diagnostic = nullptr);
+    // 返回当前检索提供方的只读可用性，不泄露密钥或配置细节。
+    static nlohmann::json availability();
 
     // 搜索 goal 相关资源，失败返回空 vector（不抛异常），最多 limit 条。
     // 【逐行批注】 声明对象 search，并通过构造函数初始化其状态。

@@ -308,6 +308,18 @@ class FixtureServer(BaseHTTPRequestHandler):
             state['messages'] = []
             # 【逐行批注】 结束当前函数并返回结果：return self.reply({'lessonId': lesson_id, 'messages': [], 'webEnabled…。
             return self.reply({'lessonId': lesson_id, 'messages': [], 'webEnabled': state['webEnabled']})
+        if path == '/api/my-ai/memories':
+            items = type(self).data.setdefault('studentMemory', {'profile': {'nickname': '同学', 'goal': ''}, 'autoMemory': True, 'items': []}).setdefault('items', [])
+            new_item = {
+                'id': f'memory-fixture-{len(items) + 1}',
+                'content': value.get('content', ''),
+                'category': value.get('category', 'preference'),
+                'scope': value.get('scope', 'global'),
+                'source': value.get('source', 'manual'),
+                'updatedAt': '2026-12-09T10:00:00Z'
+            }
+            items.append(new_item)
+            return self.reply(new_item)
         # 【逐行批注】 判断条件 path == '/api/deep-course/start':，成立时执行对应分支。
         if path == '/api/deep-course/start':
             # 【逐行批注】 判断条件 value.get('topicId') in type(self).delayed_topics:，成立时执行对应分支。
@@ -1126,6 +1138,52 @@ def run(output):
                 guided_tab.close()
             assert len([entry for entry in FixtureServer.requests if entry['path'] == '/api/learning-agent/events']) == model_events_before
             assert not errors, errors
+
+            # 验证深度课堂联网资料胶囊、全局记忆快捷添加、来源依据展示及底部「联网找资料」开关。
+            FixtureServer.data = copy.deepcopy(FIXTURE)
+            FixtureServer.data['lesson'].update({'id': 'knowledge-bar-lesson', 'entered': True})
+            FixtureServer.data['webResearch'] = {
+                'availability': {'available': True, 'deepseekConfigured': True, 'bochaConfigured': True},
+                'recentQueries': [{'query': '函数单调性 生活实例', 'angle': '生活例子', 'status': 'completed', 'resultCount': 1}],
+                'sources': [{'id': 'library-source:mono', 'title': '人教版函数单调性参考', 'url': 'https://example.org/mono',
+                             'source': '课程标准示例', 'summary': '从图像直观感受增减变化', 'providers': ['deepseek', 'bocha'],
+                             'snapshotId': 'snap-1', 'href': '/my-ai/library?id=library-source:mono'}]
+            }
+            FixtureServer.data['studentMemory'] = {
+                'profile': {'nickname': '小林', 'goal': '数学提高'},
+                'autoMemory': True,
+                'items': [{'id': 'mem-1', 'content': '高二学生，喜欢先看几何图像', 'category': 'student_background', 'scope': 'global', 'source': 'explicit'}]
+            }
+            FixtureServer.data['content']['lecture'][0]['materialOrigin'] = 'source_based'
+            FixtureServer.data['content']['lecture'][0]['citations'] = [{
+                'sourceId': 'library-source:mono', 'snapshotId': 'snap-1', 'segmentId': 'seg-1',
+                'title': '人教版函数单调性参考', 'url': 'https://example.org/mono', 'href': '/my-ai/library?id=library-source:mono',
+                'quote': '随自变量增大而增大'
+            }]
+            kb_tab = browser.new_page(viewport={'width': 1280, 'height': 800}, reduced_motion='reduce')
+            kb_tab.on('pageerror', lambda error: errors.append(str(error)))
+            kb_tab.goto(f'http://127.0.0.1:{server.server_port}/deep?lessonId=knowledge-bar-lesson')
+            kb_tab.locator('#dc-knowledge-bar').wait_for()
+            assert '联网资料（1 条）' in kb_tab.locator('#dc-web-research-details summary').inner_text()
+            kb_tab.locator('#dc-web-research-details summary').click()
+            assert '函数单调性 生活实例' in kb_tab.locator('#dc-web-research-details').inner_text()
+            assert kb_tab.locator('.dc-citations-box').count() >= 1
+            kb_tab.locator('#dc-student-memory-details summary').click()
+            assert '高二学生，喜欢先看几何图像' in kb_tab.locator('#dc-student-memory-details').inner_text()
+            kb_tab.locator('#dc-memory-quick-form input').fill('计算符号容易看漏')
+            with kb_tab.expect_response(lambda r: r.url.endswith('/api/my-ai/memories')) as mem_resp:
+                kb_tab.locator('#dc-memory-quick-form button[type=submit]').click()
+            assert mem_resp.value.ok
+            kb_tab.wait_for_function("document.querySelector('#dc-student-memory-details summary').textContent.includes('2 条')")
+            kb_tab.locator('#dc-course-web-toggle').click()
+            assert kb_tab.locator('#dc-course-web-toggle').get_attribute('aria-pressed') == 'true'
+            kb_tab.locator('#dc-course-reply-input').fill('请联网举一个生活例子')
+            with kb_tab.expect_response(lambda r: r.url.endswith('/api/learning-agent/events')) as chat_resp:
+                kb_tab.locator('#dc-course-reply-send').click()
+            assert chat_resp.value.request.post_data_json.get('preferWebSearch') is True
+            kb_tab.close()
+            assert not errors, errors
+            checks.append('深度课堂联网资料与全局记忆知识条、快捷记住、引用卡片及优先联网开关')
             # 【逐行批注】 计算右侧结果并赋给 result，更新脚本状态。
             result = {'fixtureOnly': True, 'checks': checks, 'errors': errors,
                       # 【逐行批注】 执行当前 Python 语句：'longSlidePaging': paging_checks,。

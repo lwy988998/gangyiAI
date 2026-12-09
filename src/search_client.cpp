@@ -1815,6 +1815,16 @@ bool SearchClient::testBochaKey(const std::string& key, std::string* diagnostic)
 // 【逐行批注】 结束当前代码块。
 }
 
+nlohmann::json SearchClient::availability() {
+    const auto deepseek = providerConfiguration("deepseek");
+    const auto bocha = providerConfiguration("bocha");
+    const bool deepseekConfigured = !deepseek.key.empty();
+    const bool bochaConfigured = !bocha.key.empty();
+    return {{"available", deepseekConfigured || bochaConfigured},
+            {"deepseekConfigured", deepseekConfigured},
+            {"bochaConfigured", bochaConfigured}};
+}
+
 // 【逐行批注】 调用 search 完成本行所需操作：std::vector<SearchResource> SearchClient::search(const std::string& g…。
 std::vector<SearchResource> SearchClient::search(const std::string& goal, size_t limit,
                                                // 【逐行批注】 调用 bool 完成本行所需操作：const std::function<bool()>& cancelled) const {。

@@ -96,7 +96,7 @@ void registerMyAITools(LearningAgent& agent) {
         // 【逐行批注】 执行当前声明或表达式：}});。
         }});
     // 【逐行批注】 注册可由 AI 主控调用的工具：agent.registerTool("remember_preference",{"记住学生明确表达或从真实互动中推测的教学偏好。参数 content、source:…。
-    agent.registerTool("remember_preference",{"记住学生明确表达或从真实互动中推测的教学偏好。参数 content、source:explicit|inferred。推测必须有依据，手动要求优先；关闭自动记忆后不保存推测。",false,
+    agent.registerTool("remember_preference",{"全局记住学生背景、目标、习惯、强弱项或教学偏好（默认跨全部课程与课堂生效）。参数 content（简洁具体的事实或偏好）、source:explicit|inferred、可选 category:student_background|learning_goal|preference|learning_habit|strength_weakness|other、可选 scope:global|course（默认 global）、可选 replacesMemoryId（需要更新已有记忆时填写旧 id）。推测必须有依据，手动要求优先；关闭自动记忆后不保存推测。",false,
         // 【逐行批注】 计算右侧结果并写入 [](Database& db,const Json& args,const Json&…，更新当前运行状态。
         [](Database& db,const Json& args,const Json& task,const AIResult&){auto body=args;body["sourceId"]=task.at("requestId");
             // 【逐行批注】 按循环规则重复处理：for(const auto* field:{"chatId","lessonId"})if(task.at("event").contains(f…。
@@ -105,8 +105,33 @@ void registerMyAITools(LearningAgent& agent) {
             if(body.value("source","")!="explicit"&&body.value("source","")!="inferred")throw std::invalid_argument("记忆来源无效");
             // 【逐行批注】 调用 myAIRead、invalid_argument 完成本行所需操作：if(body["source"]=="inferred"&&!myAIRead(db,"preferences").value("aut…。
             if(body["source"]=="inferred"&&!myAIRead(db,"preferences").value("autoMemory",true))throw std::invalid_argument("自动记忆已关闭");
+            const auto content=body.value("content","");
+            if(content.empty())throw std::invalid_argument("记忆不能为空");
+            const auto category=body.value("category",std::string("preference"));
+            if(category!="student_background"&&category!="learning_goal"&&category!="preference"&&category!="learning_habit"&&category!="strength_weakness"&&category!="other")
+                throw std::invalid_argument("记忆分类无效");
+            body["category"]=category;
+            const auto scope=body.value("scope",std::string("global"));
+            if(scope!="global"&&scope!="course")throw std::invalid_argument("记忆范围无效");
+            body["scope"]=scope;
+            if(scope=="course"){
+                const auto courseId=body.value("courseId",task.at("event").value("courseId",task.value("courseId","")));
+                if(courseId.empty())throw std::invalid_argument("单课记忆缺少 courseId");
+                body["courseId"]=courseId;
+            }else{
+                body.erase("courseId");
+            }
+            if(body.contains("replacesMemoryId")&&!body["replacesMemoryId"].is_null()){
+                const auto replacesId=body.at("replacesMemoryId").is_string()?body.at("replacesMemoryId").get<std::string>():"";
+                if(!replacesId.empty()){
+                    const auto row=db.myAIRecord(replacesId);
+                    if(!row||row->kind!="memory")throw std::invalid_argument("要更新的记忆不存在");
+                    const auto old=Json::parse(row->payload,nullptr,false);
+                    if(!old.is_object()||old.value("deleted",false))throw std::invalid_argument("已删除的记忆不能被替换或恢复");
+                }
+            }
             // 【逐行批注】 结束当前函数并返回结果：return PreparedAgentTool{{{"remembered",true},{"href","/my-ai/memorie…。
-            return PreparedAgentTool{{{"remembered",true},{"href","/my-ai/memories"}},[body](Database& connection){myAIWrite(connection,"memories",body,false);}};
+            return PreparedAgentTool{{{"remembered",true},{"category",category},{"scope",scope},{"href","/my-ai/memories"}},[body](Database& connection){myAIWrite(connection,"memories",body,false);}};
         // 【逐行批注】 执行当前声明或表达式：}});。
         }});
     // 【逐行批注】 注册可由 AI 主控调用的工具：agent.registerTool("propose_personal_action",{"按学生明确要求生成重要操作预览，等待页面确认后才执行。参数 kind:de…。

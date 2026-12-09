@@ -1994,6 +1994,93 @@ int main(int argc, char** argv) {
     runSectionNavigationChecks(root / "section-navigation.db");
     // 【逐行批注】 调用 runLessonStartBindingChecks 完成本行所需操作：runLessonStartBindingChecks(root / "lesson-start-binding.db");。
     runLessonStartBindingChecks(root / "lesson-start-binding.db");
+
+    // 教学全程联网开放 + 优先联网提示 + 跨课程全局记忆整合测试（0 真实付费请求）。
+    {
+        const auto webMemPath = root / "web-and-global-memory.db";
+        gangyi::Database wdb; wdb.open(webMemPath.u8string()); wdb.migrate();
+        const gangyi::AgentAccess wAccess{"web-mem", {"course-a", "course-b"}};
+        assert(wdb.insert(gangyi::Course{"course-a", wAccess.scopeId, {}, "物理力学", "deep", "力学基础", {}, "ai", "active", "2026-12-09", "2026-12-09"}));
+        assert(wdb.insert(gangyi::Course{"course-b", wAccess.scopeId, {}, "化学平衡", "deep", "化学反应速率", {}, "ai", "active", "2026-12-09", "2026-12-09"}));
+        const std::string lessonIdA = "web-lesson-a";
+        const Json lessonObj = {{"id", lessonIdA}, {"scopeId", wAccess.scopeId}, {"courseId", "course-a"},
+            {"title", "牛顿定律"}, {"purpose", "理解加速度"}, {"status", "ready"}, {"version", 1}, {"entered", true},
+            {"sections", {{{"id", "sec-1"}, {"kind", "explanation"}, {"title", "引入"}, {"body", "力改变速度。"}, {"helpType", "explanation"}, {"version", 1}}}},
+            {"timeline", Json::array()}, {"teachingFocus", {{"sectionId", "sec-1"}}}};
+        assert(wdb.upsert(gangyi::ClassroomActivity{lessonIdA, "course-a", "agent-lesson", lessonObj.dump(), "2026-12-09", 0, 0}));
+
+        bool sawPreferPrompt = false, sawGlobalMemInCourseB = false;
+        int mockStep = 0;
+        gangyi::LearningAgent webAgent(webMemPath.u8string(), [&](const gangyi::ChatOptions& options, const auto& sink) {
+            ++mockStep;
+            std::string joined;
+            for (const auto& msg : options.messages) joined += msg.role + ":" + msg.content + "\n";
+            if (mockStep == 1) {
+                assert(joined.find("学生在本轮主动开启了「优先联网找资料」") != std::string::npos);
+                sawPreferPrompt = true;
+                return output({{"teaching", {{"helpType", "explanation"}, {"demonstratedQuestions", Json::array()}}},
+                    {"message", ""}, {"actions", {
+                        {{"id", "remember-student"}, {"tool", "remember_preference"}, {"args", {
+                            {"content", "高二学生，数学较好但物理画图易错"}, {"source", "explicit"}, {"category", "student_background"}
+                        }}},
+                        {{"id", "search-topic"}, {"tool", "search_resources"}, {"args", {
+                            {"queries", {{{"query", "牛顿第二定律 生活实例"}, {"angle", "实例"}}}}, {"courseId", "course-a"}
+                        }}}
+                    }}, {"state", "continue"}}, sink);
+            }
+            if (mockStep == 2) {
+                return output({{"teaching", {{"helpType", "explanation"}, {"demonstratedQuestions", Json::array()}}},
+                    {"message", "好的，我记住了你的高二背景，并已为你联网检索相关实例。"},
+                    {"actions", Json::array()}, {"state", "waiting_student"}}, sink);
+            }
+            assert(joined.find("高二学生，数学较好但物理画图易错") != std::string::npos);
+            sawGlobalMemInCourseB = true;
+            return output({{"teaching", {{"helpType", "explanation"}, {"demonstratedQuestions", Json::array()}}},
+                {"message", "结合你之前提到的数学基础，我们来看化学平衡常数。"},
+                {"actions", Json::array()}, {"state", "waiting_student"}}, sink);
+        });
+        gangyi::registerAgentLessonTools(webAgent);
+
+        // 验证 teaching 阶段开放完整 search_resources 与 remember_preference 说明；yesterdayReview 仍禁止 create_course 与 evaluate_answer。
+        std::map<std::string, gangyi::AgentTool> catalogTools;
+        for (const auto* name : {"search_resources", "remember_preference", "read_library", "select_resources", "append_section", "describe_tools"})
+            catalogTools[name] = {std::string("用途。完整参数：") + std::string(1000, 'x'), true, {}};
+        const Json teachingTask = {{"event", {{"type", "chat"}, {"courseId", "course-a"}, {"lessonId", lessonIdA}}}};
+        const auto catalog = gangyi::agentToolCatalog(catalogTools, teachingTask);
+        bool fullSearch = false, fullRemember = false;
+        for (const auto& entry : catalog) {
+            if (entry.at("name") == "search_resources" && !entry.contains("detailsTool")) fullSearch = true;
+            if (entry.at("name") == "remember_preference" && !entry.contains("detailsTool")) fullRemember = true;
+        }
+        assert(fullSearch && fullRemember);
+        const Json reviewTask = {{"event", {{"type", "chat"}, {"courseId", "course-a"}, {"lessonId", lessonIdA}, {"yesterdayReview", {{"date", "2026-12-08"}}}}}};
+        assert(gangyi::agentToolAuthorized("search_resources", reviewTask));
+        assert(gangyi::agentToolAuthorized("remember_preference", reviewTask));
+        assert(!gangyi::agentToolAuthorized("create_course", reviewTask));
+        assert(!gangyi::agentToolAuthorized("evaluate_answer", reviewTask));
+
+        // 发起 course-a 对话（带 preferWebSearch: true）：记忆写入为全局，检索轨迹含具体信息。
+        const auto chatA = gangyi::agentSubmit(wdb, wAccess, {{"type", "chat"}, {"courseId", "course-a"},
+            {"lessonId", lessonIdA}, {"text", "我是高二学生，物理受力图总画漏，帮我联网找点例子"}, {"preferWebSearch", true}, {"requestId", "web-chat-a"}});
+        webAgent.process(wdb, chatA.at("id"));
+        const auto viewA = gangyi::agentView(wdb, wAccess, chatA.at("id"));
+        assert(sawPreferPrompt && viewA.at("status") == "waiting_student");
+        const auto eventsDump = viewA.at("events").dump();
+        assert(eventsDump.find("牛顿第二定律 生活实例") != std::string::npos || eventsDump.find("联网搜索") != std::string::npos);
+        assert(eventsDump.find("高二学生，数学较好但物理画图易错") != std::string::npos);
+
+        // 验证 agentLessonView 携带 webResearch 和 studentMemory。
+        const auto lessonViewA = gangyi::agentLessonView(wdb, wAccess, lessonIdA);
+        assert(lessonViewA.at("webResearch").contains("availability") && lessonViewA.at("webResearch").at("recentQueries").size() >= 1);
+        assert(lessonViewA.at("studentMemory").at("items").size() == 1 && lessonViewA.at("studentMemory").at("items")[0].at("scope") == "global");
+
+        // 切换到全新课程 course-b 规划大纲：全局记住的学生背景完整透传到 course-b 上下文。
+        const auto planB = gangyi::agentSubmit(wdb, wAccess, {{"type", "plan_course"}, {"mode", "lite"}, {"courseId", "course-b"},
+            {"goal", "理解化学平衡"}, {"requestId", "web-plan-b"}});
+        webAgent.process(wdb, planB.at("id"));
+        assert(sawGlobalMemInCourseB);
+    }
+
     // 【逐行批注】 调用 remove_all 完成本行所需操作：std::filesystem::remove_all(root);。
     std::filesystem::remove_all(root);
     // 【逐行批注】 执行当前声明或表达式：std::cout << "多步 AI 主控、幂等、访问隔离、失败停止与事务回滚测试通过\n";。

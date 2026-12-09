@@ -762,6 +762,56 @@ void runDeepCourseChecks() {
     assert(updated.at("content").at("slides").at(0).at("sourceSectionIds").at(0) == "concept");
     // 【逐行批注】 调用 assert 完成本行所需操作：assert(updated.at("content").at("slides").at(0).at("body") == "已保存且实际…。
     assert(updated.at("content").at("slides").at(0).at("body") == "已保存且实际可展示的讲解正文。");
+    assert(updated.contains("webResearch") && updated.at("webResearch").contains("availability"));
+    assert(updated.contains("studentMemory") && updated.at("studentMemory").contains("items"));
+
+    // 校验 set_deep_content 对 lecture 板块 citations 的原文验证：有效 citation 保留，伪造 citation 拒绝。
+    {
+        const std::string srcId = "library-source:deep-cite-test", snapId = "library-snapshot:deep-cite-test";
+        assert(db.saveMyAIRecord({srcId, "library-source", Json{{"id", srcId}, {"title", "函数单调性权威讲义"}, {"url", "https://example.org/mono"},
+            {"excluded", false}, {"courseIds", {"new"}}, {"snapshotId", snapId}, {"readStatus", "read"}, {"queries", {"单调性"}}}.dump(), "2026-12-09", 0}, 0));
+        assert(db.saveMyAIRecord({snapId, "library-snapshot", Json{{"id", snapId}, {"sourceId", srcId}, {"checkedAt", "2026-12-09T10:00:00Z"},
+            {"segments", {{{"id", "seg-1"}, {"text", "若对于定义域内任意两个自变量 x1 < x2 均有 f(x1) < f(x2)，则函数在该区间单调递增。"}}}}}.dump(), "2026-12-09", 0}, 0));
+        auto makeCiteResult = [](const Json& payload) {
+            gangyi::AIResult res;
+            res.content = payload.dump();
+            res.model = "mock-cite";
+            res.finishReason = "stop";
+            return res;
+        };
+        bool fakeRejected = false;
+        int citeCalls = 0;
+        gangyi::LearningAgent citeAgent("", [&](const gangyi::ChatOptions&, const auto&) {
+            ++citeCalls;
+            auto citeContent = content();
+            citeContent["lecture"][0]["sectionId"] = "concept";
+            citeContent["lecture"][0]["materialOrigin"] = "source_based";
+            citeContent["slides"][0]["sourceSectionIds"] = {"concept"};
+            if (citeCalls == 1) {
+                citeContent["lecture"][0]["citations"] = {{{"sourceId", srcId}, {"snapshotId", snapId}, {"segmentId", "missing-seg"}}};
+                return makeCiteResult({{"teaching", {{"helpType", "none"}, {"demonstratedQuestions", Json::array()}}}, {"message", ""},
+                    {"actions", {{{"id", "bad-cite"}, {"tool", "set_deep_content"}, {"args", {{"lessonId", "lesson-new"}, {"content", citeContent}}}}}}, {"state", "completed"}});
+            }
+            if (citeCalls == 2) {
+                citeContent["lecture"][0]["citations"] = {{{"sourceId", srcId}, {"snapshotId", snapId}, {"segmentId", "seg-1"}}};
+                return makeCiteResult({{"teaching", {{"helpType", "none"}, {"demonstratedQuestions", Json::array()}}}, {"message", ""},
+                    {"actions", {{{"id", "good-cite"}, {"tool", "set_deep_content"}, {"args", {{"lessonId", "lesson-new"}, {"content", citeContent}}}}}}, {"state", "completed"}});
+            }
+            return makeCiteResult({{"teaching", {{"helpType", "none"}, {"demonstratedQuestions", Json::array()}}}, {"message", ""},
+                {"actions", Json::array()}, {"state", "completed"}});
+        });
+        gangyi::registerAgentLessonTools(citeAgent);
+        const auto citeTask = gangyi::agentSubmit(db, access, {{"type", "chat"}, {"courseId", "new"}, {"lessonId", "lesson-new"}, {"text", "补充来源引用"}, {"requestId", "deep-cite-check"}});
+        citeAgent.process(db, citeTask.at("id"));
+        const auto citeTaskView = gangyi::agentView(db, access, citeTask.at("id"));
+        fakeRejected = citeCalls >= 2;
+        assert(fakeRejected && citeTaskView.at("status") == "ready");
+        const auto viewWithCites = gangyi::deepCourseView(db, access, {{"lessonId", "lesson-new"}});
+        assert(viewWithCites.at("content").at("lecture").at(0).at("citations").size() == 1);
+        assert(viewWithCites.at("content").at("lecture").at(0).at("citations").at(0).at("title") == "函数单调性权威讲义");
+        assert(viewWithCites.at("content").at("slides").at(0).at("citations").empty() == false);
+        assert(viewWithCites.at("webResearch").at("sources").size() >= 1);
+    }
     // 【逐行批注】 调用 assert、deepCourseRetryMedia 完成本行所需操作：assert(gangyi::deepCourseRetryMedia(db, access, {{"lessonId", "lesson…。
     assert(gangyi::deepCourseRetryMedia(db, access, {{"lessonId", "lesson-new"}, {"mediaId", "curve"}, {"requestId", "retry-ready"}}).at("cached") == true);
     // 【逐行批注】 计算右侧结果并写入 auto updatedRevision，更新当前运行状态。

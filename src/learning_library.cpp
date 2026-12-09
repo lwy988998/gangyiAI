@@ -667,6 +667,7 @@ Json libraryContext(Database& db, const std::string& courseId, const std::string
     } else if (selection.at("status") == "unavailable") {
         value["curriculumStatus"] = "已选教材的部分依据不可用，请按现存资料说明缺口，提醒学生回资料库核对。";
     }
+    value["webSearch"] = SearchClient::availability();
     return value;
 // 【逐行批注】 结束当前代码块。
 }
@@ -692,6 +693,58 @@ Json libraryTeachingMaterial(Database& db, const std::string& courseId, const Js
 
 std::string libraryTeachingConversationId(const std::string& scopeId, const std::string& courseId, const Json& ref) {
     return "library-study-" + libraryDigest(Json::array({scopeId, courseId, ref.at("sourceId"), ref.at("snapshotId")}).dump());
+}
+
+Json libraryClassroomWebResearch(Database& db, const std::string& courseId) {
+    Json result = {{"availability", SearchClient::availability()},
+                   {"sources", Json::array()},
+                   {"recentQueries", Json::array()}};
+    const auto rows = libraryRead(db, {{"courseId", courseId}}).value("items", Json::array());
+    for (const auto& item : rows) {
+        const auto chosen = item.value("choice", Json::object());
+        if (item.value("excluded", false) || chosen.value("state", "") == "excluded") continue;
+        std::string summaryText = item.value("description", "");
+        if (summaryText.size() > 240) {
+            size_t end = 240;
+            while (end && (static_cast<unsigned char>(summaryText[end]) & 0xc0) == 0x80) --end;
+            summaryText.resize(end);
+            summaryText += "…";
+        }
+        const auto id = item.value("id", "");
+        const auto snapshotId = item.value("snapshotId", "");
+        result["sources"].push_back({
+            {"id", id},
+            {"title", item.value("title", "")},
+            {"url", item.value("url", "")},
+            {"source", item.value("source", "")},
+            {"summary", summaryText},
+            {"providers", item.value("searchProviders", Json::array())},
+            {"snapshotId", snapshotId},
+            {"readStatus", item.value("readStatus", "summary_only")},
+            {"lastCheckedAt", item.value("lastCheckedAt", "")},
+            {"href", "/my-ai/library?id=" + id}
+        });
+        if (result["sources"].size() >= 12) break;
+    }
+    Json queries = Json::array();
+    for (const auto& row : db.myAIRecords("library-query")) {
+        const auto value = Json::parse(row.payload, nullptr, false);
+        if (!value.is_object()) continue;
+        queries.push_back({
+            {"query", value.value("query", "")},
+            {"angle", value.value("angle", "")},
+            {"status", value.value("status", "")},
+            {"resultCount", value.value("sourceIds", Json::array()).size()},
+            {"checkedAt", value.value("checkedAt", row.updatedAt)},
+            {"providers", value.value("providers", Json::array())}
+        });
+    }
+    std::stable_sort(queries.begin(), queries.end(), [](const Json& a, const Json& b) {
+        return a.value("checkedAt", "") > b.value("checkedAt", "");
+    });
+    if (queries.size() > 6) queries.erase(queries.begin() + 6, queries.end());
+    result["recentQueries"] = std::move(queries);
+    return result;
 }
 
 Json libraryUsage(Database& db) {

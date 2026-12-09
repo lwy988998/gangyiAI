@@ -33,3 +33,27 @@
 #library-task:empty{display:none}
 /* 【逐行批注】 定义响应式媒体查询条件：@media(max-width:700px){.library-source-heading{display:block}.library-rea…。 */
 @media(max-width:700px){.library-source-heading{display:block}.library-read-state{display:inline-block;margin-top:.5rem}.library-filters input,.library-add-url input{min-width:0;width:100%}}
+
+.classroom-knowledge-bar{flex:none;margin:0 0 8px;display:grid;gap:6px}
+.classroom-live-research{margin:0;padding:6px 10px;border-radius:7px;background:var(--gy-surface-alt,#eef3fc);border:1px solid var(--gy-border,#dfe6ef);color:var(--gy-text,#21324b);font-size:12px;line-height:1.6}
+.classroom-knowledge-pills{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.classroom-knowledge-pill{flex:1 1 260px;border:1px solid var(--gy-border,#dfe6ef);border-radius:8px;background:var(--gy-surface,#fff);color:var(--gy-text,#21324b);font-size:12px}
+.classroom-knowledge-pill>summary{cursor:pointer;padding:6px 10px;font-weight:600;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.classroom-knowledge-pill>summary::-webkit-details-marker{display:none}
+.classroom-knowledge-pill>summary::after{content:"展开";font-size:11px;font-weight:400;color:var(--gy-accent,#3d61ce)}
+.classroom-knowledge-pill[open]>summary::after{content:"收起"}
+.classroom-knowledge-body{padding:8px 10px 10px;border-top:1px solid var(--gy-border,#dfe6ef);display:grid;gap:8px;max-height:240px;overflow:auto}
+.classroom-query-row{display:flex;flex-wrap:wrap;gap:6px}
+.classroom-query-chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--gy-surface-alt,#eef3fc);font-size:11px;color:var(--gy-text,#21324b)}
+.classroom-knowledge-list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.classroom-knowledge-item{padding:7px 9px;border:1px solid var(--gy-border,#dfe6ef);border-radius:7px;background:var(--gy-bg,#f6f8fc)}
+.classroom-knowledge-item a{color:var(--gy-accent,#3d61ce);font-weight:600}
+.classroom-knowledge-badges{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:3px;font-size:11px}
+.classroom-knowledge-badge{padding:1px 6px;border-radius:999px;background:var(--gy-surface-alt,#eef3fc);color:var(--gy-muted,#5e6d82)}
+.classroom-memory-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.classroom-memory-form select,.classroom-memory-form input{border:1px solid var(--gy-border,#dfe6ef);border-radius:6px;padding:5px 8px;font-size:12px;background:var(--gy-surface,#fff);color:var(--gy-text,#21324b)}
+.classroom-memory-form input{flex:1 1 150px;min-width:0}
+.classroom-web-toggle{flex:none;align-self:flex-end;margin:0 0 5px;padding:7px 10px;border-radius:7px;border:1px solid var(--gy-border,#dfe6ef);background:var(--gy-surface-alt,#eef3fc);color:var(--gy-muted,#5e6d82);font-size:12px;line-height:1.4}
+.classroom-web-toggle[aria-pressed=true]{color:var(--gy-accent,#3d61ce);border-color:#879fe6;background:#e8efff;font-weight:600}
+.ma-memory-badges{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.ma-memory-badge{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--gy-surface-alt,#eef3fc);border:1px solid var(--gy-border,#dfe6ef);color:var(--gy-text,#21324b);font-size:12px}

@@ -28,7 +28,7 @@
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 声明前端变量 saved，保存本行计算出的数据或对象。
-  let saved = null, lesson = null, currentView = 'lecture', currentSlide = 0, busy = false, sending = false;
+  let saved = null, lesson = null, currentView = 'lecture', currentSlide = 0, busy = false, sending = false, courseWebPreferred = false;
   // 【逐行批注】 声明前端变量 watchingTask，保存本行计算出的数据或对象。
   let watchingTask = '', stopWatching = null, refreshPromise = null, refreshAgain = false, activeEpoch = 0;
   // 【逐行批注】 声明前端变量 taskMessage，保存本行计算出的数据或对象。
@@ -213,6 +213,53 @@
     // 【逐行批注】 执行当前前端表达式：} catch (_) { return ''; }。
     } catch (_) { return ''; }
   // 【逐行批注】 结束当前前端代码块。
+  }
+  const memoryCategories = {
+    student_background: '学生背景',
+    learning_goal: '学习目标',
+    preference: '教学偏好',
+    learning_habit: '学习习惯',
+    strength_weakness: '强弱项',
+    other: '其他'
+  };
+  function renderCitations(citations, materialOrigin) {
+    const list = items(citations);
+    if (!list.length && !materialOrigin) return null;
+    const wrap = element('div', '', 'dc-citations-box');
+    const originText = {source_based:'依据联网/资料库原文', ai_supplement:'AI 补充讲解', ai_exercise:'AI 编写练习'}[materialOrigin] || '';
+    if (originText) wrap.append(element('span', originText, 'dc-origin-tag'));
+    if (list.length) {
+      const details = element('details');
+      details.append(element('summary', `查看本段参考资料（${list.length}）`));
+      const ol = element('ol', '', 'dc-citations-list');
+      for (const citation of list) {
+        const li = element('li');
+        const extUrl = safeLink(citation.url);
+        const snapUrl = safeLink(citation.href, true);
+        if (extUrl) {
+          const a = element('a', citation.title || '查看网页原文');
+          a.href = extUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          li.append(a);
+        } else {
+          li.append(element('strong', citation.title || '资料依据'));
+        }
+        const loc = citation.locator?.page ? ` · 第 ${citation.locator.page} 页` :
+          citation.locator?.start != null ? ` · ${citation.locator.start} 秒` :
+          citation.segmentId ? ` · ${citation.segmentId}` : '';
+        if (loc) li.append(element('span', loc, 'dc-source-meta'));
+        if (snapUrl) {
+          const sep = element('span', ' · ');
+          const snap = element('a', '本地快照');
+          snap.href = snapUrl;
+          li.append(sep, snap);
+        }
+        if (citation.quote) li.append(element('blockquote', citation.quote));
+        ol.append(li);
+      }
+      details.append(ol);
+      wrap.append(details);
+    }
+    return wrap;
   }
   // 【逐行批注】 声明前端变量 lessonId，保存本行计算出的数据或对象。
   const lessonId = () => lesson?.id || scope.lessonId || '';
@@ -986,12 +1033,29 @@
     courseReplyInput.addEventListener('input', () => { store('course-reply-draft', courseReplyInput.value); syncCourseReplyAvailability(); });
     // 【逐行批注】 声明前端变量 courseReplySend，保存本行计算出的数据或对象。
     const courseReplySend = button('', 'course-reply-send', true, 'send'); courseReplySend.type = 'submit'; courseReplySend.id = 'dc-course-reply-send'; courseReplySend.setAttribute('aria-label', '发送课程回答');
+    const courseWeb = button('联网找资料', 'toggle-course-web', false, 'globe');
+    courseWeb.id = 'dc-course-web-toggle'; courseWeb.className += ' dc-course-web-toggle';
+    courseWeb.setAttribute('aria-pressed', 'false'); courseWeb.setAttribute('aria-label', '开启本轮优先联网找资料');
     // 【逐行批注】 执行当前前端表达式：courseReplyField.append(courseReplyInput); courseReply.append(courseReplyLabel, courseRep…。
-    courseReplyField.append(courseReplyInput); courseReply.append(courseReplyLabel, courseReplyField, courseReplySend);
+    courseReplyField.append(courseReplyInput); courseReply.append(courseReplyLabel, courseReplyField, courseWeb, courseReplySend);
     // 【逐行批注】 声明前端变量 courseReplyHint，保存本行计算出的数据或对象。
     const courseReplyHint = element('span', '发送到当前课程 AI', 'dc-course-reply-hint'); courseReplyHint.id = 'dc-course-reply-hint';
+    const knowledgeBar = element('section', '', 'dc-knowledge-bar');
+    knowledgeBar.id = 'dc-knowledge-bar';
+    knowledgeBar.setAttribute('aria-label', '联网资料与全局学生记忆');
+    const liveBanner = element('p', '', 'dc-live-research-banner');
+    liveBanner.id = 'dc-live-research-banner';
+    liveBanner.setAttribute('role', 'status');
+    liveBanner.hidden = true;
+    const knowledgePills = element('div', '', 'dc-knowledge-pills');
+    const webPill = element('details', '', 'dc-knowledge-pill'); webPill.id = 'dc-web-research-details';
+    webPill.append(element('summary', '联网资料：检查中…'), element('div', '', 'dc-knowledge-body'));
+    const memoryPill = element('details', '', 'dc-knowledge-pill'); memoryPill.id = 'dc-student-memory-details';
+    memoryPill.append(element('summary', '全局记忆：读取中…'), element('div', '', 'dc-knowledge-body'));
+    knowledgePills.append(webPill, memoryPill);
+    knowledgeBar.append(liveBanner, knowledgePills);
     // 【逐行批注】 执行当前前端表达式：reader.append(toolbar, slideToolbar, traceHost, reading, courseReply, footer);。
-    reader.append(toolbar, slideToolbar, traceHost, lectureToolbar, reading, courseReply, footer);
+    reader.append(toolbar, slideToolbar, traceHost, lectureToolbar, knowledgeBar, reading, courseReply, footer);
     // 【逐行批注】 声明前端变量 answerPanel，保存本行计算出的数据或对象。
     const answerPanel = element('aside', '', 'dc-answer-panel'); answerPanel.id = 'dc-answer-panel'; answerPanel.setAttribute('aria-label', 'AI 聊天'); answerPanel.append(buildChat());
     // 【逐行批注】 声明前端变量 chatDock，保存本行计算出的数据或对象。
@@ -1314,6 +1378,10 @@
       message.append(element('p',record.role==='user'?'你的回复':'AI 导师','dc-teaching-label'));
       // 【逐行批注】 调用 element、rich 执行页面交互或数据处理：message.append(record.role==='user'?element('div',record.text,'dc-ric…。
       message.append(record.role==='user'?element('div',record.text,'dc-rich'):rich(record.text));
+      if (record.role === 'assistant') {
+        const citeBox = renderCitations(record.citations, record.materialOrigin);
+        if (citeBox) message.append(citeBox);
+      }
       // 【逐行批注】 调用 element 执行页面交互或数据处理：if(record.partial)message.append(element('p','这段回复尚未完整完成。','dc-partia…。
       if(record.partial)message.append(element('p','这段回复尚未完整完成。','dc-partial'));
       if (record.revisions?.length) api.streamNotice(message, {state:'confirmed', revisions:record.revisions});
@@ -1935,7 +2003,7 @@
         // 【逐行批注】 执行当前前端表达式：article.append(note);。
         article.append(note);
         // 【逐行批注】 按循环规则遍历或重复处理：for(const section of draft){const block=element('section','','dc-lecture-s…。
-        for(const section of draft){const block=element('section','','dc-lecture-section');block.dataset.sectionId=section.id||'';if(section.title)block.append(element('h2',section.title));block.append(rich(section.body));article.append(block);}
+        for(const section of draft){const block=element('section','','dc-lecture-section');block.dataset.sectionId=section.id||'';if(section.title)block.append(element('h2',section.title));block.append(rich(section.body));const citeBox=renderCitations(section.citations,section.materialOrigin);if(citeBox)block.append(citeBox);article.append(block);}
         // 【逐行批注】 执行当前前端表达式：reading.append(article);。
         reading.append(article);
       // 【逐行批注】 执行当前前端表达式：} else {。
@@ -1963,7 +2031,10 @@
         // 【逐行批注】 执行前一条件不成立时的分支。
         else card.append(rich(slide.body || ''));
         // 【逐行批注】 按循环规则遍历或重复处理：for(const media of mediaFor(slide.mediaIds))card.append(renderMedia(media)…。
-        for(const media of mediaFor(slide.mediaIds))card.append(renderMedia(media));reading.append(card);
+        for(const media of mediaFor(slide.mediaIds))card.append(renderMedia(media));
+        const slideCiteBox = renderCitations(slide.citations, slide.materialOrigin);
+        if (slideCiteBox) card.append(slideCiteBox);
+        reading.append(card);
       // 【逐行批注】 结束当前前端代码块。
       }
     // 【逐行批注】 执行当前前端表达式：} else {。
@@ -1979,6 +2050,8 @@
         const original = items(lesson?.sections).find(value => value.id === block.dataset.sectionId);
         if (original?.streamRevisions?.length) api.streamNotice(block, {state:'confirmed', revisions:original.streamRevisions});
         for (const media of mediaFor(section.mediaIds)) { block.append(renderMedia(media)); attached.add(media.id); }
+        const citeBox = renderCitations(items(section.citations).length ? section.citations : original?.citations, section.materialOrigin || original?.materialOrigin);
+        if (citeBox) block.append(citeBox);
         article.append(block);
       }
       // 【逐行批注】 按循环规则遍历或重复处理：for(const media of items(saved?.content?.media))if(!attached.has(media.id)…。
@@ -1992,6 +2065,8 @@
         if (section.title) block.append(element('h2', section.title));
         block.append(rich(section.body));
         if (section.streamRevisions?.length) api.streamNotice(block, {state:'confirmed', revisions:section.streamRevisions});
+        const citeBox = renderCitations(section.citations, section.materialOrigin);
+        if (citeBox) block.append(citeBox);
         article.append(block);
       }
       if (!hasNextStep) {
@@ -2264,7 +2339,143 @@
     send.disabled=disabled;send.setAttribute('aria-disabled',String(disabled));
     // 【逐行批注】 调用 String 执行页面交互或数据处理：send.setAttribute('aria-busy',String(sending));。
     send.setAttribute('aria-busy',String(sending));
+    const web = document.getElementById('dc-course-web-toggle');
+    if (web) {
+      web.setAttribute('aria-pressed', String(Boolean(courseWebPreferred)));
+      web.setAttribute('aria-label', courseWebPreferred ? '关闭本轮优先联网找资料' : '开启本轮优先联网找资料');
+      web.dataset.enabled = String(Boolean(courseWebPreferred));
+      web.disabled = Boolean(scopeError) || busy || sending;
+    }
   // 【逐行批注】 结束当前前端代码块。
+  }
+  function updateLiveResearchBanner(task) {
+    const banner = document.getElementById('dc-live-research-banner');
+    if (!banner) return;
+    const act = task?.activity;
+    const isResearchAct = act && (act.searchSummary || (act.title || '').includes('联网') || (act.title || '').includes('原文') || (act.title || '').includes('记住'));
+    if (isResearchAct && act.detail) {
+      banner.hidden = false;
+      banner.textContent = `${act.title || '联网状态'}：${act.detail}`;
+    } else if (!['pending','running'].includes(task?.status || '')) {
+      banner.hidden = true;
+      banner.textContent = '';
+    }
+  }
+  let knowledgeSignature = '';
+  function renderKnowledgeBar() {
+    const webDetails = document.getElementById('dc-web-research-details');
+    const memDetails = document.getElementById('dc-student-memory-details');
+    if (!webDetails || !memDetails) return;
+    const wr = saved?.webResearch || {};
+    const sm = saved?.studentMemory || {};
+    const nextSig = JSON.stringify([wr, sm]);
+    if (knowledgeSignature === nextSig) return;
+    knowledgeSignature = nextSig;
+
+    const avail = wr.availability || {};
+    const sources = items(wr.sources);
+    const queries = items(wr.recentQueries);
+    const providers = [avail.deepseekConfigured ? 'DeepSeek' : '', avail.bochaConfigured ? '博查' : ''].filter(Boolean).join(' + ');
+    const webSummary = webDetails.querySelector('summary');
+    webSummary.textContent = sources.length
+      ? `联网资料（${sources.length} 条）${providers ? ' · ' + providers : ''}`
+      : avail.available
+        ? `联网搜索已就绪（${providers}，可随时查资料）`
+        : '联网搜索未配置密钥（可在桌面设置配置）';
+    const webBody = webDetails.querySelector('.dc-knowledge-body');
+    webBody.replaceChildren();
+    if (queries.length) {
+      const qRow = element('div', '', 'dc-knowledge-queries');
+      for (const q of queries) {
+        qRow.append(element('span', `🔍 ${q.query}${Number.isFinite(q.resultCount) ? ` (${q.resultCount})` : ''}`, 'dc-query-chip'));
+      }
+      webBody.append(qRow);
+    }
+    if (sources.length) {
+      const ul = element('ul', '', 'dc-source-list');
+      for (const src of sources) {
+        const li = element('li', '', 'dc-source-card');
+        const head = element('div', '', 'dc-source-head');
+        const ext = safeLink(src.url);
+        if (ext) {
+          const a = element('a', src.title || src.url);
+          a.href = ext; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          head.append(a);
+        } else {
+          head.append(element('strong', src.title || '未命名资料'));
+        }
+        if (src.source) head.append(element('span', src.source, 'dc-source-meta'));
+        for (const p of items(src.providers)) head.append(element('span', p === 'bocha' ? '博查' : p === 'deepseek' ? 'DeepSeek' : p, 'dc-source-meta'));
+        li.append(head);
+        if (src.summary) li.append(element('p', src.summary, 'dc-source-summary'));
+        const snap = safeLink(src.href, true);
+        if (snap) {
+          const actions = element('div', '', 'dc-source-actions');
+          const link = element('a', src.snapshotId ? '查看已读取原文快照 →' : '在资料库中查看 →');
+          link.href = snap; actions.append(link); li.append(actions);
+        }
+        ul.append(li);
+      }
+      webBody.append(ul);
+    } else {
+      webBody.append(element('p', avail.available ? '本课暂未保存外部检索资料。打开底部「联网找资料」或直接向 AI 提问即可实时上网查资料。' : '尚未配置 DeepSeek 或博查搜索 API Key；配置后每次教学都会自动为您查找最新权威资料。', 'dc-source-summary'));
+    }
+
+    const memItems = items(sm.items);
+    const memSummary = memDetails.querySelector('summary');
+    const nick = sm.profile?.nickname && sm.profile.nickname !== '同学' ? `${sm.profile.nickname} · ` : '';
+    memSummary.textContent = `${nick}全局记忆（${memItems.length} 条）${sm.autoMemory === false ? ' · 自动记录已关' : ''}`;
+    const memBody = memDetails.querySelector('.dc-knowledge-body');
+    memBody.replaceChildren();
+    if (memItems.length) {
+      const ul = element('ul', '', 'dc-memory-list');
+      for (const m of memItems) {
+        const li = element('li', '', 'dc-memory-item');
+        const head = element('div', '', 'dc-memory-head');
+        head.append(element('span', memoryCategories[m.category] || '记忆', 'dc-memory-badge'));
+        head.append(element('span', m.scope === 'course' ? '仅本课' : '全局生效', 'dc-memory-badge'));
+        head.append(element('span', ({manual:'手动添加',explicit:'明确要求',inferred:'AI 观察'})[m.source] || m.source || '', 'dc-memory-badge'));
+        li.append(head);
+        li.append(element('p', m.content || '', 'dc-source-summary'));
+        ul.append(li);
+      }
+      memBody.append(ul);
+    } else {
+      memBody.append(element('p', '还没有保存全局学生记忆。可以在下方补充你的年级、目标、学习习惯，或在对话中直接告诉 AI。', 'dc-source-summary'));
+    }
+    const qForm = element('form', '', 'dc-memory-quick-form');
+    qForm.id = 'dc-memory-quick-form';
+    const catSelect = document.createElement('select');
+    catSelect.setAttribute('aria-label', '记忆分类');
+    for (const [val, label] of Object.entries(memoryCategories)) {
+      const opt = document.createElement('option'); opt.value = val; opt.textContent = label; catSelect.append(opt);
+    }
+    const memInput = document.createElement('input');
+    memInput.type = 'text'; memInput.placeholder = '例如：高二理科生，喜欢先看生活例子';
+    memInput.setAttribute('aria-label', '添加全局学生记忆');
+    const addBtn = element('button', '记住', 'dc-button dc-primary');
+    addBtn.type = 'submit';
+    qForm.append(catSelect, memInput, addBtn);
+    qForm.onsubmit = async e => {
+      e.preventDefault();
+      const content = memInput.value.trim();
+      if (!content) { memInput.focus(); return; }
+      addBtn.disabled = true;
+      try {
+        await request('/api/my-ai/memories', {content, category:catSelect.value, scope:'global', source:'manual'});
+        memInput.value = '';
+        status('已全局记住这条信息，后续所有课程都会沿用。');
+        await refresh();
+      } catch (err) {
+        status(err.message);
+      } finally {
+        addBtn.disabled = false;
+      }
+    };
+    const footerLink = element('div', '', 'dc-knowledge-footer');
+    const manage = element('a', '管理全部全局记忆与自动记忆开关 →'); manage.href = '/my-ai/memories';
+    footerLink.append(manage);
+    memBody.append(qForm, footerLink);
   }
   // 【逐行批注】 定义函数 renderAll，封装可复用的前端行为。
   function renderAll(restorePosition = false) {
@@ -2300,6 +2511,7 @@
     nextNode.hidden = !nextSuggestion || !actions[nextSuggestion.type];
     nextNode.textContent = nextSuggestion && actions[nextSuggestion.type] ? `下一步建议：${actions[nextSuggestion.type]}` : '';
     workspaceContext?.update(lesson?.courseId || scope.courseId);
+    renderKnowledgeBar();
     renderOutline();renderReading(!restorePosition);renderChat();
     // 【逐行批注】 声明前端变量 chatInput，保存本行计算出的数据或对象。
     const chatInput=document.getElementById('dc-chat-input');chatInput.value=restore('chat-draft');
@@ -2385,6 +2597,7 @@
       task.localAction === 'independent_attempt' ? task.message : labels[task.status]||'已更新课堂状态。');setDisabled();
     // 【逐行批注】 执行当前前端表达式：tracePanel?.update(task);。
     tracePanel?.update(task);
+    updateLiveResearchBanner(task);
     // 【逐行批注】 调用 renderReading 执行页面交互或数据处理：if(previousBusy!==busy)renderReading(true);。
     if(previousBusy!==busy)renderReading(true);
   // 【逐行批注】 结束当前前端代码块。
@@ -2524,7 +2737,7 @@
   // 【逐行批注】 定义函数 handleSubmit，封装可复用的前端行为。
   function handleSubmit(event) {
     // 【逐行批注】 调用 sendEvent 执行页面交互或数据处理：if(event.target.id==='dc-course-reply-form'){event.preventDefault();c…。
-    if(event.target.id==='dc-course-reply-form'){event.preventDefault();const input=document.getElementById('dc-course-reply-input');const text=input.value.trim();if(!text){input.focus();return;}sendEvent({type:'chat',text},{name:'course-reply-draft',node:input,text:input.value});return;}
+    if(event.target.id==='dc-course-reply-form'){event.preventDefault();const input=document.getElementById('dc-course-reply-input');const text=input.value.trim();if(!text){input.focus();return;}sendEvent({type:'chat',text,...(courseWebPreferred?{preferWebSearch:true}:{})},{name:'course-reply-draft',node:input,text:input.value});return;}
     // 【逐行批注】 调用 sendIndependentChat 执行页面交互或数据处理：if(event.target.id==='dc-chat-form'){event.preventDefault();const inp…。
     if(event.target.id==='dc-chat-form'){event.preventDefault();const input=document.getElementById('dc-chat-input');if(!input.value.trim()){input.focus();return;}sendIndependentChat(input.value,{name:'chat-draft',node:input,text:input.value});return;}
     // 【逐行批注】 声明前端变量 id，保存本行计算出的数据或对象。
@@ -2629,6 +2842,7 @@
     if(action==='clear-chat'){clearIndependentChat();return;}
     // 【逐行批注】 调用 toggleIndependentWeb 执行页面交互或数据处理：if(action==='toggle-web'){toggleIndependentWeb();return;}。
     if(action==='toggle-web'){toggleIndependentWeb();return;}
+    if(action==='toggle-course-web'){courseWebPreferred=!courseWebPreferred;syncCourseReplyAvailability();status(courseWebPreferred?'已开启本轮优先联网找资料。':'已恢复自动判断联网。');return;}
     // 【逐行批注】 调用 retryIndependentChat 执行页面交互或数据处理：if(action==='retry-independent'){retryIndependentChat();return;}。
     if(action==='retry-independent'){retryIndependentChat();return;}
     if (action === 'fullscreen') {

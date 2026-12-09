@@ -286,6 +286,16 @@ def main():
                 page.goto(base+'/my-ai'+('/'+route if route else ''), wait_until='networkidle')
                 # 【逐行批注】 计算右侧结果并赋给 page.screenshot(path，更新脚本状态。
                 page.screenshot(path=str(output/(name+'.png')), full_page=route not in ('', 'chat?id='+first['id']))
+            page.locator('.my-ai-sidebar').get_by_role('link', name='AI记忆').click()
+            page.wait_for_url('**/my-ai/memories')
+            page.locator('#new-memory-category').select_option('student_background')
+            page.locator('#new-memory').fill('高二理科生，目标冲刺物理 90+')
+            page.locator('#add-memory').click()
+            page.wait_for_function("document.querySelector('#my-ai-status').textContent.includes('全局记忆已添加')")
+            assert page.locator('.ma-memory-badge', has_text='学生背景').count() >= 1
+            assert page.locator('.ma-memory-badge', has_text='全局生效').count() >= 1
+            checks.append('全局记忆页分类添加与全局标识展示')
+
             page.goto(base+'/my-ai', wait_until='networkidle')
             page.locator('.my-ai-sidebar').get_by_role('link', name='教学偏好').click()
             page.wait_for_url('**/my-ai/preferences')
@@ -363,6 +373,8 @@ def main():
             assert restored['messages'] and restored['draft']=='这一页的独立草稿'
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert api('/api/my-ai/profile')['nickname']=='测试同学'。
             assert api('/api/my-ai/profile')['nickname']=='测试同学'
+            restored_memories = api('/api/my-ai/memories')['items']
+            assert any(m.get('category') == 'student_background' and m.get('scope') == 'global' for m in restored_memories)
             restored_preferences = api('/api/my-ai/preferences')
             assert restored_preferences['pace'] == '逐步引导' and restored_preferences['interactionFrequency'] == 'low'
             # 【逐行批注】 执行当前 Python 语句：checks.append('服务进程重启后聊天、资料和草稿持久恢复')。

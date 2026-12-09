@@ -14,6 +14,7 @@
 #include "agent_curriculum.hpp"
 // 【逐行批注】 引入头文件 "deep_course.hpp"，为后续实现提供类型或接口声明。
 #include "deep_course.hpp"
+#include "my_ai_context.hpp"
 // 【逐行批注】 引入头文件 "course_service.hpp"，为后续实现提供类型或接口声明。
 #include "course_service.hpp"
 // 【逐行批注】 引入头文件 <algorithm>，为后续实现提供类型或接口声明。
@@ -615,6 +616,11 @@ Json displayedMessages(Database& db, const Json& task, bool includeCorrected = f
             // 【逐行批注】 调用 find 完成本行所需操作：{"partial", std::find(validSteps.begin(), validSteps.end(), step) == …。
             {"partial", std::find(validSteps.begin(), validSteps.end(), step) == validSteps.end()}});
         if (revisions.count(step)) result.back()["revisions"] = revisions.at(step);
+        const auto stepKey = std::to_string(step);
+        const auto stepCitations = task.value("messageCitations", Json::object()).value(stepKey, Json::array());
+        if (stepCitations.is_array() && !stepCitations.empty()) result.back()["citations"] = stepCitations;
+        const auto stepOrigin = task.value("messageMaterialOrigins", Json::object()).value(stepKey, "");
+        if (!stepOrigin.empty()) result.back()["materialOrigin"] = stepOrigin;
     }
     // 【逐行批注】 结束当前函数并返回结果：return result;。
     return result;
@@ -2290,11 +2296,17 @@ Json agentLessonView(Database& db, const AgentAccess& access, const std::string&
                     // 【逐行批注】 计算右侧结果并写入 messages[step]，更新当前运行状态。
                     messages[step] = shown["timeline"].size();
                     // 【逐行批注】 调用 to_string 完成本行所需操作：shown["timeline"].push_back({{"type", "message"}, {"id", taskId.get<s…。
-                    shown["timeline"].push_back({{"type", "message"}, {"id", taskId.get<std::string>() + ":step:" + std::to_string(step)},
+                    Json entry = {{"type", "message"}, {"id", taskId.get<std::string>() + ":step:" + std::to_string(step)},
                         // 【逐行批注】 调用 array 完成本行所需操作：{"role", "assistant"}, {"text", ""}, {"view", view}, {"taskId", taskI…。
                         {"role", "assistant"}, {"text", ""}, {"view", view}, {"taskId", taskId}, {"step", step}, {"sequences", Json::array()},
                         // 【逐行批注】 调用 find 完成本行所需操作：{"partial", std::find(valid.begin(), valid.end(), step) == valid.end(…。
-                        {"partial", std::find(valid.begin(), valid.end(), step) == valid.end()}, {"at", task.value("createdAt", row.updatedAt)}});
+                        {"partial", std::find(valid.begin(), valid.end(), step) == valid.end()}, {"at", task.value("createdAt", row.updatedAt)}};
+                    const auto stepKey = std::to_string(step);
+                    const auto stepCitations = task.value("messageCitations", Json::object()).value(stepKey, Json::array());
+                    if (stepCitations.is_array() && !stepCitations.empty()) entry["citations"] = stepCitations;
+                    const auto stepOrigin = task.value("messageMaterialOrigins", Json::object()).value(stepKey, "");
+                    if (!stepOrigin.empty()) entry["materialOrigin"] = stepOrigin;
+                    shown["timeline"].push_back(std::move(entry));
                 // 【逐行批注】 结束当前代码块。
                 }
                 // 【逐行批注】 计算右侧结果并写入 auto& message，更新当前运行状态。
@@ -2414,6 +2426,8 @@ Json agentLessonView(Database& db, const AgentAccess& access, const std::string&
             }
         }
     }
+    shown["webResearch"] = libraryClassroomWebResearch(db, saved.at("courseId"));
+    shown["studentMemory"] = myAIStudentMemorySummary(db, saved.at("courseId"));
     return shown;
 // 【逐行批注】 结束当前代码块。
 }

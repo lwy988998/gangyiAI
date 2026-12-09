@@ -24,7 +24,8 @@ inline bool agentEfficiencyEnabled(const char* name) {
 inline bool agentToolAuthorized(const std::string& name, const AgentJson& task) {
     if (task.at("event").contains("yesterdayReview")) {
         static const std::set<std::string> reviewTools = {"read_lesson", "calculate_exact", "append_section",
-            "select_teaching_focus", "start_teaching_round", "read_interactive_capabilities", "read_component_activity"};
+            "select_teaching_focus", "start_teaching_round", "read_interactive_capabilities", "read_component_activity",
+            "search_resources", "read_resource", "read_library", "remember_preference"};
         return reviewTools.count(name) != 0;
     }
     if (task.at("event").contains("examQuestion")) return name == "calculate_exact";
@@ -47,7 +48,8 @@ inline bool agentToolAuthorized(const std::string& name, const AgentJson& task) 
         // 【逐行批注】 执行当前声明或表达式：static const std::set<std::string> planningTools = {"create_course", "read_context",…。
         static const std::set<std::string> planningTools = {"create_course", "read_context", "read_history", "read_outline",
             // 【逐行批注】 执行当前声明或表达式："read_library", "read_resource", "search_resources", "describe_tools", "read_profile…。
-            "read_library", "read_resource", "search_resources", "describe_tools", "read_profile_evidence", "read_personal_center"};
+            "read_library", "read_resource", "search_resources", "describe_tools", "read_profile_evidence", "read_personal_center",
+            "remember_preference"};
         // 【逐行批注】 判断条件 (!planningTools.count(name)) return false;，成立时执行对应分支。
         if (!planningTools.count(name)) return false;
     // 【逐行批注】 结束当前代码块。
@@ -57,7 +59,7 @@ inline bool agentToolAuthorized(const std::string& name, const AgentJson& task) 
         // 【逐行批注】 执行当前声明或表达式：static const std::set<std::string> recoveryTools = {"read_context", "read_history", …。
         static const std::set<std::string> recoveryTools = {"read_context", "read_history", "read_outline", "read_lesson", "read_library",
             // 【逐行批注】 执行当前声明或表达式："read_resource", "search_resources", "describe_tools", "append_section", "set_deep_c…。
-            "read_resource", "search_resources", "describe_tools", "start_teaching_round", "append_section", "set_deep_content", "create_generated_interaction", "search_lesson_images", "finish_lesson", "calculate_exact"};
+            "read_resource", "search_resources", "describe_tools", "start_teaching_round", "append_section", "set_deep_content", "create_generated_interaction", "search_lesson_images", "finish_lesson", "calculate_exact", "remember_preference"};
         // 【逐行批注】 判断条件 (!recoveryTools.count(name)) return false;，成立时执行对应分支。
         if (!recoveryTools.count(name)) return false;
     // 【逐行批注】 结束当前代码块。
@@ -110,18 +112,18 @@ inline AgentJson agentToolCatalog(const std::map<std::string, AgentTool>& tools,
         // 【逐行批注】 执行当前声明或表达式：{"assistant", {"read_personal_center", "set_teaching_preferences", "remember_prefere…。
         {"assistant", {"read_personal_center", "set_teaching_preferences", "remember_preference", "propose_personal_action", "control_ai_task", "open_personal_page", "adjust_schedule"}},
         // 【逐行批注】 执行当前声明或表达式：{"planning", {"create_course", "read_outline", "update_course_preview", "read_librar…。
-        {"planning", {"create_course", "read_outline", "update_course_preview", "read_library", "search_resources", "read_resource", "select_resources"}},
+        {"planning", {"create_course", "read_outline", "update_course_preview", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference"}},
         // 【逐行批注】 执行当前声明或表达式：{"preparation", {"read_outline", "read_lesson", "create_lesson", "append_section", "…。
-        {"preparation", {"read_outline", "read_lesson", "create_lesson", "start_teaching_round", "append_section", "finish_lesson", "set_deep_content", "create_generated_interaction", "search_lesson_images", "read_library", "search_resources", "read_resource", "select_resources"}},
+        {"preparation", {"read_outline", "read_lesson", "create_lesson", "start_teaching_round", "append_section", "finish_lesson", "set_deep_content", "create_generated_interaction", "search_lesson_images", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference"}},
         // 【逐行批注】 执行当前声明或表达式：{"assessment", {"evaluate_answer", "classify_input"}},。
         {"assessment", {"evaluate_answer", "classify_input", "calculate_exact"}},
         // 【逐行批注】 执行当前声明或表达式：{"teaching", {"read_lesson", "append_section", "set_deep_content", "search_lesson_im…。
-        {"teaching", {"read_lesson", "start_teaching_round", "complete_teaching_round", "append_section", "set_deep_content", "create_generated_interaction", "search_lesson_images", "select_teaching_focus", "complete_lesson", "read_resource", "schedule_review", "save_learning_state"}},
+        {"teaching", {"read_lesson", "start_teaching_round", "complete_teaching_round", "append_section", "set_deep_content", "create_generated_interaction", "search_lesson_images", "select_teaching_focus", "complete_lesson", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference", "schedule_review", "save_learning_state"}},
         // 【逐行批注】 执行当前声明或表达式：{"research", {"read_library", "search_resources", "read_resource", "select_resources…。
         {"research", {"read_library", "search_resources", "read_resource", "select_resources"}},
         {"material", {"read_resource", "calculate_exact"}},
         // 【逐行批注】 执行当前声明或表达式：{"background", {"read_profile_evidence", "update_profiles", "update_topic_mastery", …。
-        {"background", {"read_profile_evidence", "update_profiles", "update_topic_mastery", "update_recommendations", "read_outline", "adjust_goal", "revise_outline", "adjust_schedule"}}
+        {"background", {"read_profile_evidence", "update_profiles", "update_topic_mastery", "update_recommendations", "read_outline", "adjust_goal", "revise_outline", "adjust_schedule", "remember_preference"}}
     // 【逐行批注】 执行当前声明或表达式：};。
     };
     // 【逐行批注】 计算右侧结果并写入 auto& detailed，更新当前运行状态。
