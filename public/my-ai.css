@@ -24,3 +24,13 @@
 
 /* 【逐行批注】 定义或补充当前界面样式：[hidden]{display:none!important}。 */
 [hidden]{display:none!important}
+.ma-classroom-preferences {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  column-gap: 18px;
+  max-width: 720px;
+}
+
+.ma-classroom-preferences .ma-field {
+  min-width: 0;
+}

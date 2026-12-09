@@ -112,8 +112,17 @@ Json required(Database& db,const std::string& key,const std::string& kind) {
     const auto row=db.myAIRecord(key);if(!row||row->kind!=kind)throw std::invalid_argument("记录不存在");return read(db,key);
 // 【逐行批注】 结束当前代码块。
 }
-// 【逐行批注】 定义函数 preferences，执行该函数声明的职责。
-Json preferences(Database& db) {return read(db,"preferences",{{"style","循序引导"},{"tone","自然鼓励"},{"pace","随理解程度调整"},{"detail","适中"},{"instructions",""},{"autoMemory",true}});}
+bool validInteractionFrequency(const Json& value) {
+    return value == "low" || value == "normal" || value == "high";
+}
+
+Json preferences(Database& db) {
+    auto value = read(db, "preferences", {{"style", "循序引导"}, {"tone", "自然鼓励"},
+        {"pace", "随理解程度调整"}, {"detail", "适中"}, {"instructions", ""}, {"autoMemory", true}});
+    if (!validInteractionFrequency(value.value("interactionFrequency", Json())))
+        value["interactionFrequency"] = "high";
+    return value;
+}
 // 【逐行批注】 定义函数 profile，执行该函数声明的职责。
 Json profile(Database& db) {return read(db,"profile",{{"nickname","同学"},{"avatar",""},{"goal",""}});}
 // 【逐行批注】 定义函数 messages，执行该函数声明的职责。
@@ -466,6 +475,11 @@ Json myAIWrite(Database& db,const std::string& section,const Json& body,bool tra
                 const auto avatar=value.value("avatar","");if(!avatar.empty()&&avatar.rfind("data:image/png;base64,",0)!=0&&avatar.rfind("data:image/jpeg;base64,",0)!=0)throw std::invalid_argument("头像仅支持本地 PNG 或 JPEG 图片");}
             // 【逐行批注】 执行前一条件不成立时的分支。
             else{for(const auto* field:{"style","tone","pace","detail","instructions"})if(body.contains(field))value[field]=text(body,field);
+                if (body.contains("interactionFrequency")) {
+                    const auto& frequency = body.at("interactionFrequency");
+                    if (!validInteractionFrequency(frequency)) throw std::invalid_argument("互动组件频率无效");
+                    value["interactionFrequency"] = frequency;
+                }
                 // 【逐行批注】 调用 invalid_argument 完成本行所需操作：if(body.contains("autoMemory")){if(!body["autoMemory"].is_boolean())t…。
                 if(body.contains("autoMemory")){if(!body["autoMemory"].is_boolean())throw std::invalid_argument("自动记忆开关无效");value["autoMemory"]=body["autoMemory"];}}
             // 【逐行批注】 计算右侧结果并写入 result，更新当前运行状态。

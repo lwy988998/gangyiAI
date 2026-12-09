@@ -2,6 +2,7 @@
 
 #include "teaching_preferences.hpp"
 #include "learning_state.hpp"
+#include "my_ai.hpp"
 
 // 固定模型只验证偏好、并发与恢复，不把模板回复当成真实教学效果。
 inline void runTeachingPreferencesAgentChecks(const std::filesystem::path& path) {
@@ -26,8 +27,14 @@ inline void runTeachingPreferencesAgentChecks(const std::filesystem::path& path)
                 {"text", "这是学生明确选择的本课教学方式"}, {"requestId", requestId}};
         };
         const auto raw = [&](const Json& task) { return Json::parse(db.getClassroomActivity(task.at("id"))->payload); };
+        gangyi::myAIWrite(db, "preferences", {{"version", 0}, {"pace", "加快推进"}});
         gangyi::LearningAgent agent(path.string(), [&](const gangyi::ChatOptions& options, const auto& sink) {
             ++modelCalls;
+            const auto pace = shown().at("teachingPreferences").at("pace");
+            const std::string expectedPace = pace == "slow" ? "逐步引导" : "加快推进";
+            assert(std::any_of(options.messages.begin(), options.messages.end(), [&](const auto& message) {
+                return message.role == "system" && message.content.find("当前节奏为" + expectedPace) != std::string::npos;
+            }));
             bool sawPreferences = false;
             for (const auto& message : options.messages) if (message.role == "user") {
                 const auto value = Json::parse(message.content, nullptr, false);

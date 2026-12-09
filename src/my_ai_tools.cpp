@@ -70,8 +70,9 @@ void registerMyAITools(LearningAgent& agent) {
             if(args["section"]=="tasks") {Json items=Json::array();const auto ids=Json::parse(db.profileMeta("agent-index"),nullptr,false);const AgentAccess access{task.at("scopeId"),task.at("courseIds").get<std::vector<std::string>>()};if(ids.is_array())for(const auto& key:ids)try{items.push_back(agentView(db,access,key.get<std::string>(),true));}catch(const std::exception&){}return PreparedAgentTool{{{"items",items}},{}};}
             // 【逐行批注】 计算右侧结果并写入 result，更新当前运行状态。
             auto result=myAIRead(db,args.at("section"));result.erase("avatar");if(result.contains("profile")&&result["profile"].is_object())result["profile"].erase("avatar");return PreparedAgentTool{result,{}};}});
-    // 【逐行批注】 注册可由 AI 主控调用的工具：agent.registerTool("set_teaching_preferences",{"按学生当前明确要求调整教学偏好。参数 style、tone、pace、d…。
-    agent.registerTool("set_teaching_preferences",{"按学生当前明确要求调整教学偏好。参数 style、tone、pace、detail、instructions、autoMemory；只传学生要求改动的字段。无需再次确认，可撤回。",false,
+    agent.registerTool("set_teaching_preferences",{"按学生当前明确要求调整教学偏好。参数 style、tone、pace、detail、instructions、autoMemory、interactionFrequency。"
+        "pace 优先使用 逐步引导、随理解程度调整、加快推进，也接受明确的自定义节奏。interactionFrequency 为 low、normal 或 high。"
+        "只传学生要求改动的字段。无需再次确认，可撤回。",false,
         // 【逐行批注】 执行当前声明或表达式：[](Database& db,const Json& args,const Json& task,const AIResult&){。
         [](Database& db,const Json& args,const Json& task,const AIResult&){
             // 【逐行批注】 调用 invalid_argument 完成本行所需操作：if(task.at("event").value("type","")!="assistant_chat")throw std::inv…。

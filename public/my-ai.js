@@ -107,14 +107,48 @@
     });status('设置你的昵称和学习目标');
   // 【逐行批注】 结束当前前端代码块。
   }
-  // 【逐行批注】 定义函数 preferences，封装可复用的前端行为。
+  function preferenceSelect(id, label, value, options, hint) {
+    const choices=options.map(([key, title]) =>
+      '<option value="'+escape(key)+'"'+(value===key?' selected':'')+'>'+escape(title)+'</option>').join('');
+    return '<div class="ma-field"><label for="'+id+'">'+label+'</label><select id="'+id+
+      '" aria-describedby="'+id+'-hint">'+choices+'</select><small class="ma-note" id="'+id+'-hint">'+hint+'</small></div>';
+  }
+
   async function preferences() {
-    // 【逐行批注】 声明前端变量 data，保存本行计算出的数据或对象。
     let data=await api('preferences');
-    // 【逐行批注】 计算右侧结果并更新 root.innerHTML，改变页面或请求状态。
-    root.innerHTML=card('教学方式',field('style','讲解方式',data.style)+field('tone','交流语气',data.tone)+field('pace','教学节奏',data.pace)+field('detail','详细程度',data.detail)+field('instructions','其他教学要求',data.instructions,'textarea')+'<label><input id="auto-memory" type="checkbox" '+(data.autoMemory?'checked':'')+'> 允许AI从真实互动中形成偏好记忆</label><p class="ma-note">手动设置和你明确表达的要求优先于推测。具体记忆可在独立页面查看和修改。</p><div class="ma-actions">'+button('保存偏好','save-preferences')+'<a class="ma-button secondary" href="/my-ai/memories">管理AI记忆</a></div>');
-    // 【逐行批注】 计算右侧结果并更新 document.getElementById('save-preferences').…，改变页面或请求状态。
-    document.getElementById('save-preferences').onclick=action(async()=>{const body={version:data.version,autoMemory:document.getElementById('auto-memory').checked};for(const id of ['style','tone','pace','detail','instructions'])body[id]=document.getElementById(id).value;data=await api('preferences',body);status('教学偏好已保存，将用于后续教学。');});const changes=await api('changes');const latest=changes.items.find(c=>c.state==='applied');if(latest){const undo=document.createElement('button');undo.className='ma-button secondary';undo.textContent='撤回最近的管家偏好修改';undo.onclick=action(async()=>{await api('undo',{id:latest.id});await preferences();status('已撤回管家的偏好修改。');});root.append(undo);}status('可以填写自己的要求，也可以在AI管家中通过对话调整。');
+    const paceOptions=[['逐步引导','慢一点 · 一次讲一步'],['随理解程度调整','适中 · 随理解程度调整'],['加快推进','快一点 · 合并相关步骤']];
+    const pace=typeof data.pace==='string' && data.pace ? data.pace : '随理解程度调整';
+    if (!paceOptions.some(([value])=>value===pace)) paceOptions.unshift([pace,'已保存 · '+pace]);
+    const frequencyOptions=[['low','较少 · 按需安排'],['normal','适中 · 核心知识点安排'],['high','较多 · 开头和后续都安排']];
+    const classroomControls='<div class="ma-classroom-preferences">'+
+      preferenceSelect('pace','讲课节奏',pace,paceOptions,'用于后续课堂讲解与深度课堂备课。')+
+      preferenceSelect('interactionFrequency','互动组件频率',data.interactionFrequency,frequencyOptions,
+        '用于深度课堂的备课和授课，实际次数取决于教学内容。')+'</div>';
+    root.innerHTML=card('教学方式',classroomControls+field('style','讲解方式',data.style)+
+      field('tone','交流语气',data.tone)+field('detail','详细程度',data.detail)+
+      field('instructions','其他教学要求',data.instructions,'textarea')+
+      '<label><input id="auto-memory" type="checkbox" '+(data.autoMemory?'checked':'')+
+      '> 允许AI从真实互动中形成偏好记忆</label><p class="ma-note">手动设置和你明确表达的要求优先于推测。具体记忆可在独立页面查看和修改。</p>'+
+      '<div class="ma-actions">'+button('保存偏好','save-preferences')+
+      '<a class="ma-button secondary" href="/my-ai/memories">管理AI记忆</a></div>');
+    document.getElementById('save-preferences').onclick=action(async()=>{
+      const body={version:data.version,autoMemory:document.getElementById('auto-memory').checked};
+      for(const id of ['pace','interactionFrequency','style','tone','detail','instructions']) {
+        body[id]=document.getElementById(id).value;
+      }
+      data=await api('preferences',body);
+      status('教学偏好已保存，将用于后续教学。');
+    });
+    status('可以填写自己的要求，也可以在AI管家中通过对话调整。');
+    const changes=await api('changes');
+    const latest=changes.items.find(c=>c.state==='applied');
+    if(latest){
+      const undo=document.createElement('button');
+      undo.className='ma-button secondary';
+      undo.textContent='撤回最近的管家偏好修改';
+      undo.onclick=action(async()=>{await api('undo',{id:latest.id});await preferences();status('已撤回管家的偏好修改。');});
+      root.append(undo);
+    }
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 定义函数 memories，封装可复用的前端行为。

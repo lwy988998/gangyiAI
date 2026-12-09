@@ -667,6 +667,10 @@ Json normalizeDeepContent(const Json& input) {
     if (!input.is_object()) throw std::invalid_argument("深度课件须为对象");
     // 【逐行批注】 计算右侧结果并写入 Json result，更新当前运行状态。
     Json result = {{"version", 1}, {"lecture", Json::array()}, {"slides", Json::array()}, {"media", Json::array()}};
+    if (input.value("guidedLecture", Json()) == true) {
+        result["guidedLecture"] = true;
+        result["preparedSectionIds"] = input.value("preparedSectionIds", Json::array());
+    }
     // 【逐行批注】 执行当前声明或表达式：std::set<std::string> identities;。
     std::set<std::string> identities;
     // 【逐行批注】 按循环规则重复处理：for (const auto* kind : {"lecture", "slides"}) {。
@@ -950,6 +954,8 @@ Json deepCourseSaveReadingPosition(Database& db, const AgentAccess& access, cons
         throw std::invalid_argument("阅读位置格式无效");
     for (const auto& [field, value] : patch.items()) {
         if (field == "view" && (value == "lecture" || value == "slides")) continue;
+        if (field == "lectureStep" && value.is_string() && !value.get_ref<const std::string&>().empty() &&
+            value.get_ref<const std::string&>().size() <= 100) continue;
         const int limit = field == "slide" ? 79 : field == "lectureTop" || field == "slidesTop" ? 10000000 : -1;
         if (limit >= 0 && value.is_number_integer() && value >= 0 && value <= limit) continue;
         throw std::invalid_argument("阅读位置字段无效");
@@ -961,6 +967,12 @@ Json deepCourseSaveReadingPosition(Database& db, const AgentAccess& access, cons
         if (lesson.value("status", "") != "ready" || !content.is_object() ||
             body.at("contentVersion") != content.value("version", Json()))
             throw std::invalid_argument("课件已更新，请刷新页面");
+        if (patch.contains("lectureStep")) {
+            const auto blocks = content.value("lecture", Json::array());
+            if (std::none_of(blocks.begin(), blocks.end(), [&](const Json& block) {
+                return block.at("id") == patch.at("lectureStep");
+            })) throw std::invalid_argument("讲义步骤不属于当前课时");
+        }
         const auto previous = readingPosition(db, access, lesson, content);
         position = previous;
         position.update(patch);
@@ -1091,14 +1103,15 @@ Json deepCourseStart(Database& db, const AgentAccess& access, const Json& scope)
     Json event = {{"type", "prepare_next"}, {"courseId", courseId}, {"topicId", selected.at("id")},
         {"phaseIndex", selected.at("legacyPhaseIndex")}, {"topicIndex", selected.at("legacyTopicIndex")},
         {"requestId", requestId}, {"navigate", false},
-        {"text", "请按当前课程主线，为指定topicId准备完整深度讲义与翻页课件，用create_lesson(intent=advance)保存稳定知识点。"
-                 "默认设计并嵌入一个学生可操作的互动，图片和静态图示按需选用。生成失败时先保存可用内容，不更改课程主线，不替我作答。"}};
+        {"text", "请按当前课程主线为指定topicId备课，用create_lesson(intent=advance)保存稳定知识点。"
+                 "按教学偏好拆分讲义步骤并安排可操作互动。"
+                 "把讲义与课件保存在课堂里，回复只用一两句话指出起点。生成不完整时先保存可用内容。"}};
     // 【逐行批注】 判断条件 (!lesson.empty()) {，成立时执行对应分支。
     if (!lesson.empty()) {
         // 【逐行批注】 计算右侧结果并写入 event["lessonId"]，更新当前运行状态。
         event["lessonId"] = lesson.at("id"); event["resumeDraft"] = true;
         event["text"] = "继续本次事件lessonId指定的已保存深度课时草稿，不创建课程或新课时，不重复已有讲解与题目。"
-                        "先核对现有板块，用本课真实sectionId补齐讲义与课件。默认补齐一个学生可操作的互动，已有合适互动则复用。"
+                        "先核对现有板块，用本课真实sectionId补齐分步讲义与课件。安排互动时遵循教学偏好，复用已有合适互动。"
                         "用set_deep_content保存后再finish_lesson。保留已有教学内容与私有题目标准，不替学生作答。";
     // 【逐行批注】 结束当前代码块。
     }
@@ -1214,8 +1227,16 @@ void registerDeepCourseTools(LearningAgent& agent) {
                 input = std::move(preserved);
             // 【逐行批注】 结束当前代码块。
             }
+            auto bound = bindDeepSections(lesson, std::move(input));
+            const bool newLecture = event.value("type", "") == "prepare_next" && previous.value("lecture", Json::array()).empty();
+            bound["guidedLecture"] = newLecture || previous.value("guidedLecture", Json()) == true;
+            auto preparedSections = previous.value("preparedSectionIds", Json::array());
+            if (newLecture) {
+                for (const auto& section : lesson.at("sections")) preparedSections.push_back(section.at("id"));
+            }
+            bound["preparedSectionIds"] = std::move(preparedSections);
             // 【逐行批注】 计算右侧结果并写入 content，更新当前运行状态。
-            auto content = normalizeDeepContent(bindDeepSections(lesson, input));
+            auto content = normalizeDeepContent(bound);
             const int version = previous.value("version", 0) + 1;
             const auto previousMedia = previous.value("media", Json::array());
             for (auto& item : content["media"]) {
@@ -1430,14 +1451,13 @@ std::string deepCoursePrompt(Database& db, const Json& task) {
     // 【逐行批注】 判断条件 (planning) return u8"本次新建深度课程：支持任意领域目标，按领域真实对象和任务组织courseStructu…，成立时执行对应分支。
     if (planning) return u8"本次新建深度课程：支持任意领域目标，按领域真实对象和任务组织courseStructure。只先生成并保存阶段、知识点、学习目标和主线。调用create_course后以state=completed结束本次规划，不创建课时或生成讲义；图片和逐课课件在进入课时时按需生成。create_course 的mode须保留event.mode。";
     return u8"当前课程使用deep-v1深度课堂。保留课程主线，讲解和练习按真实学习表现调整。"
-           u8"备课时为指定topicId建立课时，用append_section保存真实讲解与题目，再用set_deep_content编排讲义和课件。"
-           u8"每节备课默认提供一个学生可操作的互动，不等待学生提出。先从核心知识点设计一个短任务。"
-           u8"既可改变变量、检验预测，也可比较案例、安排顺序、标注原文或选择后查看反馈。概念课也优先尝试比较或归类。"
+           u8"备课时为指定topicId建立课时。每步用独立的append_section保存，课件每页优先对应一个步骤。再用set_deep_content编排。备课时的可见回复只用一两句话告诉学生从哪里开始。"
+           u8"互动可用于改变变量、检验预测、比较案例、安排顺序、标注原文或选择后查看反馈。不要凑数或把多个互动挤在同一步。"
            u8"优先按本课目标现场编写generated_lab，先调用read_interactive_capabilities(types:[generated_lab])读取协议。"
            u8"专用交互准确符合本课任务时也可使用。准备可理解的操作说明和可观察的反馈。静态图片、时间轴和流程图不计作互动。"
-           u8"备课时将组件写入set_deep_content的content.media，用至少一张实际讲义或课件的mediaIds引用组件id，成功保存后再finish_lesson。"
-           u8"只有没有有意义的操作、学生要求纯文字，或互动生成重试用尽时，才交付未配互动的已保存讲义。"
-           u8"学生明确要求给已保存的课堂加互动时，读取本课实际页面并调用create_generated_interaction写入，成功保存后再告知学生。"
+           u8"备课时将组件写入set_deep_content的content.media，在对应讲义步骤的mediaIds引用组件id；有对应课件页可复用同一id。检查每一步的讲义和互动已正确关联，成功保存后再finish_lesson。"
+           u8"没有合适的互动或互动生成重试用尽时，先交付已保存的讲义。进入课堂后按教学节奏围绕当前内容教学，每轮至多安排一个新操作。"
+           u8"安排互动时先复用当前页合适的组件；确需新建时，读取本课实际页面并调用create_generated_interaction写入，成功保存后再请学生操作，等待观察或回答。"
            u8"讲义不泄露未作答题的私有标准，课件按教学层次组织。真实图片通过search_lesson_images检索并保存来源，失败时保留讲义和单项重试状态。"
            u8"已有内容直接复用，翻页、换视图和操作本地图示不生成评分。学生新作答仍先评价后讲解，纯答疑不评分。只重试素材时保留其余已保存内容。";
 // 【逐行批注】 结束当前代码块。

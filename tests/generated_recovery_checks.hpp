@@ -1,5 +1,6 @@
 #pragma once
 #include "deep_course.hpp"
+#include "my_ai.hpp"
 
 static Json generatedRecoveryProgram(int attempt) {
     return {{"id", "attempt-" + std::to_string(attempt)}, {"type", "generated_lab"},
@@ -28,6 +29,10 @@ void runGeneratedRecoveryChecks(const std::filesystem::path& root) {
             {"timeline", Json::array()}, {"dialog", Json::array()}, {"deepContent", original}};
         assert(db.upsert(gangyi::ClassroomActivity{"recovery-lesson", "recovery-course", "agent-lesson",
             lesson.dump(), "2026-12-07", 0, 0}));
+        if (scenario != 0) {
+            gangyi::myAIWrite(db, "preferences", {{"version", 0},
+                {"interactionFrequency", scenario == 1 ? "normal" : "low"}});
+        }
         const auto task = gangyi::agentSubmit(db, access, {{"type", "inspect"}, {"lessonId", "recovery-lesson"},
             {"courseId", "recovery-course"}, {"requestId", "generated-recovery"}});
         // 提交任务时会先绑定课时，记录绑定后的课程以检查恢复过程有没有改写它。
@@ -36,6 +41,12 @@ void runGeneratedRecoveryChecks(const std::filesystem::path& root) {
         bool successSeen = false, creationBlocked = false, rewriteBlocked = false;
         auto model = [&](const gangyi::ChatOptions& options, const auto& sink) {
             ++calls;
+            if (calls == 1) {
+                const std::string frequency = scenario == 0 ? "较多" : scenario == 1 ? "适中" : "较少";
+                assert(std::any_of(options.messages.begin(), options.messages.end(), [&](const auto& message) {
+                    return message.role == "system" && message.content.find("当前频率为" + frequency) != std::string::npos;
+                }));
+            }
             // 每次恢复都必须向模型提供真实错误和原请求，而不是只发泛化的重试提示。
             for (const auto& message : options.messages) {
                 if (message.role != "user") continue;
@@ -128,20 +139,31 @@ void runGeneratedPreparationRecoveryChecks(const std::filesystem::path& root) {
                 {{"id", "compare"}, {"title", "比较先后"}, {"legacyPhaseIndex", 1}, {"legacyTopicIndex", 1}}}}}}}};
         assert(db.insert(gangyi::CourseSnapshot{"preparation-outline", "preparation-course", 1,
             outline.dump(), "2026-12-08"}));
+        if (fallback)
+            gangyi::myAIWrite(db, "preferences", {{"version", 0}, {"pace", "逐步引导"}, {"interactionFrequency", "low"}});
         const auto task = gangyi::deepCourseStart(db, access,
             {{"courseId", "preparation-course"}, {"topicId", "compare"}}).at("task");
         int calls = 0, seenFailures = 0;
         bool exhaustedRejected = false, receivedGeneratedCapabilities = false;
-        std::string lessonId, sectionId;
+        std::string lessonId, sectionId, nextSectionId;
         auto model = [&](const gangyi::ChatOptions& options, const auto& sink) {
             ++calls;
             Json actions = Json::array();
             const int saveCall = fallback ? 7 : 5;
             if (calls == 1) {
+                assert(std::any_of(options.messages.begin(), options.messages.end(), [&](const auto& message) {
+                    if (message.role != "system" ||
+                        message.content.find("read_interactive_capabilities(types:[generated_lab])") == std::string::npos)
+                        return false;
+                    const bool defaultInteraction =
+                        message.content.find("每节备课默认安排两个不同的可操作互动") != std::string::npos &&
+                        message.content.find("第一个放在讲义第一步") != std::string::npos;
+                    if (!fallback) return defaultInteraction;
+                    return !defaultInteraction && message.content.find("当前频率为较少") != std::string::npos &&
+                        message.content.find("三到五个短步骤") != std::string::npos;
+                }));
                 assert(std::any_of(options.messages.begin(), options.messages.end(), [](const auto& message) {
-                    return message.role == "system" &&
-                        message.content.find("每节备课默认提供一个学生可操作的互动") != std::string::npos &&
-                        message.content.find("read_interactive_capabilities(types:[generated_lab])") != std::string::npos;
+                    return message.role == "system" && message.content.find("一轮只推进一个概念") != std::string::npos;
                 }));
                 actions.push_back({{"id", "create"}, {"tool", "create_lesson"}, {"args", {
                     {"courseId", "preparation-course"}, {"topicId", "compare"}, {"title", "比较先后"},
@@ -165,9 +187,13 @@ void runGeneratedPreparationRecoveryChecks(const std::filesystem::path& root) {
                 actions.push_back({{"id", "explain"}, {"tool", "append_section"}, {"args", {{"lessonId", lessonId},
                     {"section", {{"kind", "explanation"}, {"title", "先预测再观察"},
                         {"body", "记录改变一个条件之前与之后的差别。"}, {"helpType", "explanation"}}}}}});
+                actions.push_back({{"id", "apply"}, {"tool", "append_section"}, {"args", {{"lessonId", lessonId},
+                    {"section", {{"kind", "explanation"}, {"title", "再比较结果"},
+                        {"body", "对照预测和实际记录，找出相同与不同。"}, {"helpType", "explanation"}}}}}});
             } else {
                 const auto row = Json::parse(db.getClassroomActivity(lessonId)->payload);
                 sectionId = row.at("sections").at(0).at("id");
+                nextSectionId = row.at("sections").at(1).at("id");
                 for (const auto& message : options.messages) {
                     if (message.role != "user") continue;
                     const auto value = Json::parse(message.content, nullptr, false);
@@ -190,7 +216,7 @@ void runGeneratedPreparationRecoveryChecks(const std::filesystem::path& root) {
                         value.value("toolError", "").find("用完两次") != std::string::npos);
                 }
                 if (calls == saveCall + 1) {
-                    assert(row.at("deepContent").at("lecture").size() == 1);
+                    assert(row.at("deepContent").at("lecture").size() == 2);
                     actions.push_back({{"id", "finish"}, {"tool", "finish_lesson"}, {"args", {{"lessonId", lessonId}}}});
                 } else {
                     assert(calls <= saveCall && row.at("status") == "draft");
@@ -206,7 +232,7 @@ void runGeneratedPreparationRecoveryChecks(const std::filesystem::path& root) {
                         refs.push_back(generated.at("id"));
                         media.push_back(std::move(generated));
                     }
-                    Json content = {{"lecture", {{{"sectionId", sectionId}, {"mediaIds", refs}}}},
+                    Json content = {{"lecture", {{{"sectionId", sectionId}, {"mediaIds", refs}}, {{"sectionId", nextSectionId}}}},
                         {"slides", {{{"id", "slide"}, {"title", "写下变化"}, {"sourceSectionIds", {sectionId}}, {"mediaIds", refs}}}},
                         {"media", media}};
                     actions.push_back({{"id", "content-" + std::to_string(calls)}, {"tool", "set_deep_content"},
@@ -231,7 +257,20 @@ void runGeneratedPreparationRecoveryChecks(const std::filesystem::path& root) {
         const auto saved = Json::parse(db.getClassroomActivity(lessonId)->payload);
         const auto& content = saved.at("deepContent");
         assert(saved.at("status") == "ready" && content.at("version") == 1);
+        assert(content.at("guidedLecture") == true && content.at("preparedSectionIds") == Json::array({sectionId, nextSectionId}));
         assert(content.at("lecture").at(0).at("body") == "记录改变一个条件之前与之后的差别。");
+        assert(content.at("lecture").at(1).at("id") == nextSectionId);
+        const auto position = gangyi::deepCourseSaveReadingPosition(db, access,
+            {{"lessonId", lessonId}, {"contentVersion", 1}, {"position", {{"lectureStep", nextSectionId}}}});
+        assert(position.at("position").at("lectureStep") == nextSectionId);
+        bool invalidStepRejected = false;
+        try {
+            gangyi::deepCourseSaveReadingPosition(db, access,
+                {{"lessonId", lessonId}, {"contentVersion", 1}, {"position", {{"lectureStep", "other-lesson-section"}}}});
+        } catch (const std::invalid_argument&) {
+            invalidStepRejected = true;
+        }
+        assert(invalidStepRejected);
         assert(content.at("slides").at(0).at("mediaIds") == content.at("lecture").at(0).at("mediaIds"));
         assert(content.at("media").at(0).at("id") == "context");
         if (fallback) {

@@ -183,8 +183,40 @@ void normalizeRoundFeedback(Json& decision) {
     decision["state"] = "waiting_student";
 }
 
+std::string classroomPaceGuide(const Json& savedPace, const Json& lesson, bool preparingDeep) {
+    const auto localPace = teachingPreferencesProjection(lesson).at("pace");
+    std::string guide = "讲课节奏以学生本轮明确要求为先，其次是本课手动选择，再使用全局偏好。";
+    if (localPace == "slow" || (localPace == "normal" && savedPace == "逐步引导")) {
+        guide += "当前节奏为逐步引导。每轮只推进一个最小步骤，用一两句短话说明，给一个小问题或操作后等学生回应。";
+        if (preparingDeep) guide += "备课时拆成三到五个短步骤，每步只做一个判断或操作。";
+    } else if (localPace == "fast" || (localPace == "normal" && savedPace == "加快推进")) {
+        guide += "当前节奏为加快推进。可在一轮合讲至多两个紧密相关的步骤，给一个检查点后等学生回应，遇到卡点就减速。";
+        if (preparingDeep) guide += "备课时优先整理成两到三个步骤，允许合并紧密相关的内容。";
+    } else {
+        guide += "当前节奏为随理解程度调整。一次讲一个概念或推理步骤，通常两三句，确认理解后再推进。";
+        if (savedPace.is_string() && savedPace != "随理解程度调整" && savedPace != "")
+            guide += "按 personalCenter.preferences.pace 中已保存的自定义节奏调整。";
+        if (preparingDeep) guide += "备课时通常拆成两到四个有先后关系的短步骤。";
+    }
+    return guide;
+}
+
+std::string classroomInteractionGuide(const Json& frequency, bool preparing) {
+    std::string guide = "互动组件频率以学生本轮明确要求为先，纯文字要求优先，操作要有明确的学习目的。";
+    if (frequency == "low")
+        return guide + "当前频率为较少。只在学生提出要求，或需要通过操作解决具体卡点时安排互动。";
+    if (frequency == "normal")
+        return guide + (preparing
+            ? "当前频率为适中。备课时在核心知识点安排一个合适的可操作互动。"
+            : "当前频率为适中。在核心知识点需要检验理解或应用时安排一个互动。");
+    return guide + (preparing
+        ? "当前频率为较多。每节备课默认安排两个不同的可操作互动，第一个放在讲义第一步，第二个放在后续步骤比较、验证或应用。只有一个有意义的操作时保留一个。"
+        : "当前频率为较多。主动寻找合适机会，让学生通过互动观察、验证预测或应用所学，再根据回应推进。");
+}
+
 std::vector<ChatMessage> roundFeedbackMessages(const Json& context, const Json& evaluations,
-                                                const std::string& teachingPolicy, bool recovery) {
+                                                const std::string& teachingPolicy, const std::string& paceGuide,
+                                                const Json& savedPace, bool recovery) {
     std::string guide = "你是教学主控。本题评价已经暂存，尚未向学生发布。只按 stagedEvaluations 和 currentInputs "
         "中的实际作答给出反馈。用学生可以理解的语言说明依据和错误原因。需要澄清时先提问。"
         "本轮只返回一个完整 JSON 对象，例如 {\"teaching\":{\"helpType\":\"explanation\"},"
@@ -192,12 +224,14 @@ std::vector<ChatMessage> roundFeedbackMessages(const Json& context, const Json& 
         "材料上下文提供已核对的资料时，按实际来源填写 materialOrigin 与必要的 citations。"
         "本轮没有工具。反馈保存后才进入出题或总结。";
     guide += "\n" + std::string(kAgentTeachingAccuracyRule) + teachingPolicy;
+    guide += "\n" + paceGuide;
     if (recovery) guide += "\n上次反馈未通过校验。输出一份完整反馈，只提供公开教学文字与必要标注。";
     Json input = {{"event", context.at("event")}, {"currentInputs", context.at("currentInputs")},
                   {"stagedEvaluations", evaluations}};
     const auto lesson = context.value("lessonContext", Json::object());
     for (const auto* key : {"teachingPreferences", "teachingRound"})
         if (lesson.contains(key)) input["lessonContext"][key] = lesson.at(key);
+    if (savedPace.is_string()) input["personalCenter"]["preferences"]["pace"] = savedPace;
     if (context.contains("savedLibrary")) input["savedLibrary"] = context.at("savedLibrary");
     return {{"system", std::move(guide), ""}, {"user", input.dump(), ""}};
 }
@@ -2576,6 +2610,13 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
             // 【逐行批注】 判断条件 (!lessonId.empty()) options.messages.front().content +=，成立时执行对应分支。
             // 诊断阶段会重建消息，因此在阶段隔离之后选择策略，不把备课或组件生成权限带入评分轮。
             auto teachingPolicy = selectTeachingPolicy(promptContext, resolvingInput, !deepPrompt.empty());
+            const auto preferences = promptContext.value("personalCenter", Json::object()).value("preferences", Json::object());
+            const auto savedPace = preferences.value("pace", Json());
+            const bool preparing = requestEvent.value("type", "") == "prepare_next";
+            const bool deepTeaching = !deepPrompt.empty();
+            std::string paceGuide;
+            if (!resolvingInput && !planningCourse && (ownsLesson || preparing))
+                paceGuide = classroomPaceGuide(savedPace, ownsLesson ? lesson : Json::object(), preparing && deepTeaching);
             if (!teachingPolicy.prompt.empty()) {
                 // 策略放在当前上下文之后、工具历史之前，保留现有输入和回执的相对顺序。
                 const auto firstInput = std::find_if(options.messages.begin(), options.messages.end(),
@@ -2598,7 +2639,8 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 modules.erase(std::remove_if(modules.begin(), modules.end(), [](const auto& item) {
                     return item.at("id") == "core/system" || item.at("id") == "core/behavior-policy";
                 }), modules.end());
-                options.messages = roundFeedbackMessages(promptContext, stagedRoundEvaluations, teachingPolicy.prompt, responseRecovery);
+                options.messages = roundFeedbackMessages(promptContext, stagedRoundEvaluations, teachingPolicy.prompt,
+                                                         paceGuide, savedPace, responseRecovery);
             } else if (responseRecovery && !planningCourse) {
                 options.temperature = 0;
                 options.messages.push_back({"system", "本轮恢复使用单步回复，把 state 写在最前面。"
@@ -2616,6 +2658,12 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 if (canCreate) allowedTools.insert("create_course");
                 options.temperature = 0;
                 options.messages = courseOutlineMessages(requestEvent, promptContext, responseRecovery);
+            }
+            if (!paceGuide.empty() && !pendingRoundFeedback) {
+                options.messages.front().content += "\n" + paceGuide;
+                if (deepTeaching)
+                    options.messages.front().content += "\n" +
+                        classroomInteractionGuide(preferences.value("interactionFrequency", Json()), preparing);
             }
             if (!resolvingInput && !planningCourse) options.messages.front().content =
                 "公开文字会逐片显示。按自然教学顺序输出，每个动作先写 tool，再写 args；"

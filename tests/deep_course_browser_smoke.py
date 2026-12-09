@@ -248,6 +248,10 @@ class FixtureServer(BaseHTTPRequestHandler):
         value = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))))
         # 【逐行批注】 调用 type 完成当前脚本或测试步骤：type(self).requests.append({'path': path, 'body': value})。
         type(self).requests.append({'path': path, 'body': value})
+        if path == '/api/deep-course/reading-position' and value.get('lessonId') == 'guided-fixture-lesson':
+            position = type(self).data.setdefault('readingPosition', {})
+            position.update(value['position'])
+            return self.reply({'position': position})
         # 【逐行批注】 判断条件 path == '/api/learn/exposure' and (not type(self).data.get('less…，成立时执行对应分支。
         if path == '/api/learn/exposure' and (not type(self).data.get('lesson') or not type(self).data['lesson'].get('entered')):
             # 【逐行批注】 计算右侧结果并赋给 type(self).premature_exposure，更新脚本状态。
@@ -1070,11 +1074,62 @@ def run(output):
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert len([entry for entry in FixtureServer.requests if entry['path'] == '/api…。
             assert len([entry for entry in FixtureServer.requests if entry['path'] == '/api/learning-agent/events']) == model_events_before
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert not errors, errors。
+            FixtureServer.data = copy.deepcopy(FIXTURE)
+            guided_lesson = FixtureServer.data['lesson']
+            guided_lesson.update({'id': 'guided-fixture-lesson', 'entered': True})
+            second_step = {'id': 'lecture-two', 'sectionId': 'lecture-two', 'title': '检验截距是否影响单调性',
+                           'body': '改变截距，比较直线的位置和上升方向。', 'mediaIds': ['intercept']}
+            guided_lesson['sections'].append({**second_step, 'kind': 'explanation'})
+            guided = FixtureServer.data['content']
+            guided.update({'guidedLecture': True, 'preparedSectionIds': [section['id'] for section in guided_lesson['sections']]})
+            guided['lecture'][0].update({'body': '先预测斜率从正数变成负数时，直线的上升方向会怎样。拖动滑块验证。', 'mediaIds': ['curve']})
+            guided['lecture'].append(second_step)
+            guided['media'].append({**guided['media'][0], 'id': 'intercept', 'title': '改变截距，比较图像',
+                                    'parameter': {'name': '截距 b', 'min': -4, 'max': 4, 'step': 0.5, 'value': 1, 'coefficientIndex': 2}})
+            guided_url = f'http://127.0.0.1:{server.server_port}/deep?lessonId=guided-fixture-lesson'
+            for width, height in ((1280, 720), (390, 844)):
+                FixtureServer.data.pop('readingPosition', None)
+                guided_tab = browser.new_page(viewport={'width': width, 'height': height}, reduced_motion='reduce')
+                guided_tab.on('pageerror', lambda error: errors.append(str(error)))
+                guided_tab.goto(guided_url)
+                guided_tab.locator('#dc-lecture-count').wait_for()
+                assert guided_tab.locator('#dc-lecture-count').inner_text() == '第 1 / 2 小节'
+                assert guided_tab.locator('#dc-lecture-previous').is_disabled()
+                assert guided_tab.locator('.dc-lecture-section').count() == 1
+                assert guided_tab.locator('[data-media-id="curve"] input[type=range]').is_visible()
+                assert guided_tab.locator('[data-media-id="intercept"], .dc-question').count() == 0
+                assert guided_tab.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                guided_tab.screenshot(path=str(output / f'deep-course-guided-{width}.png'))
+                with guided_tab.expect_response(lambda response: response.url.endswith('/api/deep-course/reading-position') and
+                        response.request.post_data_json['position'].get('lectureStep') == 'lecture-two') as navigation:
+                    guided_tab.locator('#dc-lecture-next').press('Enter')
+                assert navigation.value.ok
+                assert guided_tab.locator('#dc-lecture-next').is_disabled()
+                assert guided_tab.evaluate("document.activeElement.id") == 'dc-lecture-previous'
+                assert guided_tab.locator('[data-media-id="curve"]').count() == 0
+                intercept = guided_tab.locator('[data-media-id="intercept"] input[type=range]')
+                assert intercept.is_visible()
+                intercept.press('ArrowRight')
+                assert intercept.input_value() == '1.5'
+                assert guided_tab.locator('.dc-question[data-section-id="question-one"]').is_visible()
+                guided_tab.close()
+                # 新浏览器上下文没有上次的本地缓存，验证读取的是课时持久化位置。
+                guided_tab = browser.new_page(viewport={'width': width, 'height': height})
+                guided_tab.goto(guided_url)
+                guided_tab.locator('#dc-lecture-count').wait_for()
+                assert guided_tab.locator('#dc-lecture-count').inner_text() == '第 2 / 2 小节'
+                with guided_tab.expect_response(lambda response: response.url.endswith('/api/deep-course/reading-position') and
+                        response.request.post_data_json['position'].get('lectureStep') == 'lecture-one') as navigation:
+                    guided_tab.locator('#dc-lecture-previous').click()
+                assert navigation.value.ok
+                assert guided_tab.locator('#dc-lecture-count').inner_text() == '第 1 / 2 小节'
+                guided_tab.close()
+            assert len([entry for entry in FixtureServer.requests if entry['path'] == '/api/learning-agent/events']) == model_events_before
             assert not errors, errors
             # 【逐行批注】 计算右侧结果并赋给 result，更新脚本状态。
             result = {'fixtureOnly': True, 'checks': checks, 'errors': errors,
                       # 【逐行批注】 执行当前 Python 语句：'longSlidePaging': paging_checks,。
-                      'longSlidePaging': paging_checks,
+                      'longSlidePaging': paging_checks, 'guidedLecturePaging': True,
                       # 【逐行批注】 执行当前 Python 语句：'continuation': {'unansweredLocated': True, 'evaluatedRequestsController': True,。
                       'continuation': {'unansweredLocated': True, 'evaluatedRequestsController': True,
                                        # 【逐行批注】 执行当前 Python 语句：'newQuestionLocated': True, 'completionUsesSavedState': True,。

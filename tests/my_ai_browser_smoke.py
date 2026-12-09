@@ -286,6 +286,47 @@ def main():
                 page.goto(base+'/my-ai'+('/'+route if route else ''), wait_until='networkidle')
                 # 【逐行批注】 计算右侧结果并赋给 page.screenshot(path，更新脚本状态。
                 page.screenshot(path=str(output/(name+'.png')), full_page=route not in ('', 'chat?id='+first['id']))
+            page.goto(base+'/my-ai', wait_until='networkidle')
+            page.locator('.my-ai-sidebar').get_by_role('link', name='教学偏好').click()
+            page.wait_for_url('**/my-ai/preferences')
+            pace = page.get_by_label('讲课节奏', exact=True)
+            frequency = page.get_by_label('互动组件频率', exact=True)
+            pace.wait_for()
+            assert pace.input_value() == '随理解程度调整' and frequency.input_value() == 'high'
+
+            custom_pace = '先看例子，每轮停一下'
+            current = api('/api/my-ai/preferences')
+            api('/api/my-ai/preferences', {'version': current['version'], 'pace': custom_pace})
+            page.reload(wait_until='networkidle')
+            assert pace.input_value() == custom_pace
+            frequency.select_option('normal')
+            save_preferences = page.get_by_role('button', name='保存偏好', exact=True)
+            save_preferences.click()
+            page.wait_for_function("document.querySelector('#my-ai-status').textContent.includes('教学偏好已保存')")
+            current = api('/api/my-ai/preferences')
+            assert current['pace'] == custom_pace and current['interactionFrequency'] == 'normal'
+            try:
+                api('/api/my-ai/preferences', {'version': current['version'], 'interactionFrequency': 'invalid'})
+            except HTTPError as error:
+                assert error.code == 400
+            else:
+                raise AssertionError('服务接受了无效的互动组件频率')
+
+            page.set_viewport_size({'width': 390, 'height': 844})
+            pace.select_option('逐步引导')
+            frequency.select_option('low')
+            with page.expect_response(lambda response: response.url.endswith('/api/my-ai/preferences')
+                                      and response.request.method == 'POST') as saved:
+                save_preferences.click()
+            assert saved.value.ok
+            assert saved.value.json()['interactionFrequency'] == 'low'
+            page.reload(wait_until='networkidle')
+            assert pace.input_value() == '逐步引导' and frequency.input_value() == 'low'
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+            assert frequency.bounding_box()['y'] > pace.bounding_box()['y']
+            page.screenshot(path=str(output/'preferences-390.png'), full_page=True)
+            assert not errors, errors
+            checks.append('教学偏好入口、默认值、独立保存、历史节奏兼容和窄窗口布局')
             # 【逐行批注】 计算右侧结果并赋给 page.goto(base+'/my-courses#profile', wait_u…，更新脚本状态。
             page.goto(base+'/my-courses#profile', wait_until='networkidle')
             # 【逐行批注】 执行当前 Python 语句：page.wait_for_url('** /my-ai/reports')。
@@ -322,6 +363,8 @@ def main():
             assert restored['messages'] and restored['draft']=='这一页的独立草稿'
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert api('/api/my-ai/profile')['nickname']=='测试同学'。
             assert api('/api/my-ai/profile')['nickname']=='测试同学'
+            restored_preferences = api('/api/my-ai/preferences')
+            assert restored_preferences['pace'] == '逐步引导' and restored_preferences['interactionFrequency'] == 'low'
             # 【逐行批注】 执行当前 Python 语句：checks.append('服务进程重启后聊天、资料和草稿持久恢复')。
             checks.append('服务进程重启后聊天、资料和草稿持久恢复')
         # 【逐行批注】 执行当前 Python 语句：finally:。

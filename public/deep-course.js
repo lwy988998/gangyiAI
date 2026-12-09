@@ -63,7 +63,7 @@
   let independentChatSeen = new Set();
   // 【逐行批注】 声明前端变量 stopIndependentWatch，保存本行计算出的数据或对象。
   let stopIndependentWatch = null;
-  const readingPositionKeys = {view:'view', slide:'slide', lectureTop:'scroll:lecture', slidesTop:'scroll:slides'};
+  const readingPositionKeys = {view:'view', slide:'slide', lectureStep:'lecture-step', lectureTop:'scroll:lecture', slidesTop:'scroll:slides'};
   let readingPosition = null;
   // 【逐行批注】 声明前端变量 mediaValues，保存本行计算出的数据或对象。
   const mediaValues = new Map();
@@ -236,6 +236,7 @@
     const values = {
       view: (remote.view ?? restore('view')) === 'slides' ? 'slides' : 'lecture',
       slide: Math.max(0, Math.trunc(finite(remote.slide ?? restore('slide')))),
+      lectureStep: remote.lectureStep ?? restore('lecture-step'),
       lectureTop: Math.max(0, finite(remote.lectureTop ?? localLectureTop)),
       slidesTop: Math.max(0, finite(remote.slidesTop ?? restore('scroll:slides')))
     };
@@ -281,6 +282,26 @@
     if (!state || !Object.keys(state.pending).length) return;
     if (immediate) flushReadingPosition(state);
     else if (!state.timer) state.timer = setTimeout(() => flushReadingPosition(state), 180);
+  }
+
+  function guidedLectureStep(lecture) {
+    if (saved?.content?.guidedLecture !== true || lecture.length < 2) return -1;
+    const id = readingPosition?.values.lectureStep;
+    return Math.max(0, lecture.findIndex(section => section.id === id));
+  }
+
+  function moveLectureStep(offset) {
+    const lecture = items(saved?.content?.lecture);
+    const current = guidedLectureStep(lecture);
+    const next = current + offset;
+    if (currentView !== 'lecture' || current < 0 || !lecture[next]) return false;
+    const focused = document.activeElement;
+    rememberReadingPosition({lectureStep:lecture[next].id, lectureTop:0}, true);
+    renderReading(false);
+    if (focused?.disabled && focused.closest('#dc-lecture-navigation')) {
+      document.getElementById(offset > 0 ? 'dc-lecture-previous' : 'dc-lecture-next').focus({preventScroll:true});
+    }
+    return true;
   }
 
   function switchReadingView(view) {
@@ -905,6 +926,19 @@
     const slideCount = element('span', '', 'dc-slide-count'); slideCount.id = 'dc-slide-count'; slideCount.setAttribute('role', 'status'); slideCount.setAttribute('aria-live', 'polite'); slideCount.setAttribute('aria-atomic', 'true');
     // 【逐行批注】 执行当前前端表达式：slideToolbar.append(previousSlide, slideCount, nextSlide);。
     slideToolbar.append(previousSlide, slideCount, nextSlide);
+    const lectureToolbar = element('nav', '', 'dc-slide-navigation');
+    lectureToolbar.id = 'dc-lecture-navigation';
+    lectureToolbar.hidden = true;
+    lectureToolbar.setAttribute('aria-label', '讲义小节');
+    const previousLecture = button('上一小节', 'lecture-previous', false, 'left');
+    const nextLecture = button('下一小节', 'lecture-next', true, 'right');
+    previousLecture.id = 'dc-lecture-previous';
+    nextLecture.id = 'dc-lecture-next';
+    for (const control of [previousLecture, nextLecture]) control.setAttribute('aria-controls', 'dc-reading');
+    const lectureCount = element('span', '', 'dc-slide-count');
+    lectureCount.id = 'dc-lecture-count';
+    lectureCount.setAttribute('role', 'status');
+    lectureToolbar.append(previousLecture, lectureCount, nextLecture);
     // 【逐行批注】 声明前端变量 traceHost，保存本行计算出的数据或对象。
     const traceHost = element('div'); traceHost.id = 'dc-trace-host';
     // 【逐行批注】 声明前端变量 reading，保存本行计算出的数据或对象。
@@ -957,7 +991,7 @@
     // 【逐行批注】 声明前端变量 courseReplyHint，保存本行计算出的数据或对象。
     const courseReplyHint = element('span', '发送到当前课程 AI', 'dc-course-reply-hint'); courseReplyHint.id = 'dc-course-reply-hint';
     // 【逐行批注】 执行当前前端表达式：reader.append(toolbar, slideToolbar, traceHost, reading, courseReply, footer);。
-    reader.append(toolbar, slideToolbar, traceHost, reading, courseReply, footer);
+    reader.append(toolbar, slideToolbar, traceHost, lectureToolbar, reading, courseReply, footer);
     // 【逐行批注】 声明前端变量 answerPanel，保存本行计算出的数据或对象。
     const answerPanel = element('aside', '', 'dc-answer-panel'); answerPanel.id = 'dc-answer-panel'; answerPanel.setAttribute('aria-label', 'AI 聊天'); answerPanel.append(buildChat());
     // 【逐行批注】 声明前端变量 chatDock，保存本行计算出的数据或对象。
@@ -1815,6 +1849,7 @@
       const section = items(lesson?.sections).find(item => record.field === 'title' ? item.title === record.text :
         item.body === record.text || item.question?.question === record.text || items(item.question?.options).includes(record.text));
       if (section) target = [...document.querySelectorAll('#dc-reading [data-section-id]')].find(node => node.dataset.sectionId === section.id);
+      if (section && !target && record.state === 'confirmed' && currentView === 'lecture' && saved?.content?.guidedLecture === true) return true;
     }
     if (target && record.field !== 'title') api.streamNotice(target, record);
     return Boolean(target);
@@ -1858,10 +1893,12 @@
     const reading = document.getElementById('dc-reading');
     const threads = teachingThreads();
     const lecture = items(saved?.content?.lecture), slides = items(saved?.content?.slides), questions = lessonQuestions();
+    const lectureStep = guidedLectureStep(lecture);
+    const hasNextStep = lectureStep >= 0 && lectureStep < lecture.length - 1;
     // 终态订阅与刷新可能重复返回同一内容。只比较阅读区的事实输入，保留焦点、选区和组件实例。
     // 理解状态展示在标题区，更新判断无需销毁学生正在操作的实验；真实内容/题目/反馈变化仍重绘。
     const signature = JSON.stringify([lesson?.id, lesson?.title, lesson?.entered, lesson?.teachingTaskId, lesson?.teachingRound,
-      saved?.content, lesson?.sections, lesson?.evaluations, [...threads], currentView, currentSlide,
+      saved?.content, lesson?.sections, lesson?.evaluations, [...threads], currentView, currentSlide, lectureStep,
       !lecture.length && !slides.length ? [busy, sending] : null]);
     const savedTop = readingPosition?.values[`${currentView}Top`] ?? finite(restore(`scroll:${currentView}`));
     if (readingSignature === signature && reading.firstChild) {
@@ -1932,9 +1969,10 @@
     // 【逐行批注】 执行当前前端表达式：} else {。
     } else {
       // 【逐行批注】 声明前端变量 article，保存本行计算出的数据或对象。
-      const article=element('article','','dc-lecture'),attached=new Set();
+      const article = element('article', '', 'dc-lecture');
+      const attached = new Set(lectureStep >= 0 ? [...lecture, ...slides].flatMap(section => items(section.mediaIds)) : []);
       // 【逐行批注】 按循环规则遍历或重复处理：for(const section of lecture){const block=element('section','','dc-lecture…。
-      for (const section of lecture) {
+      for (const section of lectureStep >= 0 ? [lecture[lectureStep]] : lecture) {
         const block = element('section', '', 'dc-lecture-section'); block.dataset.sectionId = section.sectionId || section.id;
         if (section.title) block.append(element('h2', section.title));
         block.append(rich(section.body || ''));
@@ -1946,19 +1984,29 @@
       // 【逐行批注】 按循环规则遍历或重复处理：for(const media of items(saved?.content?.media))if(!attached.has(media.id)…。
       // 课堂中新保存的小节立即接续进同一份讲义，下一轮回复或刷新后仍可阅读。
       const published = new Set(lecture.map(section => section.sectionId || section.id));
+      const preparedSections = items(saved?.content?.preparedSectionIds);
       for (const section of items(lesson?.sections)) {
         if (published.has(section.id) || !['explanation','summary'].includes(section.kind) || !String(section.body || '').trim()) continue;
+        if (hasNextStep && preparedSections.includes(section.id)) continue;
         const block = element('section', '', 'dc-lecture-section'); block.dataset.sectionId = section.id;
         if (section.title) block.append(element('h2', section.title));
         block.append(rich(section.body));
         if (section.streamRevisions?.length) api.streamNotice(block, {state:'confirmed', revisions:section.streamRevisions});
         article.append(block);
       }
-      for(const media of items(saved?.content?.media))if(!attached.has(media.id))article.append(renderMedia(media));
+      if (!hasNextStep) {
+        for (const media of items(saved?.content?.media)) {
+          if (!attached.has(media.id)) article.append(renderMedia(media));
+        }
+      }
       // 【逐行批注】 声明前端变量 questionIds，保存本行计算出的数据或对象。
       const questionIds=new Set(questions.map(section=>section.id));
       // 【逐行批注】 按循环规则遍历或重复处理：for(const section of questions)article.append(renderQuestion(section,threa…。
-      for(const section of questions)article.append(renderQuestion(section,threads.get(section.id)));
+      for (const section of questions) {
+        if (!hasNextStep || !preparedSections.includes(section.id) || threads.has(section.id) || evaluationsFor(section).length) {
+          article.append(renderQuestion(section, threads.get(section.id)));
+        }
+      }
       // 【逐行批注】 按循环规则遍历或重复处理：for(const [sectionId,records] of threads)if(!questionIds.has(sectionId)){c…。
       for(const [sectionId,records] of threads)if(!questionIds.has(sectionId)){const thread=renderTeachingThread(records);if(thread)article.append(thread);}
       // 【逐行批注】 执行当前前端表达式：reading.append(article);。
@@ -1970,6 +2018,15 @@
     const slideToolbar=document.getElementById('dc-slide-navigation');slideToolbar.hidden=currentView!=='slides'||!slides.length;
     // 【逐行批注】 执行当前前端表达式：if(!slideToolbar.hidden){document.getElementById('dc-slide-previous').disabled=currentSli…。
     if(!slideToolbar.hidden){document.getElementById('dc-slide-previous').disabled=currentSlide===0;document.getElementById('dc-slide-next').disabled=currentSlide===slides.length-1;document.getElementById('dc-slide-count').textContent=`${currentSlide+1} / ${slides.length}`;}
+    const lectureToolbar = document.getElementById('dc-lecture-navigation');
+    lectureToolbar.hidden = currentView !== 'lecture' || lectureStep < 0;
+    if (!lectureToolbar.hidden) {
+      document.getElementById('dc-lecture-previous').disabled = lectureStep === 0;
+      document.getElementById('dc-lecture-next').disabled = !hasNextStep;
+      const count = document.getElementById('dc-lecture-count');
+      const progress = `第 ${lectureStep + 1} / ${lecture.length} 小节`;
+      if (count.textContent !== progress) count.textContent = progress;
+    }
     // 【逐行批注】 计算右侧结果并更新 reading.scrollTop，改变页面或请求状态。
     reading.scrollTop=preserve&&wasAtBottom?reading.scrollHeight:oldTop;
     // 同步程序设置的阅读位置，避免观察器在滚动事件之前拉回页尾。
@@ -2396,7 +2453,10 @@
     const visibleSection=[...mount.querySelectorAll('.dc-lecture-section')].find(node=>{const box=node.getBoundingClientRect();return box.bottom>viewport.top+12&&box.top<viewport.bottom;});
     // 【逐行批注】 声明前端变量 contentId，保存本行计算出的数据或对象。
     let deepView=currentView;
-    let contentId=currentView==='slides'?items(saved?.content?.slides)[currentSlide]?.id:visibleSection?.dataset.sectionId||items(saved?.content?.lecture)[0]?.id;
+    const lecture = items(saved?.content?.lecture);
+    const lectureStep = guidedLectureStep(lecture);
+    let contentId = currentView === 'slides' ? items(saved?.content?.slides)[currentSlide]?.id :
+      lectureStep >= 0 ? lecture[lectureStep].id : visibleSection?.dataset.sectionId || lecture[0]?.id;
     if(interactionMediaId){
       // 解释当前组件必须绑定该组件所在的保存板块，不能按视口顶端猜测页面。
       const candidates=items(saved?.content?.[deepView]);
@@ -2536,9 +2596,12 @@
     const unanswered=round
       ? questions.find(section=>section.id===round.pendingSectionId)
       : questions.find(section=>!evaluationsFor(section).length);
+    const preparedQuestion = unanswered && items(saved?.content?.preparedSectionIds).includes(unanswered.id);
+    if ((!unanswered || preparedQuestion) && moveLectureStep(1)) return;
     // 【逐行批注】 执行当前前端表达式：if(unanswered){。
     if(unanswered){
       if(currentView!=='lecture') switchReadingView('lecture');
+      if (preparedQuestion && moveLectureStep(1)) return;
       // 【逐行批注】 声明前端变量 question，保存本行计算出的数据或对象。
       const question=[...document.querySelectorAll('#dc-reading .dc-question')].find(node=>node.dataset.sectionId===unanswered.id);
       // 【逐行批注】 调用 scrollBehavior 执行页面交互或数据处理：question?.scrollIntoView({block:'start',behavior:scrollBehavior()});q…。
@@ -2598,6 +2661,10 @@
     if (action.startsWith('view:')) {
       switchReadingView(action.slice(5));
       if (event.isTrusted) learningTools?.close();
+      return;
+    }
+    if (action === 'lecture-previous' || action === 'lecture-next') {
+      moveLectureStep(action === 'lecture-next' ? 1 : -1);
       return;
     }
     if(action==='previous'||action==='next'){

@@ -97,8 +97,11 @@ class DeepFixture(fixture.FixtureAI):
         deep = event.get('type') == 'plan_course' and event.get('mode') == 'deep'
         # 【逐行批注】 计算右侧结果并赋给 deep |，更新脚本状态。
         deep |= event.get('courseId') in type(self).deep_courses
-        # 【逐行批注】 计算右侧结果并赋给 deep |，更新脚本状态。
-        deep |= event.get('type') == 'prepare_next' and '完整深度讲义' in event.get('text', '')
+        deep |= any(
+            message.get('role') == 'system'
+            and '当前课程使用deep-v1深度课堂' in message.get('content', '')
+            for message in request['messages']
+        )
         # 【逐行批注】 判断条件 not deep:，成立时执行对应分支。
         if not deep:
             # 【逐行批注】 计算右侧结果并赋给 self.rfile，更新脚本状态。
