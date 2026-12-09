@@ -8,7 +8,7 @@ import sqlite3
 from contextlib import closing
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 
@@ -59,7 +59,7 @@ def main(executable, output, baseline=False):
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(info['base']+'/deep-course?lessonId='+lesson)
             page.wait_for_function("document.getElementById('deep-course-app').dataset.ready==='true'")
-            lab = page.locator('[data-media-id=cloze-lab]').first
+            lab = locate_deep_lab(page, 'cloze-lab')
             first = lab.get_by_role('combobox',name='第1空',exact=True)
             calls = len(PageFixture.calls)
             for index in range(120):

@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 
@@ -75,7 +75,7 @@ def main():
         ready = "document.getElementById('deep-course-app').dataset.ready === 'true'"
         page.goto(info['base'] + '/deep-course?' + query)
         page.wait_for_function(ready)
-        lab = page.locator('[data-media-id=wave-lab]').first
+        lab = locate_deep_lab(page, 'wave-lab')
         assert lab.get_by_role('button', name='播放', exact=True).get_attribute('aria-pressed') == 'false'
         assert 'λ=4 m' in lab.locator('.il-lab-result').inner_text()
         model_calls = len(DeepFixture.calls)
@@ -126,7 +126,7 @@ def main():
         page.add_init_script('window.initialStorageSize=localStorage.length')
         page.goto(info['base'] + '/deep-course?' + query); page.wait_for_function(ready)
         assert page.evaluate('window.initialStorageSize') == 0
-        lab = page.locator('[data-media-id=wave-lab]').first
+        lab = locate_deep_lab(page, 'wave-lab')
         assert lab.get_by_role('slider', name='周期 T（s）', exact=True).input_value() == '2.5'
         assert lab.get_by_role('slider', name='时刻 t（s）', exact=True).input_value() == '0.5'
         assert lab.get_by_role('button', name='播放', exact=True).get_attribute('aria-pressed') == 'false'

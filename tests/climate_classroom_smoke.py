@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 def main(executable, output):
@@ -36,7 +36,7 @@ def main(executable, output):
             page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
             ready="document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.goto(info['base']+'/deep-course?'+query);page.wait_for_function(ready)
-            lab=page.locator('[data-media-id=climate-lab]').first
+            lab=locate_deep_lab(page,'climate-lab')
             assert '-15.5' in lab.locator('.il-lab-result').inner_text() and '0 mm' in lab.locator('.il-lab-result').inner_text()
             assert lab.get_by_role('link',name='查看月数据来源').get_attribute('href')=='https://example.org/monthly'
             assert '2025年' in lab.inner_text() and '来源尚未自动核验' in lab.inner_text()
@@ -85,7 +85,7 @@ def main(executable, output):
             context=browser.new_context(viewport=dict(width=390,height=950));page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
             page.add_init_script('window.initialStorageSize=localStorage.length');page.goto(info['base']+'/deep-course?'+query);page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize')==0
-            lab=page.locator('[data-media-id=climate-lab]').first
+            lab=locate_deep_lab(page,'climate-lab')
             assert lab.get_by_role('combobox',name='观察月份').input_value()=='7' and lab.get_by_role('combobox',name='比较月份').input_value()=='1'
             assert '45.5 °C' in lab.locator('.il-lab-result').inner_text() and '2000 mm' in lab.locator('.il-lab-result').inner_text()
             assert '2025年' in lab.inner_text() and lab.get_by_role('link',name='查看月数据来源').get_attribute('href')=='https://example.org/monthly'

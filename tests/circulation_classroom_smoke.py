@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 
@@ -46,7 +46,7 @@ def main(executable, output):
             page.goto(info['base'] + '/deep-course?' + query)
             ready = "document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.wait_for_function(ready)
-            lab = page.locator('[data-media-id=circulation-lab]').first
+            lab = locate_deep_lab(page, 'circulation-lab')
             calls = len(DeepFixture.calls)
             for _ in range(6):
                 lab.get_by_role('button', name='下一步', exact=True).click()
@@ -129,7 +129,7 @@ def main(executable, output):
             page.goto(info['base'] + '/deep-course?' + query)
             page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize') == 0
-            lab = page.locator('[data-media-id=circulation-lab]').first
+            lab = locate_deep_lab(page, 'circulation-lab')
             assert '肺毛细血管' in lab.locator('.il-lab-result').inner_text() and '由较低转为较高' in lab.locator('.il-lab-result').inner_text()
             assert lab.get_by_role('combobox', name='比较血管A', exact=True).input_value() == 'systemic_vein'
             assert lab.get_by_role('combobox', name='比较血管B', exact=True).input_value() == 'pulmonary_artery'

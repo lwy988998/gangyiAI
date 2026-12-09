@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 
@@ -71,7 +71,7 @@ def main():
         page = context.new_page(); page.on('pageerror', lambda error: errors.append(str(error)))
         ready = "document.getElementById('deep-course-app').dataset.ready === 'true'"
         page.goto(info['base'] + '/deep-course?' + query); page.wait_for_function(ready)
-        lab = page.locator('[data-media-id=periodic-lab]').first
+        lab = locate_deep_lab(page, 'periodic-lab')
         assert 'Na（Sodium）' in lab.locator('.il-lab-result').inner_text()
         assert lab.locator('.il-element-comparison').get_by_text('未知：需指定同位素', exact=True).count() == 2
         calls = len(DeepFixture.calls)
@@ -114,7 +114,7 @@ def main():
         page.add_init_script('window.initialStorageSize=localStorage.length')
         page.goto(info['base'] + '/deep-course?' + query); page.wait_for_function(ready)
         assert page.evaluate('window.initialStorageSize') == 0
-        lab = page.locator('[data-media-id=periodic-lab]').first
+        lab = locate_deep_lab(page, 'periodic-lab')
         assert lab.get_by_role('combobox', name='当前元素 A', exact=True).input_value() == '19'
         assert lab.get_by_role('combobox', name='比较元素 B', exact=True).input_value() == '11'
         assert lab.get_by_role('combobox', name='周期表高亮', exact=True).input_value() == 'group'

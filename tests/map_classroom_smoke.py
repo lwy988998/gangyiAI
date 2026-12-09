@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 from browser_request_trace import DraftRequestTrace, save_draft_diagnostic
 
@@ -58,7 +58,7 @@ def main(executable, output):
             ready = "document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.goto(info['base'] + '/deep-course?' + query)
             page.wait_for_function(ready)
-            lab = page.locator('[data-media-id=map-lab]').first
+            lab = locate_deep_lab(page, 'map-lab')
             lat = lambda: lab.get_by_role('spinbutton', name='探针纬度（−90至90°）', exact=True)
             lon = lambda: lab.get_by_role('spinbutton', name='探针经度（−180至180°）', exact=True)
             diagnostic_collectors.update(visibleLatitude=lambda: lat().input_value(timeout=1000),
@@ -144,7 +144,7 @@ def main(executable, output):
             page.goto(info['base'] + '/deep-course?' + query)
             page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize') == 0
-            lab = page.locator('[data-media-id=map-lab]').first
+            lab = locate_deep_lab(page, 'map-lab')
             assert lat().input_value() == '90' and lon().input_value() == '-123'
             assert lab.get_by_role('combobox', name='地点A', exact=True).input_value() == 'b'
             assert lab.get_by_role('combobox', name='地点B', exact=True).input_value() == 'a'

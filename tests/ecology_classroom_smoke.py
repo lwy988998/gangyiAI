@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 def main(executable, output):
@@ -36,7 +36,7 @@ def main(executable, output):
             page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
             ready="document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.goto(info['base']+'/deep-course?'+query);page.wait_for_function(ready)
-            lab=page.locator('[data-media-id=ecology-lab]').first
+            lab=locate_deep_lab(page,'ecology-lab')
             assert '200' in lab.locator('.il-lab-result').inner_text()
             calls=len(DeepFixture.calls)
             lab.get_by_role('spinbutton',name='生产者净生产能量',exact=True).fill('20000')
@@ -82,7 +82,7 @@ def main(executable, output):
             context=browser.new_context(viewport=dict(width=390,height=950));page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
             page.add_init_script('window.initialStorageSize=localStorage.length');page.goto(info['base']+'/deep-course?'+query);page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize')==0
-            lab=page.locator('[data-media-id=ecology-lab]').first
+            lab=locate_deep_lab(page,'ecology-lab')
             assert lab.get_by_role('spinbutton',name='生产者净生产能量',exact=True).input_value()=='30000'
             assert '1,800' in lab.locator('.il-lab-result').inner_text()
             assert api(path)['componentDrafts']['ecology-lab']['state']['transferPercents']==[20,30]

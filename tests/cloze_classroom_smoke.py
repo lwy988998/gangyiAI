@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 
@@ -66,7 +66,7 @@ def main(executable, output, multiple_choice=False, free_text=False):
             ready = "document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.goto(info['base'] + '/deep-course?' + query)
             page.wait_for_function(ready)
-            lab = page.locator('[data-media-id=cloze-lab]').first
+            lab = locate_deep_lab(page, 'cloze-lab')
             first = lab.get_by_role('textbox' if free_text else 'combobox', name='第1空', exact=True)
             second = lab.get_by_role('textbox' if free_text else 'combobox', name='第2空', exact=True)
             focus = lab.get_by_role('combobox', name='说明哪个空', exact=True)
@@ -243,7 +243,7 @@ def main(executable, output, multiple_choice=False, free_text=False):
             page.goto(info['base'] + '/deep-course?' + query)
             page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize') == 0
-            lab = page.locator('[data-media-id=cloze-lab]').first
+            lab = locate_deep_lab(page, 'cloze-lab')
             assert lab.get_by_role('textbox' if free_text else 'combobox', name='第1空', exact=True).input_value() == ''
             assert lab.get_by_role('textbox' if free_text else 'combobox', name='第2空', exact=True).input_value() == unsubmitted_second
             assert lab.get_by_role('combobox', name='说明哪个空', exact=True).input_value() == '1'

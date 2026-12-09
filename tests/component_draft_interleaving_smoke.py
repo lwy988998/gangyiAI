@@ -6,7 +6,7 @@ import time
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 
@@ -37,6 +37,7 @@ def main(executable, output):
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(info['base'] + '/deep-course?' + query)
         page.wait_for_function("document.getElementById('deep-course-app').dataset.ready === 'true'")
+        lab = locate_deep_lab(page, 'map-lab')
         before = api(path)
         hold = dict(draft=True, read=False)
 
@@ -60,7 +61,6 @@ def main(executable, output):
 
         page.route('**/api/deep-course/component-draft', save_route)
         page.route('**/api/deep-course?*', read_route)
-        lab = page.locator('[data-media-id=map-lab]').first
         lat = lambda: lab.get_by_role('spinbutton', name='探针纬度（−90至90°）', exact=True)
         lon = lambda: lab.get_by_role('spinbutton', name='探针经度（−180至180°）', exact=True)
         try:

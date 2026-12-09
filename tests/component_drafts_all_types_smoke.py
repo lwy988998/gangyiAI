@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 
 
 def wait_for(check, message, timeout=60, page=None):
@@ -62,7 +62,7 @@ def main():
         calls_before = len(DeepFixture.calls)
 
         def lab(name):
-            return page.locator(f'[data-media-id={name}]').first
+            return locate_deep_lab(page, name)
 
         lab('set-lab').get_by_role('checkbox', name='1 属于集合 B', exact=True).set_checked(True)
         lab('function-lab').get_by_role('slider', name='a', exact=True).press('ArrowRight')

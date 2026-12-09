@@ -21,6 +21,25 @@ from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
 
 
+def locate_deep_lab(page, media_id):
+    locator = page.locator(f'[data-media-id={media_id}]').first
+    if locator.count() > 0:
+        return locator
+    nav = page.locator('#dc-lecture-navigation')
+    if nav.count() > 0 and nav.is_visible():
+        previous_button = page.locator('#dc-lecture-previous')
+        next_button = page.locator('#dc-lecture-next')
+        while previous_button.is_enabled():
+            previous_button.click()
+            if locator.count() > 0:
+                return locator
+        while next_button.is_enabled():
+            next_button.click()
+            if locator.count() > 0:
+                return locator
+    return locator
+
+
 # 【逐行批注】 定义类 DeepFixture，组织相关数据与行为。
 class DeepFixture(fixture.FixtureAI):
     independent_calls = []

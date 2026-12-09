@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 def main(executable,output):
@@ -35,7 +35,7 @@ def main(executable,output):
             page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
             ready="document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.goto(info['base']+'/deep-course?'+query);page.wait_for_function(ready)
-            lab=page.locator('[data-media-id=lewis-lab]').first
+            lab=locate_deep_lab(page,'lewis-lab')
             bond=lambda index:lab.get_by_role('spinbutton',name=f'原子1 C—原子{index+2} O共享电子对',exact=True)
             lone=lambda index,symbol:lab.get_by_role('spinbutton',name=f'原子{index+1} {symbol}孤电子对',exact=True)
             calls=len(DeepFixture.calls)
@@ -89,7 +89,7 @@ def main(executable,output):
             context=browser.new_context(viewport=dict(width=390,height=950));page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
             page.add_init_script('window.initialStorageSize=localStorage.length');page.goto(info['base']+'/deep-course?'+query);page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize')==0
-            lab=page.locator('[data-media-id=lewis-lab]').first
+            lab=locate_deep_lab(page,'lewis-lab')
             assert bond(0).input_value()=='2' and bond(1).input_value()=='2'
             assert lab.get_by_role('combobox',name='当前原子',exact=True).input_value()=='2'
             assert '当前分配 16 个' in lab.locator('.il-lab-result').inner_text() and current(api(path))

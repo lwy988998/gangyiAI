@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 
@@ -48,7 +48,7 @@ def main(executable, output):
             ready = "document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.goto(info['base'] + '/deep-course?' + query)
             page.wait_for_function(ready)
-            lab = page.locator('[data-media-id=force-lab]').first
+            lab = locate_deep_lab(page, 'force-lab')
             force = lab.get_by_role('spinbutton', name='水平拉力（N，向右为正）', exact=True)
             result = lab.locator('.il-lab-result')
             assert '保持静止' in result.inner_text() and '实际静摩擦力 -5 N' in result.inner_text()
@@ -139,7 +139,7 @@ def main(executable, output):
             page.goto(info['base'] + '/deep-course?' + query)
             page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize') == 0
-            lab = page.locator('[data-media-id=force-lab]').first
+            lab = locate_deep_lab(page, 'force-lab')
             assert lab.get_by_role('spinbutton', name='水平拉力（N，向右为正）', exact=True).input_value() == '-10'
             assert '合力 -4 N，加速度 -2 m/s²' in lab.locator('.il-lab-result').inner_text()
             assert lab.evaluate('(element)=>element.scrollWidth<=element.clientWidth+1'), '窄屏组件横向溢出'

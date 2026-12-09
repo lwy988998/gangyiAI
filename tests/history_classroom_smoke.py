@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 def main(executable, output, year_precision=False):
@@ -52,7 +52,7 @@ def main(executable, output, year_precision=False):
             page.on('pageerror', lambda error: errors.append(str(error)))
             ready = "document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.goto(info['base'] + '/deep-course?' + query); page.wait_for_function(ready)
-            lab = page.locator('[data-media-id=history-lab]').first
+            lab = locate_deep_lab(page, 'history-lab')
             assert lab.locator('.il-history-list li').count() == 4
             assert '尚未自动核验' in lab.inner_text()
             calls = len(DeepFixture.calls)
@@ -122,7 +122,7 @@ def main(executable, output, year_precision=False):
             page.add_init_script('window.initialStorageSize=localStorage.length')
             page.goto(info['base'] + '/deep-course?' + query); page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize') == 0
-            lab = page.locator('[data-media-id=history-lab]').first
+            lab = locate_deep_lab(page, 'history-lab')
             assert lab.locator('.il-history-list li').count() == 4
             restored = api(path)
             browser_after = page.evaluate('async path=>(await fetch(path)).json()', path)

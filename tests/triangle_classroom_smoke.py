@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 
 
 def wait_for(check, message, timeout=60, page=None):
@@ -58,7 +58,7 @@ def main():
         ready = "document.getElementById('deep-course-app').dataset.ready === 'true'"
         page.goto(info['base'] + '/deep-course?' + query)
         page.wait_for_function(ready)
-        lab = page.locator('[data-media-id=triangle-lab]').first
+        lab = locate_deep_lab(page, 'triangle-lab')
         result = lab.locator('.il-lab-result')
         assert '直角三角形' in result.inner_text() and '面积 6' in result.inner_text()
 
@@ -116,7 +116,7 @@ def main():
         page.goto(info['base'] + '/deep-course?' + query)
         page.wait_for_function(ready)
         assert page.evaluate('window.initialStorageSize') == 0
-        lab = page.locator('[data-media-id=triangle-lab]').first
+        lab = locate_deep_lab(page, 'triangle-lab')
         assert lab.get_by_role('slider', name='C 的 x 坐标', exact=True).input_value() == '2.5'
         assert lab.get_by_role('slider', name='C 的 y 坐标', exact=True).input_value() == '0'
         lab.get_by_role('button', name='重置探索', exact=True).click()

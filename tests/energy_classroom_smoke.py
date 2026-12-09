@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright
 import classroom_v560_fixture as fixture
-from deep_course_integration_smoke import DeepFixture
+from deep_course_integration_smoke import DeepFixture, locate_deep_lab
 from browser_api_wait import wait_for_api
 
 def main(executable, output):
@@ -37,7 +37,7 @@ def main(executable, output):
             page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
             ready="document.getElementById('deep-course-app').dataset.ready === 'true'"
             page.goto(info['base']+'/deep-course?'+query);page.wait_for_function(ready)
-            lab=page.locator('[data-media-id=energy-lab]').first
+            lab=locate_deep_lab(page,'energy-lab')
             calls=len(DeepFixture.calls)
             lab.get_by_role('spinbutton',name='质量（kg）',exact=True).fill('4')
             lab.get_by_role('spinbutton',name='候选高度（m）',exact=True).fill('5')
@@ -91,7 +91,7 @@ def main(executable, output):
             context=browser.new_context(viewport=dict(width=390,height=950));page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
             page.add_init_script('window.initialStorageSize=localStorage.length');page.goto(info['base']+'/deep-course?'+query);page.wait_for_function(ready)
             assert page.evaluate('window.initialStorageSize')==0
-            lab=page.locator('[data-media-id=energy-lab]').first
+            lab=locate_deep_lab(page,'energy-lab')
             assert lab.get_by_role('spinbutton',name='候选高度（m）',exact=True).input_value()=='20'
             assert lab.get_by_role('spinbutton',name='额外非保守功（J）',exact=True).input_value()=='200'
             assert '对应动能 4 J，速率大小 2 m/s' in lab.locator('.il-lab-result').inner_text()
