@@ -24,7 +24,7 @@ inline bool agentEfficiencyEnabled(const char* name) {
 inline bool agentToolAuthorized(const std::string& name, const AgentJson& task) {
     if (task.at("event").contains("yesterdayReview")) {
         static const std::set<std::string> reviewTools = {"read_lesson", "calculate_exact", "append_section",
-            "select_teaching_focus", "start_teaching_round", "read_interactive_capabilities", "read_component_activity",
+            "select_teaching_focus", "start_teaching_round", "direct_classroom", "read_interactive_capabilities", "read_component_activity",
             "search_resources", "read_resource", "read_library", "remember_preference"};
         return reviewTools.count(name) != 0;
     }
@@ -59,13 +59,13 @@ inline bool agentToolAuthorized(const std::string& name, const AgentJson& task) 
         // 【逐行批注】 执行当前声明或表达式：static const std::set<std::string> recoveryTools = {"read_context", "read_history", …。
         static const std::set<std::string> recoveryTools = {"read_context", "read_history", "read_outline", "read_lesson", "read_library",
             // 【逐行批注】 执行当前声明或表达式："read_resource", "search_resources", "describe_tools", "append_section", "set_deep_c…。
-            "read_resource", "search_resources", "describe_tools", "start_teaching_round", "append_section", "set_deep_content", "create_generated_interaction", "search_lesson_images", "finish_lesson", "calculate_exact", "remember_preference"};
+            "read_resource", "search_resources", "describe_tools", "start_teaching_round", "append_section", "set_deep_content", "direct_classroom", "create_generated_interaction", "search_lesson_images", "finish_lesson", "calculate_exact", "remember_preference"};
         // 【逐行批注】 判断条件 (!recoveryTools.count(name)) return false;，成立时执行对应分支。
         if (!recoveryTools.count(name)) return false;
     // 【逐行批注】 结束当前代码块。
     }
     // 【逐行批注】 判断条件 ((name == "set_deep_content" || name == "search_lesson_images") …，成立时执行对应分支。
-    if ((name == "set_deep_content" || name == "create_generated_interaction" || name == "search_lesson_images") &&
+    if ((name == "set_deep_content" || name == "direct_classroom" || name == "create_generated_interaction" || name == "search_lesson_images") &&
         // 【逐行批注】 执行当前声明或表达式：type != "prepare_next" && task.at("event").value("lessonId", "").empty()) return fal…。
         type != "prepare_next" && task.at("event").value("lessonId", "").empty()) return false;
     // 【逐行批注】 判断条件 (type == "library_research" && name != "read_context" && name !=…，成立时执行对应分支。
@@ -114,11 +114,11 @@ inline AgentJson agentToolCatalog(const std::map<std::string, AgentTool>& tools,
         // 【逐行批注】 执行当前声明或表达式：{"planning", {"create_course", "read_outline", "update_course_preview", "read_librar…。
         {"planning", {"create_course", "read_outline", "update_course_preview", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference"}},
         // 【逐行批注】 执行当前声明或表达式：{"preparation", {"read_outline", "read_lesson", "create_lesson", "append_section", "…。
-        {"preparation", {"read_outline", "read_lesson", "create_lesson", "start_teaching_round", "append_section", "finish_lesson", "set_deep_content", "create_generated_interaction", "search_lesson_images", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference"}},
+        {"preparation", {"read_outline", "read_lesson", "create_lesson", "start_teaching_round", "append_section", "finish_lesson", "set_deep_content", "direct_classroom", "create_generated_interaction", "search_lesson_images", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference"}},
         // 【逐行批注】 执行当前声明或表达式：{"assessment", {"evaluate_answer", "classify_input"}},。
         {"assessment", {"evaluate_answer", "classify_input", "calculate_exact"}},
         // 【逐行批注】 执行当前声明或表达式：{"teaching", {"read_lesson", "append_section", "set_deep_content", "search_lesson_im…。
-        {"teaching", {"read_lesson", "start_teaching_round", "complete_teaching_round", "append_section", "set_deep_content", "create_generated_interaction", "search_lesson_images", "select_teaching_focus", "complete_lesson", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference", "schedule_review", "save_learning_state"}},
+        {"teaching", {"read_lesson", "start_teaching_round", "complete_teaching_round", "append_section", "set_deep_content", "direct_classroom", "create_generated_interaction", "search_lesson_images", "select_teaching_focus", "complete_lesson", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference", "schedule_review", "save_learning_state"}},
         // 【逐行批注】 执行当前声明或表达式：{"research", {"read_library", "search_resources", "read_resource", "select_resources…。
         {"research", {"read_library", "search_resources", "read_resource", "select_resources"}},
         {"material", {"read_resource", "calculate_exact"}},

@@ -1,0 +1,33 @@
+.il-openmaic-body { margin-top: 10px; display: grid; gap: 10px; }
+.il-openmaic-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.il-mindmap { display: grid; gap: 10px; grid-template-columns: minmax(0, 1.4fr) minmax(180px, 1fr); align-items: start; }
+@media (max-width: 720px) { .il-mindmap { grid-template-columns: 1fr; } }
+.il-mindmap-root, .il-mindmap-children { list-style: none; margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.il-mindmap-root { padding-left: 0; }
+.il-mindmap-row { display: flex; align-items: center; gap: 6px; }
+.il-mindmap-toggle { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--dc-line,#dfe6ef); background: var(--dc-surface,#fff); color: var(--dc-text,#21324b); cursor: pointer; font-weight: 700; }
+.il-mindmap-node { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--dc-line,#dfe6ef); background: var(--dc-surface,#fff); color: var(--dc-text,#21324b); cursor: pointer; text-align: left; font: inherit; }
+.il-mindmap-node.depth-1 { background: #e8efff; border-color: #b7caef; font-weight: 700; }
+.il-mindmap-node.is-selected { outline: 2px solid var(--dc-accent,#3d61ce); background: #dbe6ff; }
+.il-mindmap-detail { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--dc-line,#dfe6ef); background: var(--dc-bg,#f6f8fc); font-size: 13px; line-height: 1.7; }
+.il-mindmap-detail p { margin: 6px 0 0; color: var(--dc-muted,#5e6d82); }
+
+.il-quiz-game { display: grid; gap: 8px; }
+.il-quiz-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--dc-line,#dfe6ef); border-radius: 8px; background: var(--dc-surface,#fff); }
+.il-quiz-label { flex: 1 1 180px; font-weight: 600; }
+.il-quiz-item select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--dc-line,#dfe6ef); background: var(--dc-bg,#f6f8fc); color: var(--dc-text,#21324b); font: inherit; }
+.il-quiz-mark { font-size: 12px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+.il-quiz-mark.ok { background: #dcfce7; color: #166534; }
+.il-quiz-mark.retry { background: #fef3c7; color: #92400e; }
+
+.il-code-lab { display: grid; gap: 8px; }
+.il-code-hint { margin: 0; font-size: 13px; color: var(--dc-muted,#5e6d82); }
+.il-code-editor { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; line-height: 1.55; padding: 10px; border-radius: 8px; border: 1px solid var(--dc-line,#dfe6ef); background: #0f172a; color: #f8fafc; resize: vertical; }
+.il-code-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.il-code-output { margin: 0; padding: 10px; border-radius: 8px; border: 1px solid var(--dc-line,#dfe6ef); background: var(--dc-bg,#f6f8fc); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; max-height: 180px; overflow: auto; }
+
+.il-scene3d { display: grid; gap: 10px; }
+.il-scene3d-canvas { width: 100%; max-width: 460px; height: auto; border: 1px solid var(--dc-line,#dfe6ef); border-radius: 10px; background: linear-gradient(180deg, #ffffff, #f8fafc); touch-action: none; cursor: grab; display: block; margin: 0 auto; }
+.il-scene3d-canvas:active { cursor: grabbing; }
+.il-scene3d-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.il-scene3d-axes { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }

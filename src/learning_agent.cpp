@@ -1,5 +1,6 @@
 // 【逐行批注】 引入头文件 "learning_agent.hpp"，为后续实现提供类型或接口声明。
 #include "learning_agent.hpp"
+#include "classroom_stage.hpp"
 #include "exact_calculation.hpp"
 #include "interactive_sets.hpp"
 #include "component_activity.hpp"
@@ -651,6 +652,7 @@ Json toolActivity(const std::string& name, const Json& args, bool completed) {
         {"complete_lesson", {"核对完成依据并保存课时状态", "本课完成状态已保存。"}},
         // 【逐行批注】 执行当前声明或表达式：{"search_lesson_images", {"检索并核验本课图片", "图片来源与缓存状态已保存，失败项可以单独重试。"}},。
         {"search_lesson_images", {"检索并核验本课图片", "图片来源与缓存状态已保存，失败项可以单独重试。"}},
+        {"direct_classroom", {"调度课堂舞台与白板", "舞台聚焦、白板步骤或协同发言状态已更新。"}},
         // 【逐行批注】 执行当前声明或表达式：{"schedule_review", {"保存复习任务", "复习任务已保存。"}},。
         {"schedule_review", {"保存复习任务", "复习任务已保存。"}},
         // 【逐行批注】 执行当前声明或表达式：{"adjust_goal", {"校验并保存学习目标调整", "学习目标调整已保存。"}},。
@@ -990,6 +992,8 @@ Json agentContext(Database& db, const AgentAccess& access, const Json& event) {
     context["personalCenter"] = myAIPersonalContext(db);
     // 【逐行批注】 计算右侧结果并写入 context["savedLibrary"]，更新当前运行状态。
     context["savedLibrary"] = libraryContext(db, event.value("courseId", ""), event.value("text", event.value("goal", "")));
+    if (event.contains("mentionedSources") && event.at("mentionedSources").is_array() && !event.at("mentionedSources").empty())
+        context["mentionedLibrarySources"] = libraryMentionedSources(db, event.at("mentionedSources"), event.value("courseId", ""));
     // 【逐行批注】 执行当前声明或表达式：if(event.value("type", "") == "assistant_chat") {。
     if(event.value("type", "") == "assistant_chat") {
         // 【逐行批注】 计算右侧结果并写入 chat，更新当前运行状态。
@@ -2377,7 +2381,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                     Json currentLesson = Json::object();
                     currentLesson["teachingPreferences"] = teachingPreferencesProjection(lesson);
                     // 【逐行批注】 按循环规则重复处理：for (const auto* key : {"id", "courseId", "title", "purpose", "status", "v…。
-                    for (const auto* key : {"id", "courseId", "title", "purpose", "status", "version", "topicId", "phaseIndex", "topicIndex", "teachingFocus", "teachingRound"})
+                    for (const auto* key : {"id", "courseId", "title", "purpose", "status", "version", "topicId", "phaseIndex", "topicIndex", "teachingFocus", "teachingRound", "handoffSummary", "handoffCount"})
                         // 【逐行批注】 判断条件 (lesson.contains(key)) currentLesson[key] = lesson.at(key);，成立时执行对应分支。
                         if (lesson.contains(key)) currentLesson[key] = lesson.at(key);
                     // 【逐行批注】 计算右侧结果并写入 currentLesson["sections"]，更新当前运行状态。
@@ -2430,6 +2434,9 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                     }
                     // 【逐行批注】 判断条件 (!deepPrompt.empty() && lesson.value("deepContent", Json()).is_o…，成立时执行对应分支。
                     if (!deepPrompt.empty() && deepContent) {
+                        if (deepContent->contains("whiteboard")) currentLesson["whiteboard"] = deepContent->at("whiteboard");
+                        if (deepContent->contains("pbl")) currentLesson["pbl"] = deepContent->at("pbl");
+                        if (deepContent->contains("stage")) currentLesson["stage"] = deepContent->at("stage");
                         // 【逐行批注】 计算右侧结果并写入 auto kind，更新当前运行状态。
                         const auto kind = task.at("event").value("deepView", "lecture") == "slides" ? "slides" : "lecture";
                         // 【逐行批注】 计算右侧结果并写入 auto contentId，更新当前运行状态。
@@ -2561,6 +2568,32 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 (preferType == "chat" || preferType == "teaching_request" || preferType == "prepare_next" || preferType == "lesson_start")) {
                 options.messages.push_back({"system",
                     "学生在本轮主动开启了「优先联网找资料」。若 savedLibrary.webSearch.available 为 true，本轮讲解或回答前请优先调用 search_resources 检索并结合 read_resource 核对原文依据，回复时附上真实 citations 与清楚说明；若当前未配置搜索密钥（available 为 false），直接如实告知当前联网搜索未配置并基于已有知识认真作答。", ""});
+            }
+            if (ownsLesson && lesson.contains("handoffSummary") && lesson.at("handoffSummary").is_string() &&
+                !lesson.at("handoffSummary").get_ref<const std::string&>().empty()) {
+                options.messages.push_back({"system",
+                    "本课已完成前序对话上下文交接。请参考 lessonContext.handoffSummary 中的既定进度与讨论要点自然衔接讲解，无需重复提问已明确内容。", ""});
+            }
+            if (!assessmentPhase && !planningCourse && requestEvent.value("classroomMode", "solo") == "multi_agent") {
+                std::string extraDir;
+                if (requestEvent.contains("targetSpeakerName") && requestEvent.at("targetSpeakerName").is_string()) {
+                    extraDir = " 学生本轮直接向【" + requestEvent.at("targetSpeakerName").get<std::string>() +
+                        "】提问，请优先安排该角色回应，再由另一位角色自然接话互动。";
+                }
+                options.messages.push_back({"system",
+                    "当前处于「多角色协同课堂（multi_agent）」模式（三人组：主讲 teacher、同桌 peer、助教 assistant）。"
+                    "你必须真正在不同角色间你来我往对话：根 JSON 对象中【必须】返回 dialogueTurns（2至5条，且至少包含 2 种不同 role），"
+                    "例如主讲抛出核心要点 -> 同桌提出学生常混淆的疑惑或踩坑 -> 助教/主讲补充生活案例或实验验证并可点名提问学生（callOnStudent:true）。"
+                    "同时仍需在 message 保留简短主教学摘要（供兼容记录）。"
+                    "若 lessonContext.stage.cast 尚无 AI 定制阵容，请结合 personalCenter.memories 与教学偏好（无偏好时随机生成鲜活校园三人组人设），"
+                    "在根 JSON 返回 classroomCast:[{id,name,role:\"teacher\"|\"peer\"|\"assistant\",persona,styleTag,avatarVariant:0..3,accent:\"blue\"|\"teal\"|\"purple\"}]；"
+                    "若已有 cast 则严格沿用其中姓名与人设。"
+                    "每条 dialogueTurns 可附加 actionLabel（如\"正在板书\"/\"指向重点\"）与 stageActions（如 whiteboard_step、spotlight、laser_point、set_lab_state）与白板/实验联动。" + extraDir, ""});
+            }
+            if (!assessmentPhase && promptContext.contains("mentionedLibrarySources") &&
+                promptContext.at("mentionedLibrarySources").is_array() && !promptContext.at("mentionedLibrarySources").empty()) {
+                options.messages.push_back({"system",
+                    "学生在本轮通过 @ 显式指定了学习资料（见上下文 mentionedLibrarySources）。请优先依据所列指定资料的正文片段讲解与作答，并在根字段附上真实 citations（若需补充说明须清晰标注）。", ""});
             }
             // 【逐行批注】 判断条件 (task.at("event").value("type", "") == "library_research") optio…，成立时执行对应分支。
             if (task.at("event").value("type", "") == "library_research") options.messages.push_back({"system",
@@ -2957,6 +2990,26 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 decision["message"] = decision.at("message").get<std::string>() + location;
             }
             Json teaching = decision.value("teaching", Json::object());
+            Json messageStageActions = Json::array();
+            if (decision.contains("stageActions") && !decision.at("stageActions").is_null())
+                messageStageActions = checkedStageActions(decision.at("stageActions"));
+            Json messageDialogueTurns = Json::array();
+            if (decision.contains("dialogueTurns") && !decision.at("dialogueTurns").is_null())
+                messageDialogueTurns = checkedDialogueTurns(decision.at("dialogueTurns"));
+            Json decisionCast = Json::array();
+            if (decision.contains("classroomCast") && !decision.at("classroomCast").is_null())
+                decisionCast = checkedClassroomCast(decision.at("classroomCast"));
+            if (!assessmentPhase && !planningCourse && !resolvingInput &&
+                requestEvent.value("classroomMode", "solo") == "multi_agent" &&
+                state != "continue" && !decision.at("message").get<std::string>().empty()) {
+                std::set<std::string> dialogueRoles;
+                for (const auto& t : messageDialogueTurns) {
+                    if (t.is_object() && t.value("role", "").size()) dialogueRoles.insert(t.at("role").get<std::string>());
+                }
+                if (messageDialogueTurns.size() < 2 || dialogueRoles.size() < 2) {
+                    throw std::runtime_error("多角色协同课堂模式要求在根 JSON 返回至少 2 条不同角色（teacher/peer/assistant）的交替 dialogueTurns，请补充后重试。");
+                }
+            }
             // 【逐行批注】 判断条件 (typedTeaching && (!teaching.value("helpType", Json()).is_string…，成立时执行对应分支。
             if (typedTeaching && (!teaching.value("helpType", Json()).is_string() || teaching.value("helpType", "unknown") == "unknown"))
                 // 【逐行批注】 检测到错误情形时抛出异常：throw std::runtime_error("请在 message 前返回 teaching:{helpType:none|expl…。
@@ -3328,6 +3381,45 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                     if (!messageCitations.empty()) current["messageCitations"][stepKey] = messageCitations;
                     if (decision.contains("materialOrigin") && decision["materialOrigin"].is_string())
                         current["messageMaterialOrigins"][stepKey] = decision["materialOrigin"];
+                    if (!messageStageActions.empty()) current["messageStageActions"][stepKey] = messageStageActions;
+                    if (!messageDialogueTurns.empty()) current["messageDialogueTurns"][stepKey] = messageDialogueTurns;
+                    Json allWbActions = Json::array();
+                    for (const auto& a : messageStageActions) {
+                        if (a.is_object() && a.value("type", "") == "whiteboard_step") allWbActions.push_back(a);
+                    }
+                    for (const auto& t : messageDialogueTurns) {
+                        if (!t.is_object() || !t.contains("stageActions") || !t.at("stageActions").is_array()) continue;
+                        for (const auto& a : t.at("stageActions")) {
+                            if (a.is_object() && a.value("type", "") == "whiteboard_step") allWbActions.push_back(a);
+                        }
+                    }
+                    if ((!allWbActions.empty() || !decisionCast.empty()) && !lessonId.empty()) {
+                        if (const auto latestRow = db.getClassroomActivity(lessonId);
+                            latestRow && latestRow->kind == "agent-lesson") {
+                            auto latestLesson = parsed(latestRow->payload);
+                            if (latestLesson.value("scopeId", "") == access.scopeId &&
+                                latestLesson.contains("deepContent") && latestLesson.at("deepContent").is_object()) {
+                                if (!allWbActions.empty()) {
+                                    auto wb = latestLesson["deepContent"].value("whiteboard",
+                                        Json{{"title", "共享推导白板"}, {"steps", Json::array()}});
+                                    applyWhiteboardSteps(wb, allWbActions);
+                                    latestLesson["deepContent"]["whiteboard"] = checkedWhiteboard(wb);
+                                }
+                                if (!decisionCast.empty()) {
+                                    auto stage = latestLesson["deepContent"].value("stage", Json::object());
+                                    if (!stage.is_object()) stage = Json::object();
+                                    stage["cast"] = decisionCast;
+                                    stage["castOrigin"] = "ai";
+                                    latestLesson["deepContent"]["stage"] = std::move(stage);
+                                }
+                                latestLesson["deepContent"]["version"] = latestLesson["deepContent"].value("version", 1) + 1;
+                                latestLesson["updatedAt"] = stamp();
+                                latestLesson["version"] = latestLesson.value("version", 1) + 1;
+                                db.upsert(ClassroomActivity{lessonId, latestLesson.at("courseId"), "agent-lesson",
+                                    latestLesson.dump(), stamp(), 0, 0});
+                            }
+                        }
+                    }
                     // 这一整段教学回复已经成功校验并保存；后续画像读取可引用同一真实评价。
                     if (finalizeAgentEvaluations(db, current)) {
                         recordEvent(current, {{"type", "round_feedback"}});

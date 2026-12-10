@@ -15,6 +15,7 @@
 #include "interactive_geometry.hpp"
 #include "interactive_waves.hpp"
 #include "interactive_elements.hpp"
+#include "interactive_openmaic.hpp"
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -29,6 +30,7 @@ namespace gangyi {
 
 inline bool isInteractiveLab(const std::string& type) {
     if (type == "generated_lab") return true;
+    if (isOpenmaicLab(type)) return true;
     return type == "cloze_lab" || type == "circulation_lab" || type == "map_lab" || type == "lewis_lab" || type == "force_lab" || type == "energy_lab" || type == "ecology_lab" || type == "function_lab" || type == "circuit_lab" || type == "chemical_balance" || type == "motion_lab" || type == "number_line" || type == "vector_lab" || type == "equation_lab" || type == "statistics_lab" || type == "triangle_lab" || type == "wave_lab" || type == "periodic_lab" || isSubjectLab(type);
 }
 
@@ -76,6 +78,7 @@ inline nlohmann::json checkedLabConfig(const nlohmann::json& source) {
     if (type == "equation_lab") return checkedEquationConfig(source);
     if (type == "vector_lab") return checkedVectorConfig(source);
     if (isSubjectLab(type)) return checkedSubjectConfig(source);
+    if (isOpenmaicLab(type)) return checkedOpenmaicConfig(source);
     if (!isInteractiveLab(type) || source.value("schemaVersion", Json(1)) != 1)
         throw std::invalid_argument("互动实验类型或协议版本无效");
     Json result = {{"type", type}, {"schemaVersion", 1}};
@@ -203,6 +206,7 @@ inline nlohmann::json checkedLabObservation(const nlohmann::json& source,
     if (source.value("type", "") == "equation_lab") return checkedEquationObservation(source, state, contentVersion);
     if (source.value("type", "") == "statistics_lab") return checkedStatisticsObservation(source, state, contentVersion);
     if (isSubjectLab(source.value("type", ""))) return checkedSubjectObservation(source, state, contentVersion);
+    if (isOpenmaicLab(source.value("type", ""))) return checkedOpenmaicObservation(source, state, contentVersion);
     const auto config = checkedLabConfig(source);
     const auto type = config.at("type").get<std::string>();
     if (!state.is_object() || !state.value("schemaVersion", Json()).is_number_integer() || state.at("schemaVersion") != 1 ||

@@ -1151,7 +1151,9 @@
     // 【逐行批注】 判断条件 (!text.trim()) { input.focus(); return; }，成立时执行对应逻辑。
     if (!text.trim()) { input.focus(); return; }
     // 【逐行批注】 调用 sendEvent、focus、draftKey 执行页面交互或数据处理：sendEvent({type:'chat', text, ...(focus().sectionId ? {sectionId:focu…。
-    sendEvent({type:'chat', text, ...(preferWebSearch ? {preferWebSearch:true} : {}), ...(focus().sectionId ? {sectionId:focus().sectionId} : {})}, fromComposer ? {key:draftKey(), text:input.value} : null);
+    const mentioned = mentionedSources.map(s => s.id);
+    mentionedSources = []; renderMentionChips();
+    sendEvent({type:'chat', text, ...(preferWebSearch ? {preferWebSearch:true} : {}), ...(mentioned.length ? {mentionedSources:mentioned} : {}), ...(focus().sectionId ? {sectionId:focus().sectionId} : {})}, fromComposer ? {key:draftKey(), text:input.value} : null);
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 定义函数 requestTeaching，封装可复用的前端行为。
@@ -1246,7 +1248,55 @@
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 为页面事件绑定处理逻辑：input.addEventListener('input', () => { saveDraft(); resizeInput(); });。
-  input.addEventListener('input', () => { saveDraft(); resizeInput(); });
+  let mentionedSources = [], libraryCatalogCache = null;
+  const composerParent = input.parentElement;
+  composerParent?.classList.add('classroom-mention-wrap');
+  const mentionMenu = element('div', '', 'classroom-mention-menu');
+  mentionMenu.id = 'classroom-mention-menu'; mentionMenu.hidden = true;
+  const mentionChips = element('div', '', 'classroom-mention-chips');
+  mentionChips.id = 'classroom-mention-chips'; mentionChips.hidden = true;
+  composerParent?.append(mentionMenu);
+  $('lesson-chat')?.before(mentionChips);
+  function renderMentionChips() {
+    mentionChips.replaceChildren();
+    mentionChips.hidden = !mentionedSources.length;
+    for (const src of mentionedSources) {
+      const chip = element('span', `@${src.title}`, 'classroom-mention-chip');
+      const rm = element('button', '×'); rm.type = 'button'; rm.setAttribute('aria-label', `移除引用 ${src.title}`);
+      rm.onclick = () => { mentionedSources = mentionedSources.filter(x => x.id !== src.id); renderMentionChips(); };
+      chip.append(rm);
+      mentionChips.append(chip);
+    }
+  }
+  async function updateClassroomMentions() {
+    const pos = input.selectionStart ?? input.value.length;
+    const match = input.value.slice(0, pos).match(/@([^\s@]{0,24})$/);
+    if (!match) { mentionMenu.hidden = true; return; }
+    if (!libraryCatalogCache) {
+      try {
+        const res = await api.request('/api/my-ai/library' + (lesson?.courseId ? '?courseId=' + encodeURIComponent(lesson.courseId) : ''));
+        libraryCatalogCache = (res.items && res.items.length ? res.items : res.sources) || [];
+      } catch (_) { libraryCatalogCache = []; }
+    }
+    const q = match[1].toLowerCase();
+    const list = (libraryCatalogCache || []).filter(s => !q || String(s.title || '').toLowerCase().includes(q) || String(s.folder || '').toLowerCase().includes(q)).slice(0, 6);
+    mentionMenu.replaceChildren();
+    if (!list.length) { mentionMenu.hidden = true; return; }
+    for (const src of list) {
+      const item = element('button', '', 'classroom-mention-item'); item.type = 'button';
+      item.append(element('span', src.title || '资料'), element('small', src.folder || '未分组'));
+      item.onclick = () => {
+        const before = input.value.slice(0, pos).replace(/@([^\s@]{0,24})$/, `@${src.title} `);
+        input.value = before + input.value.slice(pos);
+        if (!mentionedSources.some(x => x.id === src.id) && mentionedSources.length < 4)
+          mentionedSources.push({id: src.id, title: src.title || '资料', folder: src.folder || '未分组'});
+        renderMentionChips(); mentionMenu.hidden = true; input.focus(); saveDraft(); resizeInput();
+      };
+      mentionMenu.append(item);
+    }
+    mentionMenu.hidden = false;
+  }
+  input.addEventListener('input', () => { saveDraft(); resizeInput(); updateClassroomMentions(); });
   // 【逐行批注】 为页面事件绑定处理逻辑：input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shi…。
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !busy && !sending) { event.preventDefault(); sendTeaching(input.value, true); } });
   // 【逐行批注】 计算右侧结果并更新 $('lesson-chat').onsubmit，改变页面或请求状态。

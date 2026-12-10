@@ -1,5 +1,6 @@
 // 【逐行批注】 引入头文件 "deep_course.hpp"，为后续实现提供类型或接口声明。
 #include "deep_course.hpp"
+#include "classroom_stage.hpp"
 #include "generated_interaction_recovery.hpp"
 #include "interactive_capabilities.hpp"
 #include "interactive_sets.hpp"
@@ -144,8 +145,34 @@ void validateTarget(const Json& lesson, const Json& task) {
         throw std::invalid_argument("旧任务不能覆盖当前课时素材");
 // 【逐行批注】 结束当前代码块。
 }
+std::string lessonHistoryId(const std::string& lessonId) { return "agent-lesson-history:" + lessonId; }
+Json loadLessonHistory(Database& db, const AgentAccess& access, const std::string& lessonId) {
+    const auto row = db.getClassroomActivity(lessonHistoryId(lessonId));
+    if (!row || row->kind != "agent-lesson-history") return Json::array();
+    const auto doc = parsed(row->payload);
+    if (doc.value("scopeId", "") != access.scopeId) return Json::array();
+    const auto entries = doc.value("entries", Json::array());
+    return entries.is_array() ? entries : Json::array();
+}
+void saveLessonHistory(Database& connection, const Json& lesson, const Json& entries) {
+    Json doc = {{"scopeId", lesson.at("scopeId")}, {"courseId", lesson.at("courseId")},
+                {"lessonId", lesson.at("id")}, {"entries", entries}};
+    if (!connection.upsert(ClassroomActivity{lessonHistoryId(lesson.at("id")), lesson.at("courseId"),
+        "agent-lesson-history", doc.dump(), libraryNow(), 0, 0}))
+        throw std::runtime_error("课时撤销历史保存失败");
+}
+void pushLessonHistoryEntry(Database& connection, const AgentAccess& access, const Json& beforeLesson,
+                            const std::string& label) {
+    const auto prevContent = beforeLesson.value("deepContent", Json::object());
+    if (!prevContent.is_object() || prevContent.empty()) return;
+    auto entries = loadLessonHistory(connection, access, beforeLesson.at("id"));
+    entries.push_back({{"label", label}, {"savedAt", libraryNow()},
+                       {"version", prevContent.value("version", 1)}, {"deepContent", prevContent}});
+    while (entries.size() > 10) entries.erase(entries.begin());
+    saveLessonHistory(connection, beforeLesson, entries);
+}
 // 【逐行批注】 定义函数 updateLesson，执行该函数声明的职责。
-PreparedAgentTool updateLesson(Database& db, const Json& task, Json lesson, Json result) {
+PreparedAgentTool updateLesson(Database& db, const Json& task, Json lesson, Json result, const std::string& historyLabel = {}) {
     // 【逐行批注】 计算右侧结果并写入 auto access，更新当前运行状态。
     const auto access = accessFor(task); const auto id = lesson.at("id").get<std::string>();
     // 【逐行批注】 计算右侧结果并写入 auto before，更新当前运行状态。
@@ -153,9 +180,10 @@ PreparedAgentTool updateLesson(Database& db, const Json& task, Json lesson, Json
     // 【逐行批注】 计算右侧结果并写入 lesson["updatedAt"]，更新当前运行状态。
     lesson["updatedAt"] = libraryNow(); lesson["version"] = before.value("version", 1) + 1;
     // 【逐行批注】 结束当前函数并返回结果：return {std::move(result), [access, id, before, lesson](Database& con…。
-    return {std::move(result), [access, id, before, lesson](Database& connection) {
+    return {std::move(result), [access, id, before, lesson, historyLabel](Database& connection) {
         // 【逐行批注】 判断条件 (savedLesson(connection, access, id) != before) throw std::inval…，成立时执行对应分支。
         if (savedLesson(connection, access, id) != before) throw std::invalid_argument("课时已经更新，请重新读取后重试");
+        if (!historyLabel.empty()) pushLessonHistoryEntry(connection, access, before, historyLabel);
         // 【逐行批注】 判断条件 (!connection.upsert(ClassroomActivity{id, lesson.at("courseId"),…，成立时执行对应分支。
         if (!connection.upsert(ClassroomActivity{id, lesson.at("courseId"), "agent-lesson", lesson.dump(), libraryNow(), 0, 0}))
             // 【逐行批注】 检测到错误情形时抛出异常：throw std::runtime_error("教学素材保存失败");。
@@ -865,6 +893,34 @@ Json normalizeDeepContent(const Json& input) {
     for (const auto* kind : {"lecture", "slides"}) for (const auto& block : result[kind]) for (const auto& id : block.at("mediaIds"))
         // 【逐行批注】 判断条件 (!mediaNames.count(id.get<std::string>())) throw std::invalid_ar…，成立时执行对应分支。
         if (!mediaNames.count(id.get<std::string>())) throw std::invalid_argument("课件引用了不存在的素材标识");
+    if (input.contains("whiteboard") && !input.at("whiteboard").is_null())
+        result["whiteboard"] = checkedWhiteboard(input.at("whiteboard"));
+    if (input.contains("pbl") && !input.at("pbl").is_null())
+        result["pbl"] = checkedPblConfig(input.at("pbl"));
+    if (input.contains("stage") && !input.at("stage").is_null()) {
+        const auto& s = input.at("stage");
+        if (!s.is_object()) throw std::invalid_argument("舞台配置须为对象");
+        Json cleanStage = Json::object();
+        const auto mode = stageOptionalText(s, "classroomMode", 24);
+        if (!mode.empty()) {
+            if (mode != "solo" && mode != "multi_agent")
+                throw std::invalid_argument("课堂模式只能为 solo 或 multi_agent");
+            cleanStage["classroomMode"] = mode;
+        }
+        if (s.contains("latestActions") && !s.at("latestActions").is_null())
+            cleanStage["latestActions"] = checkedStageActions(s.at("latestActions"));
+        if (s.contains("latestDialogue") && !s.at("latestDialogue").is_null())
+            cleanStage["latestDialogue"] = checkedDialogueTurns(s.at("latestDialogue"));
+        if (s.contains("cast") && !s.at("cast").is_null())
+            cleanStage["cast"] = checkedClassroomCast(s.at("cast"));
+        const auto castOrigin = stageOptionalText(s, "castOrigin", 24);
+        if (!castOrigin.empty()) {
+            if (castOrigin != "ai" && castOrigin != "random")
+                throw std::invalid_argument("castOrigin 必须为 ai 或 random");
+            cleanStage["castOrigin"] = castOrigin;
+        }
+        result["stage"] = std::move(cleanStage);
+    }
     // 【逐行批注】 结束当前函数并返回结果：return result;。
     return result;
 // 【逐行批注】 结束当前代码块。
@@ -993,6 +1049,40 @@ Json deepCourseView(Database& db, const AgentAccess& access, const Json& scope) 
         result["readingPosition"] = readingPosition(db, access, lesson, result.at("content"));
         result["componentRecovery"] = submittedComponentRecovery(db, access, lesson);
         result["componentDrafts"] = componentDrafts(db, access, lesson);
+        const auto historyEntries = loadLessonHistory(db, access, lesson.at("id"));
+        Json historySummary = Json::array();
+        for (const auto& entry : historyEntries) {
+            historySummary.push_back({
+                {"label", entry.value("label", "")},
+                {"savedAt", entry.value("savedAt", "")},
+                {"version", entry.value("version", 1)}
+            });
+        }
+        result["undoHistory"] = {
+            {"count", historyEntries.size()},
+            {"latestLabel", historyEntries.empty() ? std::string() : historyEntries.back().value("label", "")},
+            {"entries", std::move(historySummary)}
+        };
+        const auto timeline = result["lesson"].value("timeline", Json::array());
+        const auto cutoff = lesson.value("handoffCutoffAt", std::string());
+        size_t activeCount = 0, totalMsgs = 0;
+        if (timeline.is_array()) {
+            for (const auto& m : timeline) {
+                if (!m.is_object() || m.value("type", "") != "message") continue;
+                ++totalMsgs;
+                if (cutoff.empty() || m.value("at", std::string()) > cutoff) ++activeCount;
+            }
+        }
+        const size_t estimatedBytes = result["lesson"].dump().size() + lesson.value("deepContent", Json::object()).dump().size();
+        result["contextHealth"] = {
+            {"messageCount", activeCount},
+            {"totalMessages", totalMsgs},
+            {"estimatedBytes", estimatedBytes},
+            {"nearLimit", activeCount >= 16 || estimatedBytes >= 48000},
+            {"handoffCount", lesson.value("handoffCount", 0)},
+            {"handoffSummary", lesson.value("handoffSummary", std::string())},
+            {"handoffCutoffAt", cutoff}
+        };
     }
     // 页面在任务刚提交、尚未创建课时时也能按课程/知识点重新找到真实任务。
     // 【逐行批注】 计算右侧结果并写入 result["activeTask"]，更新当前运行状态。
@@ -1009,7 +1099,7 @@ Json deepCourseSaveReadingPosition(Database& db, const AgentAccess& access, cons
     if (!patch.is_object() || patch.empty() || !body.at("contentVersion").is_number_integer())
         throw std::invalid_argument("阅读位置格式无效");
     for (const auto& [field, value] : patch.items()) {
-        if (field == "view" && (value == "lecture" || value == "slides")) continue;
+        if (field == "view" && (value == "lecture" || value == "slides" || value == "whiteboard" || value == "pbl")) continue;
         if (field == "lectureStep" && value.is_string() && !value.get_ref<const std::string&>().empty() &&
             value.get_ref<const std::string&>().size() <= 100) continue;
         const int limit = field == "slide" ? 79 : field == "lectureTop" || field == "slidesTop" ? 10000000 : -1;
@@ -1308,6 +1398,9 @@ void registerDeepCourseTools(LearningAgent& agent) {
                 for (const auto& section : lesson.at("sections")) preparedSections.push_back(section.at("id"));
             }
             bound["preparedSectionIds"] = std::move(preparedSections);
+            for (const auto* keepKey : {"whiteboard", "pbl", "stage"}) {
+                if (!bound.contains(keepKey) && previous.contains(keepKey)) bound[keepKey] = previous.at(keepKey);
+            }
             // 【逐行批注】 计算右侧结果并写入 content，更新当前运行状态。
             auto content = normalizeDeepContent(bound);
             const int version = previous.value("version", 0) + 1;
@@ -1325,7 +1418,7 @@ void registerDeepCourseTools(LearningAgent& agent) {
             // 【逐行批注】 计算右侧结果并写入 lesson["deepContent"]，更新当前运行状态。
             lesson["deepContent"] = content;
             // 【逐行批注】 结束当前函数并返回结果：return updateLesson(db, task, lesson, {{"lessonId", lesson.at("id")},…。
-            return updateLesson(db, task, lesson, {{"lessonId", lesson.at("id")}, {"contentVersion", content.at("version")}, {"lectureCount", content.at("lecture").size()}, {"slideCount", content.at("slides").size()}});
+            return updateLesson(db, task, lesson, {{"lessonId", lesson.at("id")}, {"contentVersion", content.at("version")}, {"lectureCount", content.at("lecture").size()}, {"slideCount", content.at("slides").size()}}, "更新课件讲义");
         // 【逐行批注】 执行当前声明或表达式：}});。
         }});
     // 【逐行批注】 注册可由 AI 主控调用的工具：agent.registerTool("search_lesson_images", {u8"围绕本课具体教学用途检索联网图片，复用现有双搜索和安全原文读取。参数les…。
@@ -1383,7 +1476,7 @@ void registerDeepCourseTools(LearningAgent& agent) {
             checked["version"] = version; checked["model"] = source.model; checked["generatedAt"] = libraryNow();
             lesson["deepContent"] = std::move(checked);
             return updateLesson(db, task, lesson, {{"lessonId",lesson.at("id")},{"mediaId",id},{"contentVersion",version},
-                {"evaluationStatus","ready"},{"ruleSource","ai_authored"},{"scoringEligible",false}});
+                {"evaluationStatus","ready"},{"ruleSource","ai_authored"},{"scoringEligible",false}}, "添加生成互动");
         }});
     agent.registerTool("search_lesson_images", {u8"围绕本课具体教学用途检索联网图片，复用现有双搜索和安全原文读取。参数lessonId,query,title,mediaId（稳定标识），可选refresh:true。检索、图片二进制和来源一起保存；失败只记录该素材failed，已成功的讲义与图示保持。图片内容由检索来源提供，不把logo或猜测地址当教学图。返回已保存媒体，set_deep_content可按mediaId引用。", false,
         // 【逐行批注】 执行当前声明或表达式：[](Database& db, const Json& args, const Json& task, const AIResult&) {。
@@ -1508,7 +1601,220 @@ void registerDeepCourseTools(LearningAgent& agent) {
             return prepared;
         // 【逐行批注】 执行当前声明或表达式：}});。
         }});
+    agent.registerTool("direct_classroom", {u8"调度深度课堂舞台动作、共享推导白板、多智能体发言剧本或轻量PBL任务看板。参数lessonId，可选actions:[{type:switch_view|focus_block|spotlight|laser_point|set_lab_state|whiteboard_step|speak,...}], whiteboard:{title,steps:[{stepId,kind:formula|text|arrow|box|axis|clear,...}]}, dialogueTurns:[{speakerId,speakerName,role:teacher|peer|assistant,text,callOnStudent}], pbl:{title,scenario,roleName,milestones:[{id,title,goal,status}]}, classroomMode:solo|multi_agent。用于教学引导与视觉演示，不生成评分。", false,
+        [](Database& db, const Json& args, const Json& task, const AIResult& source) {
+            auto lesson = savedLesson(db, accessFor(task), text(args, "lessonId")); validateTarget(lesson, task);
+            auto content = lesson.value("deepContent", Json::object());
+            if (content.empty()) throw std::invalid_argument("请先保存本课讲义，再调度舞台动作或白板");
+            Json actions = Json::array();
+            if (args.contains("actions") && !args.at("actions").is_null())
+                actions = checkedStageActions(args.at("actions"));
+            if (args.contains("whiteboard") && !args.at("whiteboard").is_null())
+                content["whiteboard"] = checkedWhiteboard(args.at("whiteboard"));
+            bool hasWhiteboardStep = false;
+            for (const auto& a : actions) {
+                if (a.is_object() && a.value("type", "") == "whiteboard_step") { hasWhiteboardStep = true; break; }
+            }
+            if (hasWhiteboardStep) {
+                auto wb = content.value("whiteboard", Json{{"title", "共享推导白板"}, {"steps", Json::array()}});
+                applyWhiteboardSteps(wb, actions);
+                content["whiteboard"] = checkedWhiteboard(wb);
+            }
+            if (args.contains("pbl") && !args.at("pbl").is_null())
+                content["pbl"] = checkedPblConfig(args.at("pbl"));
+            Json stage = content.value("stage", Json::object());
+            if (!stage.is_object()) stage = Json::object();
+            if (args.contains("classroomMode") && !args.at("classroomMode").is_null()) {
+                const auto mode = text(args, "classroomMode", 24);
+                if (mode != "solo" && mode != "multi_agent")
+                    throw std::invalid_argument("classroomMode 必须为 solo 或 multi_agent");
+                stage["classroomMode"] = mode;
+            }
+            if (!actions.empty()) stage["latestActions"] = actions;
+            if (args.contains("dialogueTurns") && !args.at("dialogueTurns").is_null())
+                stage["latestDialogue"] = checkedDialogueTurns(args.at("dialogueTurns"));
+            if (args.contains("cast") && !args.at("cast").is_null()) {
+                stage["cast"] = checkedClassroomCast(args.at("cast"));
+                stage["castOrigin"] = "ai";
+            }
+            if (!stage.empty()) content["stage"] = std::move(stage);
+            auto checked = normalizeDeepContent(content);
+            const int version = content.value("version", 1) + 1;
+            checked["version"] = version; checked["model"] = source.model; checked["generatedAt"] = libraryNow();
+            lesson["deepContent"] = std::move(checked);
+            const size_t wbSteps = lesson["deepContent"].contains("whiteboard")
+                ? lesson["deepContent"]["whiteboard"].value("steps", Json::array()).size() : 0;
+            return updateLesson(db, task, lesson, {
+                {"lessonId", lesson.at("id")},
+                {"contentVersion", version},
+                {"actionCount", actions.size()},
+                {"whiteboardSteps", wbSteps}
+            }, "舞台导演调度");
+        }});
 // 【逐行批注】 结束当前代码块。
+}
+
+Json deepCourseUndo(Database& db, const AgentAccess& access, const Json& body) {
+    const auto lessonId = text(body, "lessonId", 100);
+    int restoredVersion = 0;
+    std::string label, courseId;
+    size_t remaining = 0;
+    db.transaction([&] {
+        auto lesson = savedLesson(db, access, lessonId);
+        courseId = lesson.at("courseId").get<std::string>();
+        auto entries = loadLessonHistory(db, access, lessonId);
+        if (entries.empty()) throw std::invalid_argument("当前没有可撤销的课件或舞台版本");
+        const auto snap = entries.back();
+        entries.erase(entries.end() - 1);
+        remaining = entries.size();
+        label = snap.value("label", "历史版本");
+        auto restored = snap.at("deepContent");
+        restoredVersion = std::max(lesson.value("deepContent", Json::object()).value("version", 1) + 1,
+                                   snap.value("version", 1) + 1);
+        restored["version"] = restoredVersion;
+        restored["generatedAt"] = libraryNow();
+        lesson["deepContent"] = std::move(restored);
+        lesson["updatedAt"] = libraryNow();
+        lesson["version"] = lesson.value("version", 1) + 1;
+        if (!db.upsert(ClassroomActivity{lessonId, courseId, "agent-lesson", lesson.dump(), libraryNow(), 0, 0}))
+            throw std::runtime_error("撤销课时失败");
+        saveLessonHistory(db, lesson, entries);
+    });
+    return {{"ok", true}, {"lessonId", lessonId}, {"restoredVersion", restoredVersion}, {"label", label},
+            {"remainingCount", remaining},
+            {"view", deepCourseView(db, access, {{"courseId", courseId}, {"lessonId", lessonId}})}};
+}
+
+Json deepCourseContextHandoff(Database& db, const AgentAccess& access, const Json& body) {
+    const auto lessonId = text(body, "lessonId", 100);
+    std::string note;
+    if (body.contains("note") && body.at("note").is_string()) {
+        note = body.at("note").get<std::string>();
+        if (note.size() > 400) note.resize(400);
+    }
+    int handoffCount = 0;
+    std::string summary, courseId;
+    db.transaction([&] {
+        auto lesson = savedLesson(db, access, lessonId);
+        courseId = lesson.at("courseId").get<std::string>();
+        const auto view = agentLessonView(db, access, lessonId);
+        std::string textSummary = "阶段交接摘要（" + lesson.value("title", "本课") + "）：";
+        if (!note.empty()) textSummary += "学生补充重点：" + note + "；";
+        std::vector<std::string> secTitles;
+        for (const auto& s : lesson.value("sections", Json::array())) {
+            if (s.is_object() && s.value("title", "").size()) secTitles.push_back(s.at("title").get<std::string>());
+            if (secTitles.size() >= 6) break;
+        }
+        if (!secTitles.empty()) {
+            textSummary += "已学习板块：";
+            for (size_t i = 0; i < secTitles.size(); ++i) textSummary += (i ? "、" : "") + secTitles[i];
+            textSummary += "。";
+        }
+        const auto timeline = view.value("timeline", Json::array());
+        Json msgs = Json::array();
+        if (timeline.is_array()) {
+            for (const auto& item : timeline) {
+                if (item.is_object() && item.value("type", "") == "message") msgs.push_back(item);
+            }
+        }
+        if (!msgs.empty()) {
+            textSummary += "近期讨论要点：";
+            const size_t start = msgs.size() > 4 ? msgs.size() - 4 : 0;
+            for (size_t i = start; i < msgs.size(); ++i) {
+                const auto role = msgs[i].value("role", "") == "user" ? "学生" : "老师";
+                auto msgText = msgs[i].value("text", "");
+                if (msgText.size() > 140) {
+                    size_t cut = 140;
+                    while (cut && (static_cast<unsigned char>(msgText[cut]) & 0xc0) == 0x80) --cut;
+                    msgText = msgText.substr(0, cut) + "…";
+                }
+                textSummary += "[" + std::string(role) + "]" + msgText + "；";
+            }
+        }
+        if (textSummary.size() > 1500) {
+            size_t cut = 1500;
+            while (cut && (static_cast<unsigned char>(textSummary[cut]) & 0xc0) == 0x80) --cut;
+            textSummary = textSummary.substr(0, cut);
+        }
+        summary = textSummary;
+        lesson["handoffSummary"] = summary;
+        lesson["handoffCutoffAt"] = libraryNow();
+        handoffCount = lesson.value("handoffCount", 0) + 1;
+        lesson["handoffCount"] = handoffCount;
+        lesson["updatedAt"] = libraryNow();
+        lesson["version"] = lesson.value("version", 1) + 1;
+        if (!db.upsert(ClassroomActivity{lessonId, courseId, "agent-lesson", lesson.dump(), libraryNow(), 0, 0}))
+            throw std::runtime_error("保存上下文交接摘要失败");
+    });
+    return {{"ok", true}, {"lessonId", lessonId}, {"handoffCount", handoffCount}, {"handoffSummary", summary},
+            {"view", deepCourseView(db, access, {{"courseId", courseId}, {"lessonId", lessonId}})}};
+}
+
+Json deepCourseSavePblMilestone(Database& db, const AgentAccess& access, const Json& body) {
+    const auto lessonId = text(body, "lessonId", 100);
+    const auto milestoneId = text(body, "milestoneId", 80);
+    const auto status = text(body, "status", 24);
+    if (status != "todo" && status != "in_progress" && status != "done")
+        throw std::invalid_argument("PBL 里程碑状态必须为 todo、in_progress 或 done");
+    std::optional<std::string> submission;
+    if (body.contains("submission") && body.at("submission").is_string()) {
+        const auto s = body.at("submission").get<std::string>();
+        if (s.size() > 2000) throw std::invalid_argument("里程碑成果说明过长");
+        submission = s;
+    }
+    Json updatedPbl;
+    db.transaction([&] {
+        auto lesson = savedLesson(db, access, lessonId);
+        auto content = lesson.value("deepContent", Json::object());
+        if (!content.is_object() || !content.contains("pbl") || !content.at("pbl").is_object())
+            throw std::invalid_argument("当前课时尚未配置 PBL 项目看板");
+        auto pbl = content.at("pbl");
+        bool found = false;
+        for (auto& m : pbl["milestones"]) {
+            if (m.is_object() && m.value("id", "") == milestoneId) {
+                m["status"] = status;
+                if (submission) {
+                    if (submission->empty()) m.erase("submission");
+                    else m["submission"] = *submission;
+                }
+                found = true;
+                break;
+            }
+        }
+        if (!found) throw std::invalid_argument("未找到指定的 PBL 里程碑");
+        updatedPbl = checkedPblConfig(pbl);
+        lesson["deepContent"]["pbl"] = updatedPbl;
+        lesson["updatedAt"] = libraryNow();
+        lesson["version"] = lesson.value("version", 1) + 1;
+        if (!db.upsert(ClassroomActivity{lessonId, lesson.at("courseId"), "agent-lesson", lesson.dump(), libraryNow(), 0, 0}))
+            throw std::runtime_error("保存 PBL 里程碑状态失败");
+    });
+    return {{"ok", true}, {"lessonId", lessonId}, {"milestoneId", milestoneId}, {"status", status}, {"pbl", updatedPbl}};
+}
+
+Json deepCourseSaveCast(Database& db, const AgentAccess& access, const Json& body) {
+    const auto lessonId = text(body, "lessonId", 100);
+    const auto cast = checkedClassroomCast(body.at("cast"));
+    auto origin = body.value("castOrigin", std::string("random"));
+    if (origin != "ai" && origin != "random")
+        throw std::invalid_argument("castOrigin 必须为 ai 或 random");
+    Json stage;
+    db.transaction([&] {
+        auto lesson = savedLesson(db, access, lessonId);
+        if (!lesson.contains("deepContent") || !lesson.at("deepContent").is_object() || lesson.at("deepContent").empty())
+            throw std::invalid_argument("当前课时尚未生成深度课件");
+        auto s = lesson.at("deepContent").value("stage", Json::object());
+        if (!s.is_object()) s = Json::object();
+        s["cast"] = cast;
+        s["castOrigin"] = origin;
+        lesson["deepContent"]["stage"] = s;
+        lesson["updatedAt"] = libraryNow();
+        lesson["version"] = lesson.value("version", 1) + 1;
+        stage = s;
+        if (!db.upsert(ClassroomActivity{lessonId, lesson.at("courseId"), "agent-lesson", lesson.dump(), libraryNow(), 0, 0}))
+            throw std::runtime_error("保存课堂角色阵容失败");
+    });
+    return {{"ok", true}, {"lessonId", lessonId}, {"stage", stage}};
 }
 
 // 【逐行批注】 定义函数 deepCoursePrompt，执行该函数声明的职责。
@@ -1533,14 +1839,17 @@ std::string deepCoursePrompt(Database& db, const Json& task) {
            u8"安排互动时先复用当前页合适的组件；确需新建时，读取本课实际页面并调用create_generated_interaction写入，成功保存后再请学生操作，等待观察或回答。"
            u8"讲义不泄露未作答题的私有标准，课件按教学层次组织。真实图片通过search_lesson_images检索并保存来源，失败时保留讲义和单项重试状态。"
            u8"已有内容直接复用，翻页、换视图和操作本地图示不生成评分。学生新作答仍先评价后讲解，纯答疑不评分。只重试素材时保留其余已保存内容。"
-           u8"联网资料与全局记忆：每次备课与课堂教学中，若 savedLibrary.webSearch.available 为 true，可主动调用 search_resources 与 read_resource 上网查阅权威资料，并在 append_section、set_deep_content 或教学回复中附上真实 citations（不可虚构来源）。同时结合 personalCenter.profile 与 personalCenter.memories（全局学生记忆）个性化教学，遇到学生表达稳定背景、长期目标、学习习惯或偏好时主动调用 remember_preference（默认 scope:\"global\"）记住学生。";
+           u8"联网资料与全局记忆：每次备课与课堂教学中，若 savedLibrary.webSearch.available 为 true，可主动调用 search_resources 与 read_resource 上网查阅权威资料，并在 append_section、set_deep_content 或教学回复中附上真实 citations（不可虚构来源）。同时结合 personalCenter.profile 与 personalCenter.memories（全局学生记忆）个性化教学，遇到学生表达稳定背景、长期目标、学习习惯或偏好时主动调用 remember_preference（默认 scope:\"global\"）记住学生。"
+           u8"舞台导演、共享白板、多智能体与扩展实验：可调用 direct_classroom 工具或在回答根 JSON 中附加 stageActions（如 switch_view、focus_block、spotlight、laser_point、set_lab_state、whiteboard_step、speak）联动切换视图、聚光突出重点或分步绘制共享推导白板；"
+           u8"多智能体模式（classroomMode:multi_agent）时可返回 dialogueTurns:[{speakerId,speakerName,role:teacher|peer|assistant,text,callOnStudent}]；"
+           u8"扩展互动实验新增 mindmap_lab、quiz_game_lab、code_lab、scene3d_lab，且可在 set_deep_content 或 direct_classroom 中附带可选 pbl 项目制学习看板。";
 // 【逐行批注】 结束当前代码块。
 }
 
 // 【逐行批注】 定义函数 renderDeepCoursePage，执行该函数声明的职责。
 std::string renderDeepCoursePage() {
     // 【逐行批注】 结束当前函数并返回结果：return R"HTML(<!doctype html><html lang="zh-CN"><head><meta charset="…。
-    return R"HTML(<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f7fc"><title>深度课堂 · 钢一定制AI</title><link rel="icon" href="/school-logo.png"><link rel="stylesheet" href="/vendor/katex/katex.min.css"><link rel="stylesheet" href="/deep-course.css"><link rel="stylesheet" href="/interactive-elements.css"><link rel="stylesheet" href="/agent-trace.css"><link rel="stylesheet" href="/clarity.css"><link rel="stylesheet" href="/workspace.css"><script src="/workspace.js"></script><script>try{if(sessionStorage.getItem('gy-classroom-fullscreen')==='1')document.documentElement.classList.add('gy-classroom-fullscreen')}catch(_){}</script><script defer src="/vendor/katex/katex.min.js"></script><script defer src="/chat-render.js"></script><script defer src="/learning-agent.js"></script><script defer src="/agent-trace.js"></script><script defer src="/agent-shell.js"></script><script defer src="/clarity.js"></script><link rel="stylesheet" href="/vendor/jsxgraph/jsxgraph.css"><script defer src="/vendor/jsxgraph/jsxgraphcore.js"></script><script defer src="/interactive-subjects.js"></script><script defer src="/interactive-vectors.js"></script><script defer src="/interactive-equations.js"></script><script defer src="/interactive-statistics.js"></script><script defer src="/interactive-geometry.js"></script><script defer src="/interactive-waves.js"></script><script defer src="/periodic-elements-data.js"></script><script defer src="/interactive-elements.js"></script><script defer src="/lewis-molecules-data.js"></script><script defer src="/interactive-lewis.js"></script><script defer src="/geography-coastline-data.js"></script><script defer src="/interactive-map.js"></script><script defer src="/circulation-data.js"></script><script defer src="/interactive-circulation.js"></script><script defer src="/cloze-example-data.js"></script><script defer src="/interactive-cloze.js"></script><script defer src="/interactive-forces.js"></script><script defer src="/interactive-energy.js"></script><script defer src="/interactive-ecology.js"></script><link rel="stylesheet" href="/generated-interaction.css"><script defer src="/generated-interaction.js"></script><script defer src="/interactive-labs.js"></script><script defer src="/interactive-learning.js"></script><script defer src="/deep-course.js"></script></head><body class="clarity-app"><header class="site-header dark-header"><div class="dark-nav-shell"><a class="dark-brand" href="/"><img class="dark-brand-mark" src="/school-logo.png" alt="柳州市钢一中学校徽"><span>钢一<b>定制AI</b></span></a><nav class="dark-nav-links" aria-label="主导航"><a class="dark-nav-link" href="/">首页</a><a class="dark-nav-link" href="/my-courses">我的课程</a><a class="dark-nav-link is-active" href="/current-course" aria-current="page">当前课程</a><a class="dark-nav-link" href="/ask">AI 导师</a><a class="dark-nav-link" href="/my-ai">我的AI</a></nav><a class="dark-nav-cta" href="/my-ai/reports">我的画像</a><details class="dark-mobile-nav"><summary aria-label="打开主导航">菜单</summary><nav aria-label="窄屏主导航"><a href="/">首页</a><a href="/my-courses">我的课程</a><a href="/current-course">当前课程</a><a href="/ask">AI 导师</a><a href="/my-ai">我的AI</a></nav></details></div></header><main id="deep-course-app" aria-label="深度课堂"><p role="status">正在读取已保存的课堂…</p></main></body></html>)HTML";
+    return R"HTML(<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f7fc"><title>深度课堂 · 钢一定制AI</title><link rel="icon" href="/school-logo.png"><link rel="stylesheet" href="/vendor/katex/katex.min.css"><link rel="stylesheet" href="/deep-course.css"><link rel="stylesheet" href="/interactive-elements.css"><link rel="stylesheet" href="/agent-trace.css"><link rel="stylesheet" href="/clarity.css"><link rel="stylesheet" href="/workspace.css"><script src="/workspace.js"></script><script>try{if(sessionStorage.getItem('gy-classroom-fullscreen')==='1')document.documentElement.classList.add('gy-classroom-fullscreen')}catch(_){}</script><script defer src="/vendor/katex/katex.min.js"></script><script defer src="/chat-render.js"></script><script defer src="/learning-agent.js"></script><script defer src="/agent-trace.js"></script><script defer src="/agent-shell.js"></script><script defer src="/clarity.js"></script><link rel="stylesheet" href="/vendor/jsxgraph/jsxgraph.css"><script defer src="/vendor/jsxgraph/jsxgraphcore.js"></script><script defer src="/interactive-subjects.js"></script><script defer src="/interactive-vectors.js"></script><script defer src="/interactive-equations.js"></script><script defer src="/interactive-statistics.js"></script><script defer src="/interactive-geometry.js"></script><script defer src="/interactive-waves.js"></script><script defer src="/periodic-elements-data.js"></script><script defer src="/interactive-elements.js"></script><script defer src="/lewis-molecules-data.js"></script><script defer src="/interactive-lewis.js"></script><script defer src="/geography-coastline-data.js"></script><script defer src="/interactive-map.js"></script><script defer src="/circulation-data.js"></script><script defer src="/interactive-circulation.js"></script><script defer src="/cloze-example-data.js"></script><script defer src="/interactive-cloze.js"></script><script defer src="/interactive-forces.js"></script><script defer src="/interactive-energy.js"></script><script defer src="/interactive-ecology.js"></script><link rel="stylesheet" href="/generated-interaction.css"><link rel="stylesheet" href="/interactive-openmaic.css"><link rel="stylesheet" href="/classroom-stage.css"><script defer src="/generated-interaction.js"></script><script defer src="/interactive-openmaic.js"></script><script defer src="/interactive-labs.js"></script><script defer src="/interactive-learning.js"></script><script defer src="/classroom-stage.js"></script><script defer src="/deep-course.js"></script></head><body class="clarity-app"><header class="site-header dark-header"><div class="dark-nav-shell"><a class="dark-brand" href="/"><img class="dark-brand-mark" src="/school-logo.png" alt="柳州市钢一中学校徽"><span>钢一<b>定制AI</b></span></a><nav class="dark-nav-links" aria-label="主导航"><a class="dark-nav-link" href="/">首页</a><a class="dark-nav-link" href="/my-courses">我的课程</a><a class="dark-nav-link is-active" href="/current-course" aria-current="page">当前课程</a><a class="dark-nav-link" href="/ask">AI 导师</a><a class="dark-nav-link" href="/my-ai">我的AI</a></nav><a class="dark-nav-cta" href="/my-ai/reports">我的画像</a><details class="dark-mobile-nav"><summary aria-label="打开主导航">菜单</summary><nav aria-label="窄屏主导航"><a href="/">首页</a><a href="/my-courses">我的课程</a><a href="/current-course">当前课程</a><a href="/ask">AI 导师</a><a href="/my-ai">我的AI</a></nav></details></div></header><main id="deep-course-app" aria-label="深度课堂"><p role="status">正在读取已保存的课堂…</p></main></body></html>)HTML";
 // 【逐行批注】 结束当前代码块。
 }
 // 【逐行批注】 结束当前代码块。

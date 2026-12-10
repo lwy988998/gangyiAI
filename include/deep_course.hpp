@@ -15,6 +15,10 @@ bool deepCourseEnabled(Database& db, const std::string& courseId);
 // 【逐行批注】 声明对象 deepCourseView，并通过构造函数初始化其状态。
 AgentJson deepCourseView(Database& db, const AgentAccess& access, const AgentJson& scope);
 AgentJson deepCourseSaveReadingPosition(Database& db, const AgentAccess& access, const AgentJson& body);
+AgentJson deepCourseUndo(Database& db, const AgentAccess& access, const AgentJson& body);
+AgentJson deepCourseContextHandoff(Database& db, const AgentAccess& access, const AgentJson& body);
+AgentJson deepCourseSavePblMilestone(Database& db, const AgentAccess& access, const AgentJson& body);
+AgentJson deepCourseSaveCast(Database& db, const AgentAccess& access, const AgentJson& body);
 struct ComponentDraftTiming {
     using Clock = std::chrono::steady_clock;
     std::optional<Clock::time_point> waitBegan;

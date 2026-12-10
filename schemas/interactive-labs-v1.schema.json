@@ -1715,6 +1715,55 @@
           }
         }
       ]
+    },
+    {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {"const": "mindmap_lab"},
+        "schemaVersion": {"const": 1},
+        "topic": {"type": "string", "minLength": 1, "maxLength": 200},
+        "focusNodeId": {"type": "string", "minLength": 1, "maxLength": 80},
+        "root": {"type": "object"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {"const": "quiz_game_lab"},
+        "schemaVersion": {"const": 1},
+        "mode": {"enum": ["match", "order", "classify"]},
+        "prompt": {"type": "string", "minLength": 1, "maxLength": 400},
+        "categories": {"type": "array", "minItems": 2, "maxItems": 6, "items": {"type": "string"}},
+        "items": {"type": "array", "minItems": 2, "maxItems": 16}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {"const": "code_lab"},
+        "schemaVersion": {"const": 1},
+        "language": {"const": "javascript"},
+        "starterCode": {"type": "string", "maxLength": 4000},
+        "hint": {"type": "string", "maxLength": 600},
+        "tests": {"type": "array", "maxItems": 8}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {"const": "scene3d_lab"},
+        "schemaVersion": {"const": 1},
+        "preset": {"enum": ["cube", "pyramid", "prism", "tetrahedron", "water_mol", "methane_mol", "custom"]},
+        "yaw": {"type": "number", "minimum": -180, "maximum": 180},
+        "pitch": {"type": "number", "minimum": -89, "maximum": 89},
+        "zoom": {"type": "number", "minimum": 0.4, "maximum": 3.0},
+        "showAxes": {"type": "boolean"},
+        "highlightIds": {"type": "array", "maxItems": 16, "items": {"type": "string"}}
+      }
     }
   ]
 }

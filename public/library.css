@@ -57,3 +57,13 @@
 .classroom-web-toggle[aria-pressed=true]{color:var(--gy-accent,#3d61ce);border-color:#879fe6;background:#e8efff;font-weight:600}
 .ma-memory-badges{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
 .ma-memory-badge{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--gy-surface-alt,#eef3fc);border:1px solid var(--gy-border,#dfe6ef);color:var(--gy-text,#21324b);font-size:12px}
+.library-folder-tag{font-size:12px;color:#b9c9e5;background:#263244;border:1px solid #3c4d66;padding:2px 8px;border-radius:999px;display:inline-block;margin-right:6px}
+.library-folder-btn{font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid #444;background:#23262c;color:#ddd;cursor:pointer}
+.classroom-mention-wrap{position:relative}
+.classroom-mention-menu{position:absolute;bottom:calc(100% + 4px);left:0;right:0;max-height:200px;overflow:auto;background:var(--gy-surface,#fff);border:1px solid var(--gy-border,#dfe6ef);border-radius:8px;box-shadow:0 8px 20px rgba(15,23,42,.12);z-index:30;padding:4px;display:grid;gap:2px}
+.classroom-mention-menu[hidden]{display:none}
+.classroom-mention-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border:0;background:transparent;border-radius:6px;text-align:left;font:inherit;font-size:12.5px;color:var(--gy-text,#21324b);cursor:pointer}
+.classroom-mention-item:hover,.classroom-mention-item:focus-visible{background:var(--gy-surface-alt,#eef3fc)}
+.classroom-mention-chips{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0}
+.classroom-mention-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#e8efff;color:#1e40af;font-size:11.5px}
+.classroom-mention-chip button{border:0;background:transparent;color:inherit;cursor:pointer;font-weight:700;padding:0 2px}

@@ -2807,6 +2807,70 @@ int main() {
             return crow::response(503, "暂时无法保存阅读位置");
         }
     });
+    CROW_ROUTE(app, "/api/deep-course/undo").methods(crow::HTTPMethod::POST)([databasePath = config.database_path](const crow::request& req) {
+        if (req.body.size() > 2048) return crow::response(413);
+        try {
+            gangyi::Database connection; connection.open(databasePath);
+            const auto body = nlohmann::json::parse(req.body);
+            crow::response response(gangyi::deepCourseUndo(connection, localAgentAccess(connection), body).dump());
+            response.set_header("Content-Type", "application/json; charset=utf-8");
+            return response;
+        } catch (const nlohmann::json::exception&) {
+            return crow::response(400, nlohmann::json{{"error", "撤销请求格式无效"}}.dump());
+        } catch (const std::invalid_argument& error) {
+            return crow::response(409, nlohmann::json{{"error", error.what()}}.dump());
+        } catch (const std::exception&) {
+            return crow::response(503, nlohmann::json{{"error", "暂时无法撤销课件版本"}}.dump());
+        }
+    });
+    CROW_ROUTE(app, "/api/deep-course/handoff").methods(crow::HTTPMethod::POST)([databasePath = config.database_path](const crow::request& req) {
+        if (req.body.size() > 4096) return crow::response(413);
+        try {
+            gangyi::Database connection; connection.open(databasePath);
+            const auto body = nlohmann::json::parse(req.body);
+            crow::response response(gangyi::deepCourseContextHandoff(connection, localAgentAccess(connection), body).dump());
+            response.set_header("Content-Type", "application/json; charset=utf-8");
+            return response;
+        } catch (const nlohmann::json::exception&) {
+            return crow::response(400, nlohmann::json{{"error", "交接请求格式无效"}}.dump());
+        } catch (const std::invalid_argument& error) {
+            return crow::response(409, nlohmann::json{{"error", error.what()}}.dump());
+        } catch (const std::exception&) {
+            return crow::response(503, nlohmann::json{{"error", "暂时无法保存上下文交接摘要"}}.dump());
+        }
+    });
+    CROW_ROUTE(app, "/api/deep-course/pbl-milestone").methods(crow::HTTPMethod::POST)([databasePath = config.database_path](const crow::request& req) {
+        if (req.body.size() > 8192) return crow::response(413);
+        try {
+            gangyi::Database connection; connection.open(databasePath);
+            const auto body = nlohmann::json::parse(req.body);
+            crow::response response(gangyi::deepCourseSavePblMilestone(connection, localAgentAccess(connection), body).dump());
+            response.set_header("Content-Type", "application/json; charset=utf-8");
+            return response;
+        } catch (const nlohmann::json::exception&) {
+            return crow::response(400, nlohmann::json{{"error", "PBL 里程碑请求格式无效"}}.dump());
+        } catch (const std::invalid_argument& error) {
+            return crow::response(409, nlohmann::json{{"error", error.what()}}.dump());
+        } catch (const std::exception&) {
+            return crow::response(503, nlohmann::json{{"error", "暂时无法保存 PBL 里程碑"}}.dump());
+        }
+    });
+    CROW_ROUTE(app, "/api/deep-course/cast").methods(crow::HTTPMethod::POST)([databasePath = config.database_path](const crow::request& req) {
+        if (req.body.size() > 8192) return crow::response(413);
+        try {
+            gangyi::Database connection; connection.open(databasePath);
+            const auto body = nlohmann::json::parse(req.body);
+            crow::response response(gangyi::deepCourseSaveCast(connection, localAgentAccess(connection), body).dump());
+            response.set_header("Content-Type", "application/json; charset=utf-8");
+            return response;
+        } catch (const nlohmann::json::exception&) {
+            return crow::response(400, nlohmann::json{{"error", "课堂角色阵容请求格式无效"}}.dump());
+        } catch (const std::invalid_argument& error) {
+            return crow::response(409, nlohmann::json{{"error", error.what()}}.dump());
+        } catch (const std::exception&) {
+            return crow::response(503, nlohmann::json{{"error", "暂时无法保存课堂角色阵容"}}.dump());
+        }
+    });
     CROW_ROUTE(app, "/api/deep-course/component-draft").methods(crow::HTTPMethod::POST)([databasePath = config.database_path](const crow::request& req) {
         if (req.body.size() > 160000) return crow::response(413, nlohmann::json{{"error", "组件草稿过大"}}.dump());
         using Clock = gangyi::ComponentDraftTiming::Clock;

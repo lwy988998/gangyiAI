@@ -28,7 +28,13 @@
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 声明前端变量 saved，保存本行计算出的数据或对象。
+  const MODE_STORAGE_KEY = 'gy-deep-classroom-mode';
   let saved = null, lesson = null, currentView = 'lecture', currentSlide = 0, busy = false, sending = false, courseWebPreferred = false;
+  let classroomMode = (() => { try { return localStorage.getItem(MODE_STORAGE_KEY) === 'solo' ? 'solo' : 'multi_agent'; } catch (_) { return 'multi_agent'; } })();
+  let mentionedSources = [], dcLibraryCatalogCache = null;
+  let localCast = null, castOrigin = 'random', targetSpeaker = null, castWelcomeNote = '', sequencePlaying = false, dismissedCallOnKey = '';
+  let seenStageLessonId = '', seenStageKeys = new Set(), seenStageContentVersion = 0;
+  let seenDialogueLessonId = '', seenDialogueKeys = new Set();
   // 【逐行批注】 声明前端变量 watchingTask，保存本行计算出的数据或对象。
   let watchingTask = '', stopWatching = null, refreshPromise = null, refreshAgain = false, activeEpoch = 0;
   // 【逐行批注】 声明前端变量 taskMessage，保存本行计算出的数据或对象。
@@ -280,8 +286,9 @@
       // 恢复已保存的阅读位置时，避免历史回复触发自动滚动。
       focusedTeachingTask = lesson.teachingTaskId || '';
     }
+    const savedView = remote.view ?? restore('view');
     const values = {
-      view: (remote.view ?? restore('view')) === 'slides' ? 'slides' : 'lecture',
+      view: ['lecture', 'slides', 'whiteboard', 'pbl'].includes(savedView) ? savedView : 'lecture',
       slide: Math.max(0, Math.trunc(finite(remote.slide ?? restore('slide')))),
       lectureStep: remote.lectureStep ?? restore('lecture-step'),
       lectureTop: Math.max(0, finite(remote.lectureTop ?? localLectureTop)),
@@ -918,11 +925,12 @@
     // 【逐行批注】 声明前端变量 fullscreenTabs，保存本行计算出的数据或对象。
     const fullscreenTabs = element('nav', '', 'dc-fullscreen-tabs'); fullscreenTabs.setAttribute('role', 'tablist'); fullscreenTabs.setAttribute('aria-label', '全屏教学内容视图');
     // 【逐行批注】 按循环规则遍历或重复处理：for (const [view, text, name] of [['lecture','讲义','book'], ['slides','课件',…。
-    for (const [view, text, name] of [['lecture','讲义','book'], ['slides','课件','slides']]) {
+    for (const [view, text, name] of [['lecture','讲义','book'], ['slides','课件','slides'], ['whiteboard','白板','book'], ['pbl','项目','book']]) {
       // 【逐行批注】 声明前端变量 tab，保存本行计算出的数据或对象。
       const tab = button(text, `view:${view}`, false, name); tab.className = 'dc-fs-tab'; tab.dataset.viewMode = view;
       // 【逐行批注】 计算右侧结果并更新 tab.id，改变页面或请求状态。
       tab.id = `dc-fs-tab-${view}`; tab.setAttribute('role', 'tab'); tab.setAttribute('aria-controls', 'dc-reading');
+      if (view === 'pbl') tab.hidden = true;
       // 【逐行批注】 调用 String 执行页面交互或数据处理：tab.setAttribute('aria-selected', String(view === currentView)); full…。
       tab.setAttribute('aria-selected', String(view === currentView)); fullscreenTabs.append(tab);
     // 【逐行批注】 结束当前前端代码块。
@@ -950,11 +958,12 @@
     // 【逐行批注】 声明前端变量 tabs，保存本行计算出的数据或对象。
     const tabs = element('nav', '', 'dc-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '教学内容视图');
     // 【逐行批注】 按循环规则遍历或重复处理：for (const [view, text, name] of [['lecture','讲义','book'], ['slides','课件',…。
-    for (const [view, text, name] of [['lecture','讲义','book'], ['slides','课件','slides']]) {
+    for (const [view, text, name] of [['lecture','讲义','book'], ['slides','课件','slides'], ['whiteboard','白板','book'], ['pbl','项目','book']]) {
       // 【逐行批注】 声明前端变量 tab，保存本行计算出的数据或对象。
       const tab = button(text, `view:${view}`, false, name); tab.className = 'dc-tab'; tab.id = `dc-tab-${view}`;
       // 【逐行批注】 计算右侧结果并更新 tab.dataset.viewMode，改变页面或请求状态。
       tab.dataset.viewMode = view;
+      if (view === 'pbl') tab.hidden = true;
       // 【逐行批注】 调用 String 执行页面交互或数据处理：tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', St…。
       tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(view === currentView)); tab.setAttribute('aria-controls', 'dc-reading'); tab.tabIndex = view === currentView ? 0 : -1; tabs.append(tab);
     // 【逐行批注】 结束当前前端代码块。
@@ -1028,16 +1037,97 @@
     // 【逐行批注】 声明前端变量 courseReplyInput，保存本行计算出的数据或对象。
     const courseReplyInput = element('textarea'); courseReplyInput.id = 'dc-course-reply-input'; courseReplyInput.rows = 1;
     // 【逐行批注】 计算右侧结果并更新 courseReplyInput.placeholder，改变页面或请求状态。
-    courseReplyInput.placeholder = '回复 AI 导师，或输入你的想法'; courseReplyInput.setAttribute('aria-describedby', 'dc-course-reply-hint');
+    courseReplyInput.placeholder = classroomMode === 'multi_agent'
+      ? '向主讲、同桌或助教提问，输入 @ 可点名角色或引用资料'
+      : '回复 AI 导师，输入 @ 可引用资料库文件';
+    courseReplyInput.setAttribute('aria-describedby', 'dc-course-reply-hint');
+    const dcMentionMenu = element('div', '', 'dc-mention-menu'); dcMentionMenu.id = 'dc-mention-menu'; dcMentionMenu.hidden = true;
+    const dcMentionChips = element('div', '', 'dc-mention-chips'); dcMentionChips.id = 'dc-mention-chips'; dcMentionChips.hidden = true;
+    function renderDcMentionChips() {
+      dcMentionChips.replaceChildren();
+      dcMentionChips.hidden = !mentionedSources.length;
+      for (const src of mentionedSources) {
+        const chip = element('span', `@${src.title}`, 'dc-mention-chip');
+        const rm = document.createElement('button'); rm.type = 'button'; rm.textContent = '×';
+        rm.setAttribute('aria-label', `移除引用 ${src.title}`);
+        rm.onclick = () => { mentionedSources = mentionedSources.filter(x => x.id !== src.id); renderDcMentionChips(); };
+        chip.append(rm);
+        dcMentionChips.append(chip);
+      }
+    }
+    async function updateDcMentions() {
+      const pos = courseReplyInput.selectionStart ?? courseReplyInput.value.length;
+      const match = courseReplyInput.value.slice(0, pos).match(/@([^\s@]{0,24})$/);
+      if (!match) { dcMentionMenu.hidden = true; return; }
+      const q = match[1].toLowerCase();
+      const roleHits = classroomMode === 'multi_agent'
+        ? effectiveCast().filter(m => !q || String(m.name || '').toLowerCase().includes(q) || String(m.styleTag || '').toLowerCase().includes(q) || String(m.role || '').toLowerCase().includes(q))
+        : [];
+      let catalog = items(saved?.webResearch?.sources);
+      if (!dcLibraryCatalogCache) {
+        try {
+          const cId = lesson?.courseId || saved?.course?.id || scope.courseId || '';
+          const libRes = await request('/api/my-ai/library' + (cId ? '?courseId=' + encodeURIComponent(cId) : ''));
+          dcLibraryCatalogCache = items(libRes?.items).length ? items(libRes?.items) : items(libRes?.sources);
+        } catch (_) { dcLibraryCatalogCache = []; }
+      }
+      const merged = new Map();
+      for (const s of [...catalog, ...items(dcLibraryCatalogCache)]) if (s?.id && !merged.has(s.id)) merged.set(s.id, s);
+      const sourceHits = [...merged.values()].filter(s => !q || String(s.title || '').toLowerCase().includes(q) || String(s.folder || '').toLowerCase().includes(q)).slice(0, 6);
+      dcMentionMenu.replaceChildren();
+      if (!roleHits.length && !sourceHits.length) { dcMentionMenu.hidden = true; return; }
+      if (roleHits.length) {
+        dcMentionMenu.append(element('div', '课堂角色（点击定向提问）', 'dc-mention-section-label'));
+        for (const member of roleHits) {
+          const btn = element('button', '', 'dc-mention-item'); btn.type = 'button';
+          btn.dataset.mentionType = 'role';
+          btn.dataset.speakerName = member.name || '';
+          btn.append(element('span', `@${member.name}`), element('small', member.styleTag || member.role || '角色'));
+          btn.onclick = () => {
+            const prefix = courseReplyInput.value.slice(0, pos).replace(/@([^\s@]{0,24})$/, `@${member.name} `);
+            courseReplyInput.value = prefix + courseReplyInput.value.slice(pos);
+            targetSpeaker = member;
+            renderStageCastHost();
+            renderCallOnBanner();
+            dcMentionMenu.hidden = true;
+            store('course-reply-draft', courseReplyInput.value);
+            syncCourseReplyAvailability();
+            courseReplyInput.focus();
+          };
+          dcMentionMenu.append(btn);
+        }
+      }
+      if (sourceHits.length) {
+        dcMentionMenu.append(element('div', '学习资料库', 'dc-mention-section-label'));
+        for (const src of sourceHits) {
+          const btn = element('button', '', 'dc-mention-item'); btn.type = 'button';
+          btn.dataset.mentionType = 'source';
+          btn.append(element('span', src.title || '未命名资料'), element('small', src.folder || '未分组'));
+          btn.onclick = () => {
+            const prefix = courseReplyInput.value.slice(0, pos).replace(/@([^\s@]{0,24})$/, `@${src.title} `);
+            courseReplyInput.value = prefix + courseReplyInput.value.slice(pos);
+            if (!mentionedSources.some(x => x.id === src.id) && mentionedSources.length < 4)
+              mentionedSources.push({id: src.id, title: src.title || '资料', folder: src.folder || '未分组'});
+            renderDcMentionChips();
+            dcMentionMenu.hidden = true;
+            store('course-reply-draft', courseReplyInput.value);
+            syncCourseReplyAvailability();
+            courseReplyInput.focus();
+          };
+          dcMentionMenu.append(btn);
+        }
+      }
+      dcMentionMenu.hidden = false;
+    }
     // 【逐行批注】 为页面事件绑定处理逻辑：courseReplyInput.addEventListener('input', () => { store('course-reply-draft', cours…。
-    courseReplyInput.addEventListener('input', () => { store('course-reply-draft', courseReplyInput.value); syncCourseReplyAvailability(); });
+    courseReplyInput.addEventListener('input', () => { store('course-reply-draft', courseReplyInput.value); syncCourseReplyAvailability(); updateDcMentions(); });
     // 【逐行批注】 声明前端变量 courseReplySend，保存本行计算出的数据或对象。
     const courseReplySend = button('', 'course-reply-send', true, 'send'); courseReplySend.type = 'submit'; courseReplySend.id = 'dc-course-reply-send'; courseReplySend.setAttribute('aria-label', '发送课程回答');
     const courseWeb = button('联网找资料', 'toggle-course-web', false, 'globe');
     courseWeb.id = 'dc-course-web-toggle'; courseWeb.className += ' dc-course-web-toggle';
     courseWeb.setAttribute('aria-pressed', 'false'); courseWeb.setAttribute('aria-label', '开启本轮优先联网找资料');
     // 【逐行批注】 执行当前前端表达式：courseReplyField.append(courseReplyInput); courseReply.append(courseReplyLabel, courseRep…。
-    courseReplyField.append(courseReplyInput); courseReply.append(courseReplyLabel, courseReplyField, courseWeb, courseReplySend);
+    courseReplyField.append(courseReplyInput, dcMentionMenu); courseReply.append(courseReplyLabel, courseReplyField, courseWeb, courseReplySend);
     // 【逐行批注】 声明前端变量 courseReplyHint，保存本行计算出的数据或对象。
     const courseReplyHint = element('span', '发送到当前课程 AI', 'dc-course-reply-hint'); courseReplyHint.id = 'dc-course-reply-hint';
     const knowledgeBar = element('section', '', 'dc-knowledge-bar');
@@ -1047,15 +1137,53 @@
     liveBanner.id = 'dc-live-research-banner';
     liveBanner.setAttribute('role', 'status');
     liveBanner.hidden = true;
+    const handoffBanner = element('div', '', 'dc-handoff-banner');
+    handoffBanner.id = 'dc-handoff-banner';
+    handoffBanner.hidden = true;
+    const handoffText = element('span', '', ''); handoffText.id = 'dc-handoff-text';
+    const handoffBannerBtn = button('立即交接上下文', 'handoff-context');
+    handoffBannerBtn.id = 'dc-handoff-action'; handoffBannerBtn.className += ' dc-handoff-btn';
+    handoffBanner.append(handoffText, handoffBannerBtn);
     const knowledgePills = element('div', '', 'dc-knowledge-pills');
     const webPill = element('details', '', 'dc-knowledge-pill'); webPill.id = 'dc-web-research-details';
     webPill.append(element('summary', '联网资料：检查中…'), element('div', '', 'dc-knowledge-body'));
     const memoryPill = element('details', '', 'dc-knowledge-pill'); memoryPill.id = 'dc-student-memory-details';
     memoryPill.append(element('summary', '全局记忆：读取中…'), element('div', '', 'dc-knowledge-body'));
-    knowledgePills.append(webPill, memoryPill);
-    knowledgeBar.append(liveBanner, knowledgePills);
-    // 【逐行批注】 执行当前前端表达式：reader.append(toolbar, slideToolbar, traceHost, reading, courseReply, footer);。
-    reader.append(toolbar, slideToolbar, traceHost, lectureToolbar, knowledgeBar, reading, courseReply, footer);
+    const stageActions = element('div', '', 'dc-stage-controls');
+    const ttsBtn = button('语音静音', 'toggle-tts');
+    ttsBtn.id = 'dc-tts-toggle'; ttsBtn.className += ' dc-stage-chip-toggle';
+    ttsBtn.setAttribute('aria-pressed', 'false');
+    const undoBtn = button('撤销', 'undo-lesson');
+    undoBtn.id = 'dc-undo-btn'; undoBtn.className += ' dc-undo-btn'; undoBtn.hidden = true;
+    const handoffBtn = button('交接摘要', 'handoff-context');
+    handoffBtn.id = 'dc-handoff-btn'; handoffBtn.className += ' dc-handoff-btn';
+    stageActions.append(ttsBtn, undoBtn, handoffBtn);
+    knowledgePills.append(webPill, memoryPill, stageActions);
+    knowledgeBar.append(liveBanner, handoffBanner, knowledgePills);
+    const modeBar = element('div', '', 'dc-mode-bar');
+    modeBar.id = 'dc-mode-bar';
+    const modeSwitch = element('div', '', 'dc-mode-switch');
+    modeSwitch.id = 'dc-mode-switch';
+    modeSwitch.setAttribute('role', 'group');
+    modeSwitch.setAttribute('aria-label', '课堂授课模式');
+    const soloBtn = button('单导师', 'set-mode-solo');
+    soloBtn.id = 'dc-solo-mode-btn'; soloBtn.className = 'dc-mode-btn';
+    soloBtn.setAttribute('aria-pressed', String(classroomMode !== 'multi_agent'));
+    const multiAgentBtn = button('多角色课堂', 'set-mode-multi');
+    multiAgentBtn.id = 'dc-multi-agent-toggle'; multiAgentBtn.className = 'dc-mode-btn';
+    multiAgentBtn.setAttribute('aria-pressed', String(classroomMode === 'multi_agent'));
+    modeSwitch.append(soloBtn, multiAgentBtn);
+    const modeCaption = element('span', classroomMode === 'multi_agent' ? '主讲 · 同桌 · 助教协同授课' : '单导师精讲模式', 'dc-mode-caption');
+    modeCaption.id = 'dc-mode-caption';
+    modeBar.append(modeSwitch, modeCaption);
+    const stageCastHost = element('section', '', 'dc-stage-cast-bar');
+    stageCastHost.id = 'dc-stage-cast-bar';
+    stageCastHost.setAttribute('aria-label', '多角色课堂舞台角色');
+    stageCastHost.hidden = classroomMode !== 'multi_agent';
+    const callOnBanner = element('div', '', 'dc-callon-banner');
+    callOnBanner.id = 'dc-callon-banner';
+    callOnBanner.hidden = true;
+    reader.append(toolbar, modeBar, stageCastHost, slideToolbar, traceHost, lectureToolbar, knowledgeBar, reading, callOnBanner, dcMentionChips, courseReply, footer);
     // 【逐行批注】 声明前端变量 answerPanel，保存本行计算出的数据或对象。
     const answerPanel = element('aside', '', 'dc-answer-panel'); answerPanel.id = 'dc-answer-panel'; answerPanel.setAttribute('aria-label', 'AI 聊天'); answerPanel.append(buildChat());
     // 【逐行批注】 声明前端变量 chatDock，保存本行计算出的数据或对象。
@@ -1360,6 +1488,109 @@
     return groups;
   // 【逐行批注】 结束当前前端代码块。
   }
+  function effectiveCast() {
+    const stageCast = saved?.content?.stage?.cast;
+    if (Array.isArray(stageCast) && stageCast.length) {
+      castOrigin = saved?.content?.stage?.castOrigin || 'ai';
+      return window.GangyiClassroomStage ? window.GangyiClassroomStage.resolveCast(stageCast) : stageCast;
+    }
+    if (localCast?.length) return window.GangyiClassroomStage ? window.GangyiClassroomStage.resolveCast(localCast) : localCast;
+    if (window.GangyiClassroomStage) {
+      localCast = window.GangyiClassroomStage.pickRandomCast();
+      castOrigin = 'random';
+      return localCast;
+    }
+    return [];
+  }
+  function renderCallOnBanner() {
+    const banner = document.getElementById('dc-callon-banner');
+    if (!banner) return;
+    banner.replaceChildren();
+    if (targetSpeaker) {
+      const roleLabels = {teacher: '主讲', peer: '同桌', assistant: '助教'};
+      banner.className = 'dc-callon-banner';
+      banner.hidden = false;
+      banner.append(element('span', `正在向 ${targetSpeaker.name}（${roleLabels[targetSpeaker.role] || '角色'}）定向提问`));
+      const clr = document.createElement('button'); clr.type = 'button'; clr.className = 'dc-callon-clear';
+      clr.textContent = '取消定向 ×';
+      clr.onclick = () => { targetSpeaker = null; renderStageCastHost(); renderCallOnBanner(); };
+      banner.append(clr);
+      return;
+    }
+    if (classroomMode === 'multi_agent') {
+      const latestTurnRec = [...teachingRecords().values()].reverse().find(r => r.role === 'assistant' && Array.isArray(r.dialogueTurns) && r.dialogueTurns.length);
+      const callKey = latestTurnRec ? `${latestTurnRec.displayKey}:${latestTurnRec.dialogueTurns.length}` : '';
+      const callTurn = latestTurnRec?.dialogueTurns?.find(t => t.callOnStudent);
+      if (callTurn && dismissedCallOnKey !== callKey) {
+        banner.className = 'dc-callon-banner is-callon';
+        banner.hidden = false;
+        banner.append(element('span', `📢 ${callTurn.speakerName || '老师'} 正在点名请你回答问题！请在下方直接作答`));
+        const okBtn = document.createElement('button'); okBtn.type = 'button'; okBtn.className = 'dc-callon-clear';
+        okBtn.textContent = '收起提示 ×';
+        okBtn.onclick = () => { dismissedCallOnKey = callKey; renderCallOnBanner(); };
+        banner.append(okBtn);
+        return;
+      }
+    }
+    banner.hidden = true;
+  }
+  function renderStageCastHost() {
+    const host = document.getElementById('dc-stage-cast-bar');
+    if (!host || !window.GangyiClassroomStage) return;
+    if (classroomMode !== 'multi_agent') { host.hidden = true; return; }
+    host.hidden = false;
+    const cast = effectiveCast();
+    window.GangyiClassroomStage.renderStageCastBar(host, cast, {
+      castOrigin,
+      busy: busy || sending,
+      sequencePlaying,
+      selectedSpeakerId: targetSpeaker?.id || '',
+      welcomeNote: castWelcomeNote,
+      onShuffleCast: () => {
+        const nextCast = window.GangyiClassroomStage.pickRandomCast(cast.map(c => c.name));
+        localCast = nextCast;
+        castOrigin = 'random';
+        if (saved?.content) saved.content.stage = {...(saved.content.stage || {}), cast: nextCast, castOrigin: 'random'};
+        castWelcomeNote = '已切换新的校园三人组！点击角色卡片或输入 @ 即可定向提问。';
+        targetSpeaker = null;
+        renderStageCastHost();
+        renderCallOnBanner();
+        if (lessonId()) {
+          request('/api/deep-course/cast', {lessonId: lessonId(), cast: nextCast, castOrigin: 'random'})
+            .then(res => { const c = res?.stage?.cast || res?.cast; if (c && saved?.content?.stage) saved.content.stage.cast = c; })
+            .catch(() => {});
+        }
+      },
+      onSkipSequence: () => {
+        window.GangyiClassroomStage.skipDialogueSequence();
+        sequencePlaying = false;
+        renderStageCastHost();
+      },
+      onSelectSpeaker: member => {
+        targetSpeaker = targetSpeaker?.id === member.id ? null : member;
+        renderStageCastHost();
+        renderCallOnBanner();
+        if (targetSpeaker) document.getElementById('dc-course-reply-input')?.focus();
+      }
+    });
+  }
+  function setClassroomMode(mode) {
+    const nextMode = mode === 'multi_agent' ? 'multi_agent' : 'solo';
+    if (classroomMode === nextMode) return;
+    classroomMode = nextMode;
+    try { localStorage.setItem(MODE_STORAGE_KEY, classroomMode); } catch (_) {}
+    if (classroomMode === 'multi_agent') {
+      const cast = effectiveCast();
+      castWelcomeNote = `欢迎进入多角色课堂：${cast.map(c => c.name).join(' · ')} 已就位，提问即可触发双/三角色接力互动（零额外请求）。`;
+    } else {
+      castWelcomeNote = '';
+      targetSpeaker = null;
+    }
+    knowledgeSignature = '';
+    renderKnowledgeBar();
+    renderCallOnBanner();
+    status(classroomMode === 'multi_agent' ? '已开启多角色课堂（主讲 · 同桌 · 助教协同）。' : '已切换回单导师深度课堂。');
+  }
   // 【逐行批注】 定义函数 renderTeachingThread，封装可复用的前端行为。
   function renderTeachingThread(records) {
     // 【逐行批注】 调用 items 执行页面交互或数据处理：if(!items(records).length)return null;。
@@ -1368,16 +1599,49 @@
     const thread=element('section','','dc-teaching-thread');thread.setAttribute('aria-label','AI 教学回复');
     // 【逐行批注】 按循环规则遍历或重复处理：for(const record of records){。
     for(const record of records){
+      const hasDialogue = record.role === 'assistant' && Array.isArray(record.dialogueTurns) && record.dialogueTurns.length > 0 && Boolean(window.GangyiClassroomStage);
       // 【逐行批注】 声明前端变量 message，保存本行计算出的数据或对象。
-      const message=element('article','',`dc-teaching-message ${record.role==='user'?'user':'assistant'}`);
+      const message=element('article','',`dc-teaching-message ${record.role==='user'?'user':'assistant'}${hasDialogue ? ' dc-teaching-multi' : ''}`);
       // 【逐行批注】 计算右侧结果并更新 message.dataset.teachingKey，改变页面或请求状态。
       message.dataset.teachingKey=record.displayKey;
       // 【逐行批注】 计算右侧结果并更新 message.dataset.teachingTaskId，改变页面或请求状态。
       message.dataset.teachingTaskId=record.taskId||'';
-      // 【逐行批注】 调用 element 执行页面交互或数据处理：message.append(element('p',record.role==='user'?'你的回复':'AI 导师','dc-te…。
-      message.append(element('p',record.role==='user'?'你的回复':'AI 导师','dc-teaching-label'));
-      // 【逐行批注】 调用 element、rich 执行页面交互或数据处理：message.append(record.role==='user'?element('div',record.text,'dc-ric…。
-      message.append(record.role==='user'?element('div',record.text,'dc-rich'):rich(record.text));
+      if (hasDialogue) {
+        const dKey = `${record.displayKey}:${record.dialogueTurns.length}`;
+        const reading = document.getElementById('dc-reading');
+        const turnsNode = window.GangyiClassroomStage.renderDialogueTurns(record.dialogueTurns, {
+          rich,
+          cast: effectiveCast(),
+          hideInitial: !seenDialogueKeys.has(dKey),
+          onInterject: turn => {
+            targetSpeaker = {id: turn.speakerId || turn.role || 'teacher', name: turn.speakerName || '老师', role: turn.role || 'teacher', roleLabel: turn.roleLabel};
+            renderStageCastHost();
+            renderCallOnBanner();
+            const inp = document.getElementById('dc-course-reply-input');
+            if (inp) {
+              inp.focus();
+              syncCourseReplyAvailability();
+            }
+          },
+          onReplay: (turns, strip) => {
+            window.GangyiClassroomStage.playDialogueSequence(`${lesson?.id || 'local'}:${dKey}`, turns, strip, {
+              castHost: document.getElementById('dc-stage-cast-bar'),
+              readingNode: reading,
+              switchView: view => { if (['lecture','slides','whiteboard','pbl'].includes(view) && currentView !== view) switchReadingView(view); },
+              findBlock: id => id ? (reading?.querySelector(`[data-section-id="${CSS.escape(id)}"]`) || reading?.querySelector(`[data-question-id="${CSS.escape(id)}"]`) || reading?.querySelector(`[data-media-id="${CSS.escape(id)}"]`)) : null,
+              onWhiteboardStep: () => { if (currentView === 'whiteboard') renderReading(true); },
+              onSequenceState: playing => { sequencePlaying = playing; renderStageCastHost(); },
+              forceReplay: true
+            });
+          }
+        });
+        if (turnsNode) message.append(turnsNode);
+      } else {
+        // 【逐行批注】 调用 element 执行页面交互或数据处理：message.append(element('p',record.role==='user'?'你的回复':'AI 导师','dc-te…。
+        message.append(element('p',record.role==='user'?'你的回复':'AI 导师','dc-teaching-label'));
+        // 【逐行批注】 调用 element、rich 执行页面交互或数据处理：message.append(record.role==='user'?element('div',record.text,'dc-ric…。
+        message.append(record.role==='user'?element('div',record.text,'dc-rich'):rich(record.text));
+      }
       if (record.role === 'assistant') {
         const citeBox = renderCitations(record.citations, record.materialOrigin);
         if (citeBox) message.append(citeBox);
@@ -1671,7 +1935,7 @@
         storeDraft('-activity', {signature, trace:activity});
       };
       const instance = window.GangyiInteractive.mount(figure, media, {
-        contentVersion: version, state: previous, textDraft,
+        contentVersion: version, mediaId: media.id, state: previous, textDraft,
         onSaveText: async () => {
           const {sessionId, totalChanges} = activity;
           while (sync.confirmed?.sessionId !== sessionId || sync.confirmed.totalChanges < totalChanges) {
@@ -1705,7 +1969,11 @@
             history_lab:media.datasetId==='course_events'?'请按当前实际排列和课程提供的日期讨论顺序。事件来源尚未自动核验，不把排序正确当作史实核验或因果证明；仅知年份时不补造月日，精度不足无法判定顺序时明确说明，材料不足时先核对来源。':'请按当前事件排列和已核对日期讨论时间顺序，不能仅凭先后断言因果。',
             climate_lab:media.datasetId==='course_station'?'请按当前站点、年份和课程提供的月数据比较实际选择月份；来源尚未自动核验，缺测不能当零或补造，单年数据不是多年气候平均值，不能据此断言气候类型或因果关系。':'请比较当前选择月份的气温和降水。这是教学示例数据，不是真实城市观测。',
             annotation_lab:'请结合我对原文的当前标注讨论阅读理由，允许合理多解，不要把标注当成正式作答。',
-            sentence_lab:'请结合我对当前句子片段的成分标注讨论句法和语境，不把标签选择直接当成掌握证据。',algorithm_lab:'请根据当前算法、数组、目标和步数解释刚发生的比较，引导我预测下一步。'}[media.type] || '请根据程序核对后的当前探索状态解释结果。';
+            sentence_lab:'请结合我对当前句子片段的成分标注讨论句法和语境，不把标签选择直接当成掌握证据。',algorithm_lab:'请根据当前算法、数组、目标和步数解释刚发生的比较，引导我预测下一步。',
+            mindmap_lab:'请结合我当前聚焦和展开的思维导图节点讲解概念之间的联系。',
+            quiz_game_lab:'请结合我当前的配对/排序/分类尝试提示思路，暂不直接给出全部结果。',
+            code_lab:'请读取我在代码沙箱中的源码与自测通过情况，帮助我分析逻辑或改进实现。',
+            scene3d_lab:'请结合我当前调整的三维视角和观察对象，解释立体结构或几何/分子特征。'}[media.type] || '请根据程序核对后的当前探索状态解释结果。';
           await sendEvent({type: 'chat', text: prompt + '这是探索提问，不是正式作答。'}, undefined, media.id);
         }
       });
@@ -1957,12 +2225,69 @@
     };
   }
 
+  function triggerNewStageActions(reading) {
+    if (!window.GangyiClassroomStage || !lesson?.id) return;
+    const allRecs = [...teachingRecords().values()].filter(r => r.role === 'assistant');
+    const actionRecs = allRecs.filter(r => Array.isArray(r.stageActions) && r.stageActions.length);
+    const dialogueRecs = allRecs.filter(r => Array.isArray(r.dialogueTurns) && r.dialogueTurns.length);
+    const curVer = Number(saved?.content?.version || 0);
+    if (seenStageLessonId !== lesson.id) {
+      seenStageLessonId = lesson.id;
+      seenStageKeys = new Set(actionRecs.map(r => `${r.displayKey}:${r.stageActions.length}`));
+      seenStageContentVersion = curVer;
+      return;
+    }
+    const hooks = {
+      castHost: document.getElementById('dc-stage-cast-bar'),
+      readingNode: reading,
+      switchView: view => { if (['lecture','slides','whiteboard','pbl'].includes(view) && currentView !== view) switchReadingView(view); },
+      findBlock: id => {
+        if (!id) return null;
+        return reading.querySelector(`[data-section-id="${CSS.escape(id)}"]`) ||
+          reading.querySelector(`[data-question-id="${CSS.escape(id)}"]`) ||
+          reading.querySelector(`[data-media-id="${CSS.escape(id)}"]`);
+      },
+      onWhiteboardStep: () => { if (currentView === 'whiteboard') renderReading(true); },
+      onSequenceState: playing => { sequencePlaying = playing; renderStageCastHost(); }
+    };
+    for (const r of dialogueRecs) {
+      const dk = `${r.displayKey}:${r.dialogueTurns.length}`;
+      if (seenDialogueKeys.has(dk)) continue;
+      seenDialogueKeys.add(dk);
+      if (Array.isArray(r.stageActions) && r.stageActions.length) seenStageKeys.add(`${r.displayKey}:${r.stageActions.length}`);
+      const strip = reading.querySelector(`[data-teaching-key="${CSS.escape(r.displayKey)}"] .dc-dialogue-turns`);
+      if (strip) window.GangyiClassroomStage.playDialogueSequence(`${lesson.id}:${dk}`, r.dialogueTurns, strip, hooks);
+    }
+    for (const r of actionRecs) {
+      const k = `${r.displayKey}:${r.stageActions.length}`;
+      if (seenStageKeys.has(k)) continue;
+      seenStageKeys.add(k);
+      window.GangyiClassroomStage.playActions(`${lesson.id}:${k}`, r.stageActions, hooks);
+    }
+    const latestToolActions = saved?.content?.stage?.latestActions;
+    if (curVer > seenStageContentVersion && Array.isArray(latestToolActions) && latestToolActions.length) {
+      seenStageContentVersion = curVer;
+      window.GangyiClassroomStage.playActions(`${lesson.id}:tool:v${curVer}`, latestToolActions, hooks);
+    }
+    renderCallOnBanner();
+  }
+
   function renderReading(preserve = true) {
     const reading = document.getElementById('dc-reading');
+    if (lesson?.id && seenDialogueLessonId !== lesson.id) {
+      seenDialogueLessonId = lesson.id;
+      seenDialogueKeys = new Set(
+        [...teachingRecords().values()]
+          .filter(r => r.role === 'assistant' && Array.isArray(r.dialogueTurns) && r.dialogueTurns.length)
+          .map(r => `${r.displayKey}:${r.dialogueTurns.length}`)
+      );
+    }
     const threads = teachingThreads();
     const lecture = items(saved?.content?.lecture), slides = items(saved?.content?.slides), questions = lessonQuestions();
     const lectureStep = guidedLectureStep(lecture);
     const hasNextStep = lectureStep >= 0 && lectureStep < lecture.length - 1;
+    if (currentView === 'pbl' && !saved?.content?.pbl) currentView = 'lecture';
+    for (const tab of document.querySelectorAll('[data-view-mode="pbl"]')) tab.hidden = !saved?.content?.pbl;
     // 终态订阅与刷新可能重复返回同一内容。只比较阅读区的事实输入，保留焦点、选区和组件实例。
     // 理解状态展示在标题区，更新判断无需销毁学生正在操作的实验；真实内容/题目/反馈变化仍重绘。
     const signature = JSON.stringify([lesson?.id, lesson?.title, lesson?.entered, lesson?.teachingTaskId, lesson?.teachingRound,
@@ -1989,7 +2314,20 @@
     // 【逐行批注】 声明前端变量 threads，保存本行计算出的数据或对象。
     // 【逐行批注】 声明前端变量 lecture，保存本行计算出的数据或对象。
     // 【逐行批注】 执行当前前端表达式：if(!lecture.length&&!slides.length){。
-    if(!lecture.length&&!slides.length){
+    if (currentView === 'whiteboard') {
+      window.GangyiClassroomStage?.renderWhiteboardPanel(reading, saved?.content?.whiteboard);
+    } else if (currentView === 'pbl') {
+      window.GangyiClassroomStage?.renderPblBoard(reading, saved?.content?.pbl, {
+        onSaveMilestone: async (milestoneId, milestoneStatus, submission) => {
+          const res = await request('/api/deep-course/pbl-milestone', {
+            lessonId: lessonId(), milestoneId, status: milestoneStatus, submission
+          });
+          if (res?.pbl && saved?.content) saved.content.pbl = res.pbl;
+          status('PBL 里程碑进度已保存。');
+          renderReading(true);
+        }
+      });
+    } else if(!lecture.length&&!slides.length){
       // 【逐行批注】 声明前端变量 draft，保存本行计算出的数据或对象。
       const draft=items(lesson?.sections).filter(section=>['explanation','summary'].includes(section.kind)&&String(section.body||'').trim());
       // 【逐行批注】 执行当前前端表达式：if(draft.length){。
@@ -2119,6 +2457,7 @@
     reading.setAttribute('aria-labelledby',`dc-tab-${currentView}`);setDisabled();
     // 仅在渲染成功后记住签名，异常不能把未完成的视图误认为已经显示。
     readingSignature = signature;
+    requestAnimationFrame(() => triggerNewStageActions(reading));
     // 【逐行批注】 计算右侧结果并更新 requestAnimationFrame(()，改变页面或请求状态。
     requestAnimationFrame(()=>{
       // 【逐行批注】 声明前端变量 current，保存本行计算出的数据或对象。
@@ -2363,6 +2702,39 @@
   }
   let knowledgeSignature = '';
   function renderKnowledgeBar() {
+    const undoBtn = document.getElementById('dc-undo-btn');
+    if (undoBtn) {
+      const undoCount = saved?.undoHistory?.count || 0;
+      undoBtn.hidden = undoCount <= 0;
+      undoBtn.textContent = undoCount > 0 ? `撤销 (${undoCount})` : '撤销';
+      if (saved?.undoHistory?.latestLabel) undoBtn.title = `撤销上一操作：${saved.undoHistory.latestLabel}`;
+    }
+    const handoffBanner = document.getElementById('dc-handoff-banner');
+    const handoffText = document.getElementById('dc-handoff-text');
+    if (handoffBanner && handoffText) {
+      const health = saved?.contextHealth || {};
+      handoffBanner.hidden = !health.nearLimit;
+      if (health.nearLimit) handoffText.textContent = `当前课次对话已达 ${health.messageCount || 0} 条，建议生成上下文交接摘要，保持后续推演清晰。`;
+    }
+    const handoffBtn = document.getElementById('dc-handoff-btn');
+    if (handoffBtn) handoffBtn.hidden = !lesson?.id;
+    const multi = classroomMode === 'multi_agent';
+    const soloBtn = document.getElementById('dc-solo-mode-btn');
+    if (soloBtn) soloBtn.setAttribute('aria-pressed', String(!multi));
+    const multiBtn = document.getElementById('dc-multi-agent-toggle');
+    if (multiBtn) multiBtn.setAttribute('aria-pressed', String(multi));
+    const modeCaption = document.getElementById('dc-mode-caption');
+    if (modeCaption) modeCaption.textContent = multi ? '主讲 · 同桌 · 助教协同授课' : '单导师精讲模式';
+    const replyInput = document.getElementById('dc-course-reply-input');
+    if (replyInput) replyInput.placeholder = multi ? '向主讲、同桌或助教提问，输入 @ 可点名角色或引用资料' : '回复 AI 导师，输入 @ 可引用资料库文件';
+    renderStageCastHost();
+    renderCallOnBanner();
+    const ttsBtn = document.getElementById('dc-tts-toggle');
+    if (ttsBtn) {
+      const speaking = Boolean(window.GangyiClassroomStage?.isTtsEnabled());
+      ttsBtn.setAttribute('aria-pressed', String(speaking));
+      ttsBtn.textContent = speaking ? '语音朗读：开' : '语音静音';
+    }
     const webDetails = document.getElementById('dc-web-research-details');
     const memDetails = document.getElementById('dc-student-memory-details');
     if (!webDetails || !memDetails) return;
@@ -2514,7 +2886,7 @@
     renderKnowledgeBar();
     renderOutline();renderReading(!restorePosition);renderChat();
     // 【逐行批注】 声明前端变量 chatInput，保存本行计算出的数据或对象。
-    const chatInput=document.getElementById('dc-chat-input');chatInput.value=restore('chat-draft');
+    const chatInput=document.getElementById('dc-chat-input');if(chatInput&&document.activeElement!==chatInput)chatInput.value=restore('chat-draft');
     // 【逐行批注】 声明前端变量 courseReplyInput，保存本行计算出的数据或对象。
     const courseReplyInput=document.getElementById('dc-course-reply-input');
     // 【逐行批注】 调用 restore 执行页面交互或数据处理：if(courseReplyInput&&document.activeElement!==courseReplyInput)course…。
@@ -2737,7 +3109,7 @@
   // 【逐行批注】 定义函数 handleSubmit，封装可复用的前端行为。
   function handleSubmit(event) {
     // 【逐行批注】 调用 sendEvent 执行页面交互或数据处理：if(event.target.id==='dc-course-reply-form'){event.preventDefault();c…。
-    if(event.target.id==='dc-course-reply-form'){event.preventDefault();const input=document.getElementById('dc-course-reply-input');const text=input.value.trim();if(!text){input.focus();return;}sendEvent({type:'chat',text,...(courseWebPreferred?{preferWebSearch:true}:{})},{name:'course-reply-draft',node:input,text:input.value});return;}
+    if(event.target.id==='dc-course-reply-form'){event.preventDefault();const input=document.getElementById('dc-course-reply-input');const text=input.value.trim();if(!text){input.focus();return;}const mentioned=mentionedSources.map(s=>s.id);mentionedSources=[];const chips=document.getElementById('dc-mention-chips');if(chips){chips.replaceChildren();chips.hidden=true;}const menu=document.getElementById('dc-mention-menu');if(menu)menu.hidden=true;const chosenSpeaker=classroomMode==='multi_agent'&&targetSpeaker?{targetSpeakerName:targetSpeaker.name,targetRole:targetSpeaker.role}:{};targetSpeaker=null;renderStageCastHost();renderCallOnBanner();sendEvent({type:'chat',text,...(courseWebPreferred?{preferWebSearch:true}:{}),...(classroomMode!=='solo'?{classroomMode}:{}),...chosenSpeaker,...(mentioned.length?{mentionedSources:mentioned}:{})},{name:'course-reply-draft',node:input,text:input.value});return;}
     // 【逐行批注】 调用 sendIndependentChat 执行页面交互或数据处理：if(event.target.id==='dc-chat-form'){event.preventDefault();const inp…。
     if(event.target.id==='dc-chat-form'){event.preventDefault();const input=document.getElementById('dc-chat-input');if(!input.value.trim()){input.focus();return;}sendIndependentChat(input.value,{name:'chat-draft',node:input,text:input.value});return;}
     // 【逐行批注】 声明前端变量 id，保存本行计算出的数据或对象。
@@ -2843,6 +3215,12 @@
     // 【逐行批注】 调用 toggleIndependentWeb 执行页面交互或数据处理：if(action==='toggle-web'){toggleIndependentWeb();return;}。
     if(action==='toggle-web'){toggleIndependentWeb();return;}
     if(action==='toggle-course-web'){courseWebPreferred=!courseWebPreferred;syncCourseReplyAvailability();status(courseWebPreferred?'已开启本轮优先联网找资料。':'已恢复自动判断联网。');return;}
+    if(action==='set-mode-solo'){setClassroomMode('solo');return;}
+    if(action==='set-mode-multi'){setClassroomMode('multi_agent');return;}
+    if(action==='toggle-multi-agent'){setClassroomMode(classroomMode==='multi_agent'?'solo':'multi_agent');return;}
+    if(action==='toggle-tts'){const nextTts=window.GangyiClassroomStage?.setTtsEnabled(!window.GangyiClassroomStage?.isTtsEnabled());knowledgeSignature='';renderKnowledgeBar();status(nextTts?'已开启浏览器本地语音朗读（零外网调用）。':'已恢复语音静音。');return;}
+    if(action==='undo-lesson'&&lessonId()){try{const res=await request('/api/deep-course/undo',{lessonId:lessonId()});if(res?.view){saved=res.view;lesson=res.view.lesson||lesson;renderAll(false);}status(`已撤销上一版本：${res?.label||'历史快照'}`);}catch(error){status(error.message);}return;}
+    if(action==='handoff-context'&&lessonId()){try{const res=await request('/api/deep-course/handoff',{lessonId:lessonId()});if(res?.view){saved=res.view;lesson=res.view.lesson||lesson;knowledgeSignature='';renderKnowledgeBar();}status(`已生成上下文交接摘要（第 ${res?.handoffCount||1} 次）。`);}catch(error){status(error.message);}return;}
     // 【逐行批注】 调用 retryIndependentChat 执行页面交互或数据处理：if(action==='retry-independent'){retryIndependentChat();return;}。
     if(action==='retry-independent'){retryIndependentChat();return;}
     if (action === 'fullscreen') {

@@ -2079,6 +2079,86 @@ int main(int argc, char** argv) {
             {"goal", "理解化学平衡"}, {"requestId", "web-plan-b"}});
         webAgent.process(wdb, planB.at("id"));
         assert(sawGlobalMemInCourseB);
+
+        // 验证资料库 folder 分类、@ 资料引用注入，以及多角色课堂 dialogueTurns 与 stageActions 解析透传。
+        const auto folderLibSaved = gangyi::libraryWrite(wdb, {
+            {"url", "https://example.org/newton-laws"},
+            {"title", "牛顿定律实验讲义"}, {"courseId", "course-a"}, {"folder", "高一物理"}
+        });
+        const auto srcFolderId = folderLibSaved.at("id").get<std::string>();
+        assert(folderLibSaved.at("folder") == "高一物理");
+        assert(gangyi::libraryRead(wdb, {{"folder", "高一物理"}}).at("items").size() == 1);
+        const Json mentionedIds = Json::array({srcFolderId});
+        assert(gangyi::libraryMentionedSources(wdb, mentionedIds, "course-a").size() == 1);
+
+        bool sawMentionedInPrompt = false, sawMultiAgentPrompt = false, sawTargetSpeaker = false;
+        int multiAttempt = 0;
+        gangyi::LearningAgent stageTurnAgent(webMemPath.u8string(), [&](const gangyi::ChatOptions& options, const auto& sink) {
+            std::string joined;
+            for (const auto& msg : options.messages) joined += msg.role + ":" + msg.content + "\n";
+            if (joined.find("牛顿定律实验讲义") != std::string::npos) sawMentionedInPrompt = true;
+            if (joined.find("多角色协同课堂") != std::string::npos) sawMultiAgentPrompt = true;
+            if (joined.find("张老师") != std::string::npos) sawTargetSpeaker = true;
+            ++multiAttempt;
+            if (multiAttempt == 1) {
+                // 首次故意只给单个角色，验证后端会拒收并要求多角色接力。
+                return output({
+                    {"teaching", {{"helpType", "explanation"}, {"demonstratedQuestions", Json::array()}}},
+                    {"materialOrigin", "ai_supplement"},
+                    {"message", "单一角色占位回复。"},
+                    {"dialogueTurns", {{{"speakerId", "t1"}, {"speakerName", "张老师"}, {"role", "teacher"}, {"text", "只说一句。"}}}},
+                    {"actions", Json::array()},
+                    {"state", "waiting_student"}
+                }, sink);
+            }
+            return output({
+                {"teaching", {{"helpType", "explanation"}, {"demonstratedQuestions", Json::array()}}},
+                {"materialOrigin", "ai_supplement"},
+                {"message", "主讲老师和同伴一起帮你梳理了合外力方向与白板公式。"},
+                {"classroomCast", {
+                    {{"id", "t1"}, {"name", "张老师"}, {"role", "teacher"}, {"styleTag", "主讲导学"}, {"avatarVariant", 0}},
+                    {{"id", "p1"}, {"name", "陈同学"}, {"role", "peer"}, {"styleTag", "活跃同桌"}, {"avatarVariant", 1}},
+                    {{"id", "a1"}, {"name", "助教小雨"}, {"role", "assistant"}, {"styleTag", "归纳助教"}, {"avatarVariant", 2}}
+                }},
+                {"stageActions", {
+                    {{"type", "spotlight"}, {"targetId", "sec-wb"}, {"caption", "聚焦重点"}}
+                }},
+                {"dialogueTurns", {
+                    {{"speakerId", "t1"}, {"speakerName", "张老师"}, {"role", "teacher"}, {"actionLabel", "板书"}, {"text", "先看 @ 引用的讲义重点。"}, {"callOnStudent", false},
+                     {"stageActions", {{{"type", "whiteboard_step"}, {"stepId", "wb-fma"}, {"kind", "formula"}, {"text", "F = m a"}, {"x", 15}, {"y", 25}}}}},
+                    {{"speakerId", "p1"}, {"speakerName", "陈同学"}, {"role", "peer"}, {"actionLabel", "追问"}, {"text", "能说说加速度和谁同向吗？"}, {"callOnStudent", true}}
+                }},
+                {"actions", Json::array()},
+                {"state", "waiting_student"}
+            }, sink);
+        });
+        gangyi::registerAgentLessonTools(stageTurnAgent);
+        // 给 course-a 课时补充 deepContent，以验证根级 stageActions 与 turn 内嵌 whiteboard_step 自动持久化。
+        auto lessonRowA = wdb.getClassroomActivity(lessonIdA);
+        auto lessonPayloadA = Json::parse(lessonRowA->payload);
+        lessonPayloadA["deepContent"] = {{"version", 1}, {"lecture", Json::array()}, {"slides", Json::array()}, {"media", Json::array()}};
+        assert(wdb.upsert(gangyi::ClassroomActivity{lessonIdA, "course-a", "agent-lesson", lessonPayloadA.dump(), "2026-12-09", 0, 0}));
+
+        const auto multiChat = gangyi::agentSubmit(wdb, wAccess, {
+            {"type", "chat"}, {"courseId", "course-a"}, {"lessonId", lessonIdA},
+            {"text", "@牛顿定律实验讲义 总结方向规律"}, {"classroomMode", "multi_agent"},
+            {"targetSpeakerName", "张老师"}, {"targetRole", "teacher"},
+            {"mentionedSources", mentionedIds}, {"requestId", "multi-mention-1"}
+        });
+        stageTurnAgent.process(wdb, multiChat.at("id"));
+        assert(multiAttempt == 2);
+        assert(gangyi::agentView(wdb, wAccess, multiChat.at("id")).at("status") == "waiting_student");
+        assert(sawMentionedInPrompt && sawMultiAgentPrompt && sawTargetSpeaker);
+        const auto afterStageView = gangyi::agentLessonView(wdb, wAccess, lessonIdA);
+        const auto timeline = afterStageView.at("timeline");
+        assert(!timeline.empty());
+        assert(timeline.back().at("dialogueTurns").size() == 2);
+        assert(timeline.back().at("stageActions").size() == 1);
+        const auto updatedLessonA = Json::parse(wdb.getClassroomActivity(lessonIdA)->payload);
+        assert(updatedLessonA.at("deepContent").at("stage").at("castOrigin") == "ai");
+        assert(updatedLessonA.at("deepContent").at("stage").at("cast").size() == 3);
+        assert(updatedLessonA.at("deepContent").at("whiteboard").at("steps").size() == 1);
+        assert(updatedLessonA.at("deepContent").at("whiteboard").at("steps").at(0).at("authorName") == "张老师");
     }
 
     // 【逐行批注】 调用 remove_all 完成本行所需操作：std::filesystem::remove_all(root);。

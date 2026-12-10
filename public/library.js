@@ -261,14 +261,20 @@
   }
   // 【逐行批注】 定义函数 list，封装可复用的前端行为。
   async function list() {
+    const folderSelect=document.getElementById('library-folder');
     // 【逐行批注】 声明前端变量 data，保存本行计算出的数据或对象。
-    const data=await api(null,{courseId:courseId(),search:document.getElementById('library-search')?.value||'',filter:document.getElementById('library-filter')?.value||'all'});
+    const data=await api(null,{courseId:courseId(),search:document.getElementById('library-search')?.value||'',filter:document.getElementById('library-filter')?.value||'all',folder:folderSelect?.value||''});
+    if(folderSelect&&Array.isArray(data.folders)){
+      const current=folderSelect.value;
+      folderSelect.innerHTML='<option value="">全部文件夹</option>'+data.folders.map(f=>'<option value="'+esc(f)+'">'+esc(f)+'</option>').join('');
+      if(data.folders.includes(current))folderSelect.value=current;
+    }
     // 【逐行批注】 声明前端变量 host，保存本行计算出的数据或对象。
     const host=document.getElementById('library-list');if(!host)return;
     // 【逐行批注】 计算右侧结果并更新 host.innerHTML，改变页面或请求状态。
     host.innerHTML=data.items.length?data.items.map(item=>'<article class="ma-card library-source"><div class="library-source-heading"><h3><a href="/my-ai/library?'+new URLSearchParams({id:item.id,courseId:courseId()})+'">'+esc(item.title||item.url)+'</a></h3><span class="library-read-state">'+esc(readLabels[item.readStatus]||item.readStatus)+'</span></div>'+
       // 【逐行批注】 调用 esc、provenance、date 执行页面交互或数据处理：'<p class="ma-note">'+esc(item.source)+' · '+esc(item.language||'语言未确…。
-      '<p class="ma-note">'+esc(item.source)+' · '+esc(item.language||'语言未确认')+' · 检索：'+esc(provenance(item))+' · 发布：'+esc(date(item.publishedAt))+'</p>'+
+      '<p class="ma-note">文件夹：'+esc(item.folder||'未分组')+' · '+esc(item.source)+' · '+esc(item.language||'语言未确认')+' · 检索：'+esc(provenance(item))+' · 发布：'+esc(date(item.publishedAt))+'</p>'+
       // 【逐行批注】 调用 esc 执行页面交互或数据处理：'<p>'+esc(item.choice?.reason||item.description||'等待AI阅读并评估适合度')+'</p…。
       '<p>'+esc(item.choice?.reason||item.description||'等待AI阅读并评估适合度')+'</p>'+
       // 【逐行批注】 调用 esc 执行页面交互或数据处理：(item.choice?.conflicts?'<p class="ma-note">资料差异：'+esc(item.choice.co…。
@@ -277,12 +283,14 @@
       '<p class="ma-note">核验：'+esc(date(item.lastCheckedAt))+(item.excluded?' · 已排除':'')+(item.choice?.manual?' · 采用你的手动选择':'')+'</p>'+
       // 【逐行批注】 调用 esc 执行页面交互或数据处理：'<div class="ma-actions"><button class="ma-button secondary" data-fav…。
       '<div class="ma-actions"><button class="ma-button secondary" data-favorite="'+esc(item.id)+'">'+(item.favorite?'取消收藏':'收藏')+'</button>'+
+      '<button class="ma-button secondary" data-folder="'+esc(item.id)+'">改文件夹</button>'+
       // 【逐行批注】 调用 URLSearchParams、courseId 执行页面交互或数据处理：'<a class="ma-button secondary" href="/my-ai/library?'+new URLSearchP…。
       '<a class="ma-button secondary" href="/my-ai/library?'+new URLSearchParams({id:item.id,courseId:courseId()})+'">查看依据</a></div></article>').join(''):
       // 【逐行批注】 执行当前前端表达式：'<p class="ma-empty">还没有符合筛选条件的资料。告诉AI你的学习目标，或添加公开资料网址。</p>';。
       '<p class="ma-empty">还没有符合筛选条件的资料。告诉AI你的学习目标，或添加公开资料网址。</p>';
     // 【逐行批注】 计算右侧结果并更新 host.querySelectorAll('[data-favorite]').for…，改变页面或请求状态。
     host.querySelectorAll('[data-favorite]').forEach(b=>b.onclick=action(async()=>{const item=data.items.find(x=>x.id===b.dataset.favorite);await api({id:item.id,version:item.version,favorite:!item.favorite});await list();}));
+    host.querySelectorAll('[data-folder]').forEach(b=>b.onclick=action(async()=>{const item=data.items.find(x=>x.id===b.dataset.folder);const next=prompt('输入资料文件夹名称（留空则为“未分组”）',item.folder||'未分组');if(next===null)return;await api({id:item.id,version:item.version,folder:next.trim()||'未分组'});await list();}));
     // 【逐行批注】 声明前端变量 usage，保存本行计算出的数据或对象。
     const usage=document.getElementById('library-usage');if(usage)usage.textContent='两家实际搜索请求 '+data.usage.searchRequests+' 次 · 正文获取 '+data.usage.fetchRequests+' 次 · 缓存命中 '+data.usage.cacheHits+' 次 · 部分读取 '+(data.usage.partialReads||0)+' 条 · 失败记录 '+data.usage.failures+' 条';
     // 【逐行批注】 计算右侧结果并更新 if(usage&&data.usage.providers)for(const nam…，改变页面或请求状态。
@@ -434,9 +442,9 @@
       '<article class="ma-card" id="library-task"></article>'+
       '<article class="ma-card" id="library-curriculum"><h2>课程标准与教材</h2><p class="ma-note">正在读取本机教材依据…</p></article>'+
       // 【逐行批注】 执行当前前端表达式：'<article class="ma-card"><h2>资料列表</h2><div class="library-filters"><input id="library-se…。
-      '<article class="ma-card"><h2>资料列表</h2><div class="library-filters"><input id="library-search" aria-label="搜索已保存资料" placeholder="搜索已保存的资料与正文"><select id="library-filter" aria-label="资料筛选"><option value="all">全部</option><option value="favorites">已收藏</option><option value="read">正文可读</option><option value="excluded">已排除</option></select></div><p class="ma-note" id="library-usage"></p>'+
+      '<article class="ma-card"><h2>资料列表</h2><div class="library-filters"><input id="library-search" aria-label="搜索已保存资料" placeholder="搜索已保存的资料与正文"><select id="library-folder" aria-label="资料文件夹"><option value="">全部文件夹</option></select><select id="library-filter" aria-label="资料筛选"><option value="all">全部</option><option value="favorites">已收藏</option><option value="read">正文可读</option><option value="excluded">已排除</option></select></div><p class="ma-note" id="library-usage"></p>'+
       // 【逐行批注】 执行当前前端表达式：'<form id="library-url-form" class="library-add-url"><input id="library-url" type="url" r…。
-      '<form id="library-url-form" class="library-add-url"><input id="library-url" type="url" required placeholder="添加公开资料网址" aria-label="公开资料网址"><button class="ma-button secondary">添加网址</button></form></article><div class="ma-grid" id="library-list"></div>';
+      '<form id="library-url-form" class="library-add-url"><input id="library-url" type="url" required placeholder="添加公开资料网址" aria-label="公开资料网址"><input id="library-url-folder" placeholder="文件夹（可选）" aria-label="资料文件夹名称"><button class="ma-button secondary">添加网址</button></form></article><div class="ma-grid" id="library-list"></div>';
     // 【逐行批注】 计算右侧结果并更新 shellHost，改变页面或请求状态。
     shellHost=null;traceMount=null;discardTrace();
     // 【逐行批注】 计算右侧结果并更新 document.getElementById('library-course').va…，改变页面或请求状态。
@@ -476,7 +484,7 @@
       // 【逐行批注】 调用 setAttribute 执行页面交互或数据处理：setAttribute(urlForm,'aria-busy','true');。
       setAttribute(urlForm,'aria-busy','true');
       // 【逐行批注】 计算右侧结果并更新 try{const source，改变页面或请求状态。
-      try{const source=await api({url:document.getElementById('library-url').value,courseId:courseId()});location.href='/my-ai/library?'+new URLSearchParams({id:source.id,courseId:courseId()});}
+      try{const folder=document.getElementById('library-url-folder')?.value.trim()||'';const source=await api({url:document.getElementById('library-url').value,courseId:courseId(),...(folder?{folder}:{})});location.href='/my-ai/library?'+new URLSearchParams({id:source.id,courseId:courseId()});}
       // 【逐行批注】 调用 note 执行页面交互或数据处理：catch(error){note(error.message,true);}。
       catch(error){note(error.message,true);}
       // 【逐行批注】 调用 removeAttribute 执行页面交互或数据处理：finally{if(pressed&&pressed.isConnected!==false){pressed.disabled=fal…。
@@ -485,6 +493,7 @@
     };
     // 【逐行批注】 计算右侧结果并更新 document.getElementById('library-course').on…，改变页面或请求状态。
     document.getElementById('library-course').onchange=()=>Promise.all([list(),showCurriculum()]);
+    document.getElementById('library-folder').onchange=list;
     document.getElementById('library-filter').onchange=list;
     void showCurriculum(params.get('chapterId')||'');
     // 【逐行批注】 声明前端变量 timer，保存本行计算出的数据或对象。

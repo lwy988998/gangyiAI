@@ -113,7 +113,15 @@ inline nlohmann::json interactiveCapabilities() {
          {"example",{{"fragments",{"The students","read books."}}}}},
         {{"type","algorithm_lab"},{"subject","计算机"},{"purpose","升序冒泡排序与有序数组二分查找步进"},
          {"limits",{{"algorithms",{"bubble_sort","binary_search"}},{"length",{2,8}},{"integerValues",{0,99}},
-            {"binarySearch",{{"sortedRequired",true},{"target",{0,99}},{"duplicates","返回本次命中索引，不保证首个"}}},{"arbitraryExecution",false}}}}
+            {"binarySearch",{{"sortedRequired",true},{"target",{0,99}},{"duplicates","返回本次命中索引，不保证首个"}}},{"arbitraryExecution",false}}}},
+        {{"type","mindmap_lab"},{"subject","跨学科"},{"purpose","层级知识思维导图，支持节点笔记展开、分支折叠与老师聚焦引导"},
+         {"limits",{{"maxNodes",40},{"maxDepth",4},{"focusNodeId","须为树内真实节点ID"},{"scoringEligible",false}}}},
+        {{"type","quiz_game_lab"},{"subject","跨学科"},{"purpose","课堂探索小游戏：概念配对(match)、顺序排列(order)或分类归档(classify)"},
+         {"limits",{{"modes",{"match","order","classify"}},{"items",{2,16}},{"categories",{2,6}},{"scoringEligible",false}}}},
+        {{"type","code_lab"},{"subject","计算机"},{"purpose","浏览器隔离沙箱 JavaScript 在线编程与自测（2秒超时保护）"},
+         {"limits",{{"language","javascript"},{"starterCodeUtf8Bytes",4000},{"maxTests",8},{"networkOrDomAccess",false},{"scoringEligible",false}}}},
+        {{"type","scene3d_lab"},{"subject","数学/化学"},{"purpose","轻量三维几何与分子构型交互可视化，支持旋转缩放、坐标轴、向量与顶点高亮"},
+         {"limits",{{"presets",{"cube","pyramid","prism","tetrahedron","water_mol","methane_mol","custom"}},{"maxVertices",32},{"maxEdges",64},{"maxVectors",8},{"scoringEligible",false}}}}
     });
     Json result = Json::array();
     for (auto item : descriptors) {

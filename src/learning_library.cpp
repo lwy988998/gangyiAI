@@ -114,6 +114,7 @@ Json summary(Database& db, Json item, const std::string& courseId = {}) {
     if (global.value("manual", false) && (!item["choice"].value("manual", false) || global.value("state", "") == "excluded")) item["choice"] = global;
     // 【逐行批注】 判断条件 (item.value("excluded", false)) item["choice"] = {{"state", "exc…，成立时执行对应分支。
     if (item.value("excluded", false)) item["choice"] = {{"state", "excluded"}, {"manual", true}, {"version", item.at("version")}};
+    item["folder"] = item.value("folder", "").empty() ? std::string("未分组") : item.at("folder").get<std::string>();
     // 【逐行批注】 结束当前函数并返回结果：return item;。
     return item;
 // 【逐行批注】 结束当前代码块。
@@ -167,7 +168,7 @@ Json sourceFromSearch(Database& db, const SearchResource& resource, const std::s
         // 【逐行批注】 调用 array 完成本行所需操作：{"readStatus", "summary_only"}, {"favorite", false}, {"excluded", fal…。
         {"readStatus", "summary_only"}, {"favorite", false}, {"excluded", false}, {"courseIds", Json::array()}, {"queries", Json::array()},
         // 【逐行批注】 执行当前声明或表达式：{"language", resource.language}, {"type", resource.type}, {"snapshotId", ""}, {"date…。
-        {"language", resource.language}, {"type", resource.type}, {"snapshotId", ""}, {"dateOrigin", "search_provider"}};
+        {"language", resource.language}, {"type", resource.type}, {"snapshotId", ""}, {"dateOrigin", "search_provider"}, {"folder", "未分组"}};
     // 【逐行批注】 计算右侧结果并写入 int version，更新当前运行状态。
     int version = 0;
     // 【逐行批注】 判断条件 (const auto old = db.myAIRecord(id)) { value = Json::parse(old->…，成立时执行对应分支。
@@ -403,7 +404,8 @@ Json libraryRead(Database& db, const Json& query) {
     // 【逐行批注】 结束当前代码块。
     }
     // 【逐行批注】 计算右侧结果并写入 Json items，更新当前运行状态。
-    Json items = Json::array(); const auto search = query.value("search", ""), filter = query.value("filter", "all");
+    Json items = Json::array(); const auto search = query.value("search", ""), filter = query.value("filter", "all"), folderFilter = query.value("folder", "");
+    std::set<std::string> folderSet;
     // 【逐行批注】 按循环规则重复处理：for (const auto& row : db.myAIRecords("library-source")) {。
     for (const auto& row : db.myAIRecords("library-source")) {
         // 【逐行批注】 计算右侧结果并写入 value，更新当前运行状态。
@@ -416,6 +418,9 @@ Json libraryRead(Database& db, const Json& query) {
             if (std::find(courses.begin(), courses.end(), courseId) == courses.end()) continue;
         // 【逐行批注】 结束当前代码块。
         }
+        const auto itemFolder = value.value("folder", "").empty() ? std::string("未分组") : value.at("folder").get<std::string>();
+        folderSet.insert(itemFolder);
+        if (!folderFilter.empty() && folderFilter != "all" && itemFolder != folderFilter) continue;
         // 【逐行批注】 判断条件 (!search.empty() && value.dump().find(search) == std::string::np…，成立时执行对应分支。
         if (!search.empty() && value.dump().find(search) == std::string::npos) {
             // 【逐行批注】 计算右侧结果并写入 auto snap，更新当前运行状态。
@@ -462,8 +467,10 @@ Json libraryRead(Database& db, const Json& query) {
     });
     // 【逐行批注】 计算右侧结果并写入 auto revision，更新当前运行状态。
     const auto revision=db.profileMeta("library-revision");
+    Json folders = Json::array();
+    for (const auto& name : folderSet) folders.push_back(name);
     // 【逐行批注】 结束当前函数并返回结果：return {{"items", items}, {"version", revision.empty()?0:std::stoi(re…。
-    return {{"items", items}, {"version", revision.empty()?0:std::stoi(revision)}, {"learningVersion",db.learningRevision()}, {"usage", libraryUsage(db)}};
+    return {{"items", items}, {"folders", std::move(folders)}, {"version", revision.empty()?0:std::stoi(revision)}, {"learningVersion",db.learningRevision()}, {"usage", libraryUsage(db)}};
 // 【逐行批注】 结束当前代码块。
 }
 // 【逐行批注】 定义函数 libraryWrite，执行该函数声明的职责。
@@ -485,7 +492,15 @@ Json libraryWrite(Database& db, const Json& body) {
             // 【逐行批注】 计算右侧结果并写入 SearchResource source; source.url，更新当前运行状态。
             SearchResource source; source.url = url; source.title = body.value("title", url); source.source = "用户添加"; source.type = "用户资料";
             // 【逐行批注】 计算右侧结果并写入 result，更新当前运行状态。
-            result = sourceFromSearch(db, source, "", body.value("courseId", "")); return;
+            result = sourceFromSearch(db, source, "", body.value("courseId", ""));
+            if (body.contains("folder") && body.at("folder").is_string()) {
+                auto folder = body.at("folder").get<std::string>();
+                if (folder.size() > 80) throw std::invalid_argument("文件夹名称最多 80 字节");
+                if (folder.empty()) folder = "未分组";
+                result["folder"] = folder;
+                result = save(db, result.at("id"), "library-source", result, result.at("version"));
+            }
+            return;
         // 【逐行批注】 结束当前代码块。
         }
         // 【逐行批注】 计算右侧结果并写入 value，更新当前运行状态。
@@ -501,6 +516,12 @@ Json libraryWrite(Database& db, const Json& body) {
             // 【逐行批注】 计算右侧结果并写入 value[field]，更新当前运行状态。
             value[field] = body[field];
         // 【逐行批注】 结束当前代码块。
+        }
+        if (body.contains("folder")) {
+            if (!body.at("folder").is_string()) throw std::invalid_argument("文件夹名称必须为文字");
+            auto folder = body.at("folder").get<std::string>();
+            if (folder.size() > 80) throw std::invalid_argument("文件夹名称最多 80 字节");
+            value["folder"] = folder.empty() ? std::string("未分组") : folder;
         }
         // 【逐行批注】 计算右侧结果并写入 auto courseId，更新当前运行状态。
         const auto courseId = body.value("courseId", "");
@@ -698,8 +719,11 @@ std::string libraryTeachingConversationId(const std::string& scopeId, const std:
 Json libraryClassroomWebResearch(Database& db, const std::string& courseId) {
     Json result = {{"availability", SearchClient::availability()},
                    {"sources", Json::array()},
+                   {"folders", Json::array()},
                    {"recentQueries", Json::array()}};
-    const auto rows = libraryRead(db, {{"courseId", courseId}}).value("items", Json::array());
+    const auto readPayload = libraryRead(db, {{"courseId", courseId}});
+    result["folders"] = readPayload.value("folders", Json::array());
+    const auto rows = readPayload.value("items", Json::array());
     for (const auto& item : rows) {
         const auto chosen = item.value("choice", Json::object());
         if (item.value("excluded", false) || chosen.value("state", "") == "excluded") continue;
@@ -717,6 +741,7 @@ Json libraryClassroomWebResearch(Database& db, const std::string& courseId) {
             {"title", item.value("title", "")},
             {"url", item.value("url", "")},
             {"source", item.value("source", "")},
+            {"folder", item.value("folder", "未分组")},
             {"summary", summaryText},
             {"providers", item.value("searchProviders", Json::array())},
             {"snapshotId", snapshotId},
@@ -744,6 +769,51 @@ Json libraryClassroomWebResearch(Database& db, const std::string& courseId) {
     });
     if (queries.size() > 6) queries.erase(queries.begin() + 6, queries.end());
     result["recentQueries"] = std::move(queries);
+    return result;
+}
+
+Json libraryMentionedSources(Database& db, const Json& mentions, const std::string& courseId) {
+    Json result = Json::array();
+    if (!mentions.is_array()) return result;
+    std::set<std::string> seen;
+    for (const auto& item : mentions) {
+        if (result.size() >= 8) break;
+        std::string sourceId;
+        std::string requestedSnap;
+        if (item.is_string()) {
+            sourceId = item.get<std::string>();
+        } else if (item.is_object()) {
+            sourceId = item.value("sourceId", "");
+            requestedSnap = item.value("snapshotId", "");
+        }
+        if (sourceId.empty() || !seen.insert(sourceId).second) continue;
+        try {
+            const auto source = summary(db, load(db, sourceId, "library-source"), courseId);
+            if (source.value("excluded", false) || source.at("choice").value("state", "") == "excluded") continue;
+            const auto snapId = requestedSnap.empty() ? source.value("snapshotId", "") : requestedSnap;
+            Json entry = {
+                {"id", sourceId},
+                {"title", source.value("title", "")},
+                {"url", source.value("url", "")},
+                {"folder", source.value("folder", "未分组")},
+                {"description", source.value("description", "")},
+                {"snapshotId", snapId},
+                {"segments", Json::array()}
+            };
+            if (!snapId.empty()) {
+                try {
+                    const auto saved = snapshot(db, sourceId, snapId);
+                    size_t used = 0;
+                    for (const auto& seg : saved.value("segments", Json::array())) {
+                        if (entry["segments"].size() >= 4 || used >= 2400) break;
+                        entry["segments"].push_back(seg);
+                        used += seg.value("text", "").size();
+                    }
+                } catch (const std::exception&) {}
+            }
+            result.push_back(std::move(entry));
+        } catch (const std::exception&) {}
+    }
     return result;
 }
 

@@ -6,6 +6,7 @@
 #endif
 // 【逐行批注】 引入头文件 "deep_course.hpp"，为后续实现提供类型或接口声明。
 #include "deep_course.hpp"
+#include "interactive_labs.hpp"
 #include "agent_curriculum.hpp"
 // 【逐行批注】 引入头文件 "agent_lessons.hpp"，为后续实现提供类型或接口声明。
 #include "agent_lessons.hpp"
@@ -841,6 +842,115 @@ void runDeepCourseChecks() {
     db.deleteClassroomData("new");
     // 【逐行批注】 调用 assert 完成本行所需操作：assert(!db.myAIRecord("image-new") && db.myAIRecord("image-old"));。
     assert(!db.myAIRecord("image-new") && db.myAIRecord("image-old"));
+
+    // 补充检查：舞台导演 direct_classroom、共享白板、PBL 看板、撤销历史、上下文交接与四类 OpenMAIC 离线互动。
+    {
+        assert(gangyi::isInteractiveLab("mindmap_lab") && gangyi::isInteractiveLab("quiz_game_lab"));
+        assert(gangyi::isInteractiveLab("code_lab") && gangyi::isInteractiveLab("scene3d_lab"));
+        const auto mmObs = gangyi::checkedLabObservation(
+            {{"type", "mindmap_lab"}, {"topic", "导数"}, {"root", {{"id", "r"}, {"label", "导数"}, {"children", {{{"id", "n1"}, {"label", "切线斜率"}}}}}}},
+            {{"schemaVersion", 1}, {"contentVersion", 1}, {"selectedNodeId", "n1"}, {"collapsedIds", Json::array()}}, 1);
+        assert(mmObs.at("nodeCount") == 2 && mmObs.at("scoringEligible") == false);
+        const auto qgObs = gangyi::checkedLabObservation(
+            {{"type", "quiz_game_lab"}, {"mode", "match"}, {"items", {
+                {{"id", "q1"}, {"label", "水分子"}, {"target", "H2O"}},
+                {{"id", "q2"}, {"label", "二氧化碳"}, {"target", "CO2"}}
+            }}},
+            {{"schemaVersion", 1}, {"contentVersion", 1}, {"answers", {{"q1", "H2O"}, {"q2", "CO2"}}}}, 1);
+        assert(qgObs.at("correctCount") == 2 && qgObs.at("allMatched") == true);
+        const auto codeObs = gangyi::checkedLabObservation(
+            {{"type", "code_lab"}, {"tests", {{{"name", "f1"}, {"expr", "solve(2)"}, {"expected", "4"}}}}},
+            {{"schemaVersion", 1}, {"contentVersion", 1}, {"code", "function solve(x){return x*2;}"}, {"passedCount", 1}}, 1);
+        assert(codeObs.at("passedCount") == 1 && codeObs.at("totalTests") == 1);
+        const auto s3Obs = gangyi::checkedLabObservation(
+            {{"type", "scene3d_lab"}, {"preset", "tetrahedron"}},
+            {{"schemaVersion", 1}, {"contentVersion", 1}, {"preset", "tetrahedron"}, {"yaw", 40}, {"pitch", 20}, {"zoom", 1.2}}, 1);
+        assert(s3Obs.at("yaw") == 40);
+
+        gangyi::Database stageDb; stageDb.open(":memory:"); stageDb.migrate();
+        const gangyi::AgentAccess sAccess{"stage-scope", {"c-stage"}};
+        const auto sOutline = Json{{"pedagogy", "deep-v1"}, {"courseStructure", {{{"stage", "一"}, {"topics", {{{"id", "t1"}, {"title", "立体几何"}}}}}}}};
+        assert(stageDb.insert(gangyi::Course{"c-stage", {}, {}, "数学", "deep", "目标", {}, "ai", "active", "2026-12-09", "2026-12-09"}));
+        assert(stageDb.insert(gangyi::CourseSnapshot{"snap-s", "c-stage", 1, sOutline.dump(), "2026-12-09"}));
+        assert(stageDb.upsert(gangyi::ClassroomActivity{"lesson-stage", "c-stage", "agent-lesson",
+            Json{{"id", "lesson-stage"}, {"courseId", "c-stage"}, {"scopeId", "stage-scope"}, {"status", "ready"},
+                 {"entered", true}, {"topicId", "t1"}, {"title", "正四面体"}, {"version", 1},
+                 {"sections", {{{"id", "sec-1"}, {"kind", "explanation"}, {"title", "概念"}, {"body", "内容"}, {"version", 1}}}},
+                 {"deepContent", {{"version", 1}, {"lecture", {{{"id", "sec-1"}, {"sectionId", "sec-1"}, {"title", "概念"}, {"body", "内容"}, {"mediaIds", Json::array()}}}},
+                                  {"slides", {{{"id", "slide-1"}, {"title", "第一页"}, {"sourceSectionIds", {"sec-1"}}, {"body", "内容"}, {"mediaIds", Json::array()}}}},
+                                  {"media", Json::array()}}}}.dump(), "2026-12-09", 0, 0}));
+
+        auto makeStageResult = [](const Json& payload) {
+            gangyi::AIResult res;
+            res.content = payload.dump();
+            res.model = "mock-stage";
+            res.finishReason = "stop";
+            return res;
+        };
+        int stageTurn = 0;
+        gangyi::LearningAgent stageAgent(":memory:", [&](const gangyi::ChatOptions&, const auto&) {
+            ++stageTurn;
+            if (stageTurn == 1) {
+                return makeStageResult({{"teaching", {{"helpType", "explanation"}, {"demonstratedQuestions", Json::array()}}},
+                    {"message", ""}, {"actions", {{{"id", "dir-1"}, {"tool", "direct_classroom"}, {"args", {
+                        {"lessonId", "lesson-stage"},
+                        {"classroomMode", "multi_agent"},
+                        {"cast", {
+                            {{"id", "teacher"}, {"name", "林老师"}, {"role", "teacher"}, {"styleTag", "主讲导学"}, {"persona", "严谨亲和"}, {"avatarVariant", 0}},
+                            {{"id", "peer"}, {"name", "陈小雨"}, {"role", "peer"}, {"styleTag", "活跃同桌"}, {"persona", "善举反例"}, {"avatarVariant", 1}},
+                            {{"id", "assistant"}, {"name", "助教阿杰"}, {"role", "assistant"}, {"styleTag", "实验总结"}, {"persona", "条理清晰"}, {"avatarVariant", 2}}
+                        }},
+                        {"actions", {
+                            {{"type", "switch_view"}, {"view", "whiteboard"}},
+                            {{"type", "whiteboard_step"}, {"stepId", "wb1"}, {"kind", "formula"}, {"title", "体积"}, {"text", "V = \\frac{\\sqrt{2}}{12} a^3"}, {"x", 20}, {"y", 30}, {"authorName", "林老师"}, {"authorRole", "teacher"}},
+                            {{"type", "laser_point"}, {"x", 30}, {"y", 35}, {"label", "底面积"}, {"authorName", "林老师"}, {"authorRole", "teacher"}}
+                        }},
+                        {"pbl", {{"title", "搭建正四面体模型"}, {"scenario", "分组测量棱长并验证高与体积公式"}, {"roleName", "几何建模师"},
+                                 {"milestones", {{{"id", "m1"}, {"title", "测量棱长"}, {"goal", "记录实测棱长"}, {"status", "todo"}}}}}}
+                    }}}}}, {"state", "continue"}});
+            }
+            return makeStageResult({{"teaching", {{"helpType", "explanation"}, {"demonstratedQuestions", Json::array()}}},
+                {"message", "请看白板推导，并开启项目里程碑。"}, {"actions", Json::array()}, {"state", "waiting_student"}});
+        });
+        gangyi::registerAgentLessonTools(stageAgent);
+        gangyi::registerDeepCourseTools(stageAgent);
+        const auto sTask = gangyi::agentSubmit(stageDb, sAccess, {{"type", "chat"}, {"courseId", "c-stage"}, {"lessonId", "lesson-stage"}, {"text", "推导体积公式"}, {"requestId", "req-stage-1"}});
+        stageAgent.process(stageDb, sTask.at("id"));
+
+        const auto viewAfterDir = gangyi::deepCourseView(stageDb, sAccess, {{"lessonId", "lesson-stage"}});
+        assert(viewAfterDir.at("content").at("whiteboard").at("steps").size() == 1);
+        assert(viewAfterDir.at("content").at("whiteboard").at("steps").at(0).at("authorName") == "林老师");
+        assert(viewAfterDir.at("content").at("stage").at("castOrigin") == "ai");
+        assert(viewAfterDir.at("content").at("stage").at("cast").size() == 3);
+        assert(viewAfterDir.at("content").at("pbl").at("milestones").size() == 1);
+        assert(viewAfterDir.at("undoHistory").at("count") == 1);
+        assert(viewAfterDir.at("undoHistory").at("latestLabel") == "舞台导演调度");
+
+        const auto castSaved = gangyi::deepCourseSaveCast(stageDb, sAccess, {
+            {"lessonId", "lesson-stage"},
+            {"castOrigin", "random"},
+            {"cast", {
+                {{"id", "t2"}, {"name", "周教授"}, {"role", "teacher"}, {"styleTag", "特聘主讲"}},
+                {{"id", "p2"}, {"name", "苏小航"}, {"role", "peer"}, {"styleTag", "好奇同桌"}}
+            }}
+        });
+        assert(castSaved.at("stage").at("castOrigin") == "random" && castSaved.at("stage").at("cast").size() == 2);
+
+        const auto pblSaved = gangyi::deepCourseSavePblMilestone(stageDb, sAccess, {{"lessonId", "lesson-stage"}, {"milestoneId", "m1"}, {"status", "done"}, {"submission", "边长 10cm"}});
+        assert(pblSaved.at("pbl").at("milestones").at(0).at("status") == "done");
+        assert(pblSaved.at("pbl").at("milestones").at(0).at("submission") == "边长 10cm");
+
+        const auto handoffRes = gangyi::deepCourseContextHandoff(stageDb, sAccess, {{"lessonId", "lesson-stage"}, {"note", "重点复习体积比"}});
+        assert(handoffRes.at("handoffCount") == 1);
+        assert(handoffRes.at("handoffSummary").get<std::string>().find("重点复习体积比") != std::string::npos);
+
+        const auto undoRes = gangyi::deepCourseUndo(stageDb, sAccess, {{"lessonId", "lesson-stage"}});
+        assert(undoRes.at("remainingCount") == 0);
+        assert(!undoRes.at("view").at("content").contains("whiteboard"));
+
+        stageDb.deleteClassroomData("c-stage");
+        assert(!stageDb.getClassroomActivity("agent-lesson-history:lesson-stage"));
+    }
     // 【逐行批注】 执行当前声明或表达式：std::cout << "深度课程标记兼容、结构校验、图片来源解析、私有答案过滤、主控素材保存与读取复用检查通过；付费请求0。\n";。
     std::cout << "深度课程标记兼容、结构校验、图片来源解析、私有答案过滤、主控素材保存与读取复用检查通过；付费请求0。\n";
 // 【逐行批注】 结束当前代码块。

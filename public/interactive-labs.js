@@ -20,7 +20,8 @@
   const energy = typeof module === 'object' && module.exports ? require('./interactive-energy.js') : root.GangyiInteractiveEnergy;
   const ecology = typeof module === 'object' && module.exports ? require('./interactive-ecology.js') : root.GangyiInteractiveEcology;
   const generated = typeof module === 'object' && module.exports ? require('./generated-interaction.js') : root.GangyiGeneratedInteraction;
-  const types = [...(generated?['generated_lab']:[]),'function_lab', 'circuit_lab', 'chemical_balance', 'motion_lab', 'number_line', ...(vectors?['vector_lab']:[]), ...(equations?['equation_lab']:[]), ...(statistics?['statistics_lab']:[]), ...(geometry?['triangle_lab']:[]), ...(waves?['wave_lab']:[]), ...(elements?['periodic_lab']:[]), ...(cloze?['cloze_lab']:[]), ...(circulation?['circulation_lab']:[]), ...(maps?['map_lab']:[]), ...(lewis?['lewis_lab']:[]), ...(forces?['force_lab']:[]), ...(energy?['energy_lab']:[]), ...(ecology?['ecology_lab']:[]), ...(subjects?.types || [])];
+  const openmaic = typeof module === 'object' && module.exports ? require('./interactive-openmaic.js') : root.GangyiOpenmaicLabs;
+  const types = [...(generated?['generated_lab']:[]),'function_lab', 'circuit_lab', 'chemical_balance', 'motion_lab', 'number_line', ...(vectors?['vector_lab']:[]), ...(equations?['equation_lab']:[]), ...(statistics?['statistics_lab']:[]), ...(geometry?['triangle_lab']:[]), ...(waves?['wave_lab']:[]), ...(elements?['periodic_lab']:[]), ...(cloze?['cloze_lab']:[]), ...(circulation?['circulation_lab']:[]), ...(maps?['map_lab']:[]), ...(lewis?['lewis_lab']:[]), ...(forces?['force_lab']:[]), ...(energy?['energy_lab']:[]), ...(ecology?['ecology_lab']:[]), ...(openmaic?.types || []), ...(subjects?.types || [])];
   const motionFields = ['initialPositionM','initialVelocityMps','accelerationMps2','timeSeconds'];
   const numberLineFields = ['lower','upper','lowerClosed','upperClosed','point'];
   const reactions = {
@@ -48,6 +49,7 @@
     if(source?.type==='statistics_lab'&&statistics)return statistics.validate(source);
     if(source?.type==='equation_lab'&&equations)return equations.validate(source);
     if(source?.type==='vector_lab'&&vectors)return vectors.validate(source);
+    if(openmaic?.types.includes(source?.type))return openmaic.validate(source);
     if (subjects?.types.includes(source?.type)) return subjects.validate(source);
     if (!source || !types.includes(source.type) || (source.schemaVersion !== undefined && source.schemaVersion !== 1))
       throw new Error('暂不支持这个互动实验。');
@@ -121,6 +123,7 @@
     if(source?.type==='statistics_lab'&&statistics)return statistics.checkedState(source,state,contentVersion);
     if(source?.type==='equation_lab'&&equations)return equations.checkedState(source,state,contentVersion);
     if(source?.type==='vector_lab'&&vectors)return vectors.checkedState(source,state,contentVersion);
+    if(openmaic?.types.includes(source?.type))return openmaic.checkedState(source,state,contentVersion);
     if (subjects?.types.includes(source?.type)) return subjects.checkedState(source,state,contentVersion);
     const config = validate(source), fields = config.type==='number_line'?numberLineFields:config.type==='motion_lab'?motionFields:config.type==='circuit_lab' ? ['mode','voltage','r1','r2'] : ['coefficients'];
     if (!Number.isSafeInteger(contentVersion) || contentVersion<1 || !state || state.schemaVersion!==1 || state.contentVersion!==contentVersion ||
@@ -167,6 +170,7 @@
     if(source?.type==='statistics_lab'&&statistics)return statistics.calculate(source,state,contentVersion);
     if(source?.type==='equation_lab'&&equations)return equations.calculate(source,state,contentVersion);
     if(source?.type==='vector_lab'&&vectors)return vectors.calculate(source,state,contentVersion);
+    if(openmaic?.types.includes(source?.type))return openmaic.calculate(source,state,contentVersion);
     if (subjects?.types.includes(source?.type)) return subjects.calculate(source,state,contentVersion);
     const config=validate(source), value=checkedState(config,state,contentVersion);
     const result={...value,kind:'exploration',scoringEligible:false,inputSource:'browser_report',resultSource:'program_calculation'};
@@ -226,6 +230,7 @@
     if(source?.type==='statistics_lab'&&statistics)return statistics.mount(host,source,options);
     if(source?.type==='equation_lab'&&equations)return equations.mount(host,source,options);
     if(source?.type==='vector_lab'&&vectors)return vectors.mount(host,source,options);
+    if(openmaic?.types.includes(source?.type))return openmaic.mount(host,source,options);
     if (subjects?.types.includes(source?.type)) return subjects.mount(host,source,options);
     const config=validate(source), contentVersion=options.contentVersion;
     let state=checkedState(config,initial(config,contentVersion),contentVersion), restored=false, invalid=false;

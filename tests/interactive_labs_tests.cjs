@@ -318,3 +318,22 @@ test('受力实验拒绝配置替换、假结果、过期版本和不合法摩�
   assert.equal(labs.calculate({...config,gravityMps2:9.8},decimal,1).atStaticLimit,true);
   assert.equal(labs.calculate({...config,gravityMps2:9.8},{...decimal,appliedForceN:7.840001},1).regime,'starts_sliding');
 });
+
+test('OpenMAIC 扩展四类探索实验（导图、小游戏、编程沙箱、三维场景）校验与隔离计算正确', () => {
+  const mmCfg = {type:'mindmap_lab', topic:'函数', root:{id:'r', label:'函数', children:[{id:'a', label:'单调性'}]}};
+  assert.equal(labs.calculate(mmCfg, {schemaVersion:1, contentVersion:1, selectedNodeId:'a', collapsedIds:[]}, 1).nodeCount, 2);
+  assert.throws(() => labs.calculate(mmCfg, {schemaVersion:1, contentVersion:1, selectedNodeId:'missing', collapsedIds:[]}, 1));
+  assert.throws(() => labs.calculate(mmCfg, {schemaVersion:1, contentVersion:1, selectedNodeId:'a', collapsedIds:[], score:100}, 1));
+
+  const qgCfg = {type:'quiz_game_lab', mode:'classify', categories:['几何','代数'], items:[{id:'i1', label:'直线', category:'几何'}, {id:'i2', label:'方程', category:'代数'}]};
+  const qgRes = labs.calculate(qgCfg, {schemaVersion:1, contentVersion:1, answers:{i1:'几何', i2:'代数'}}, 1);
+  assert.equal(qgRes.correctCount, 2); assert.equal(qgRes.allMatched, true); assert.equal(qgRes.scoringEligible, false);
+
+  const codeCfg = {type:'code_lab', tests:[{name:'加倍', expr:'solve(3)', expected:'6'}]};
+  const codeRes = labs.calculate(codeCfg, {schemaVersion:1, contentVersion:1, code:'function solve(x){return x*2;}', passedCount:1}, 1);
+  assert.equal(codeRes.passedCount, 1); assert.equal(codeRes.totalTests, 1);
+
+  const s3Cfg = {type:'scene3d_lab', preset:'water_mol', yaw:30, pitch:20, zoom:1.2};
+  assert.equal(labs.calculate(s3Cfg, {schemaVersion:1, contentVersion:1, preset:'water_mol', yaw:45, pitch:15, zoom:1.5, showAxes:true, highlightIds:['O']}, 1).yaw, 45);
+  assert.throws(() => labs.validate({type:'scene3d_lab', preset:'custom'}));
+});

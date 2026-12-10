@@ -209,10 +209,18 @@ class FixtureServer(BaseHTTPRequestHandler):
             return self.reply({'lessonId': lesson_id, 'webEnabled': state['webEnabled'],
                                # 【逐行批注】 执行当前 Python 语句：'messages': state['messages'], 'activeTask': None})。
                                'messages': state['messages'], 'activeTask': None})
+        if path == '/api/my-ai/library':
+            return self.reply({
+                'folders': ['未分组', '高一物理'],
+                'sources': [
+                    {'id': 'lib-phys-1', 'title': '牛顿运动定律讲义', 'folder': '高一物理', 'type': 'upload'},
+                    {'id': 'library-source:mono', 'title': '人教版函数单调性参考', 'folder': '未分组', 'type': 'web'}
+                ]
+            })
         # 【逐行批注】 判断条件 path == '/deep':，成立时执行对应分支。
         if path == '/deep':
             # 【逐行批注】 计算右侧结果并赋给 data，更新脚本状态。
-            data = '''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/deep-course.css"><link rel="stylesheet" href="/agent-trace.css"><style>html,body{margin:0}.site-header{height:72px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid #dfe6ef;font:15px 'Microsoft YaHei',sans-serif}.site-header img{width:34px;height:34px;margin-right:11px}:root{--gy-header-height:72px}@media(max-width:700px){.site-header{height:64px}:root{--gy-header-height:64px}}</style></head><body class="clarity-app"><header class="site-header"><img src="/school-logo.png" alt="柳州市钢一中学校徽">钢一定制 AI</header><main id="deep-course-app"></main><script src="/chat-render.js"></script><script src="/learning-agent.js"></script><script src="/agent-trace.js"></script><script src="/deep-course.js"></script></body></html>'''.encode('utf-8')
+            data = '''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/deep-course.css"><link rel="stylesheet" href="/classroom-stage.css"><link rel="stylesheet" href="/interactive-openmaic.css"><link rel="stylesheet" href="/agent-trace.css"><style>html,body{margin:0}.site-header{height:72px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid #dfe6ef;font:15px 'Microsoft YaHei',sans-serif}.site-header img{width:34px;height:34px;margin-right:11px}:root{--gy-header-height:72px}@media(max-width:700px){.site-header{height:64px}:root{--gy-header-height:64px}}</style></head><body class="clarity-app"><header class="site-header"><img src="/school-logo.png" alt="柳州市钢一中学校徽">钢一定制 AI</header><main id="deep-course-app"></main><script src="/chat-render.js"></script><script src="/learning-agent.js"></script><script src="/agent-trace.js"></script><script src="/interactive-openmaic.js"></script><script src="/interactive-labs.js"></script><script src="/interactive-learning.js"></script><script src="/classroom-stage.js"></script><script src="/deep-course.js"></script></body></html>'''.encode('utf-8')
             # 【逐行批注】 执行当前 Python 语句：self.send_response(200)。
             self.send_response(200)
             # 【逐行批注】 计算右侧结果并赋给 self.send_header('Content-Type', 'text/html;…，更新脚本状态。
@@ -320,6 +328,35 @@ class FixtureServer(BaseHTTPRequestHandler):
             }
             items.append(new_item)
             return self.reply(new_item)
+        if path == '/api/deep-course/cast':
+            d = type(self).data
+            stage = d.setdefault('content', {}).setdefault('stage', {})
+            stage['cast'] = value.get('cast', [])
+            stage['castOrigin'] = value.get('castOrigin', 'random')
+            return self.reply({'ok': True, 'lessonId': value.get('lessonId', ''), 'cast': stage['cast'], 'castOrigin': stage['castOrigin']})
+        if path == '/api/deep-course/undo':
+            d = copy.deepcopy(type(self).data)
+            d['undoHistory'] = {'count': 0, 'latestLabel': '', 'entries': []}
+            if 'content' in d and isinstance(d['content'], dict):
+                d['content']['version'] = int(d['content'].get('version', 1)) + 1
+            type(self).data = d
+            return self.reply({'ok': True, 'lessonId': value.get('lessonId', ''), 'label': '舞台导演调度', 'remainingCount': 0, 'view': copy.deepcopy(d)})
+        if path == '/api/deep-course/handoff':
+            d = copy.deepcopy(type(self).data)
+            health = d.setdefault('contextHealth', {})
+            health['nearLimit'] = False
+            health['handoffCount'] = int(health.get('handoffCount', 0)) + 1
+            health['handoffSummary'] = '已完成本阶段白板推导与重点梳理。'
+            type(self).data = d
+            return self.reply({'ok': True, 'lessonId': value.get('lessonId', ''), 'handoffCount': health['handoffCount'], 'handoffSummary': health['handoffSummary'], 'view': copy.deepcopy(d)})
+        if path == '/api/deep-course/pbl-milestone':
+            pbl = type(self).data.get('content', {}).get('pbl', {})
+            for m in pbl.get('milestones', []):
+                if m.get('id') == value.get('milestoneId'):
+                    m['status'] = value.get('status', 'done')
+                    if 'submission' in value:
+                        m['submission'] = value['submission']
+            return self.reply({'ok': True, 'lessonId': value.get('lessonId', ''), 'milestoneId': value.get('milestoneId', ''), 'status': value.get('status', 'done'), 'pbl': copy.deepcopy(pbl)})
         # 【逐行批注】 判断条件 path == '/api/deep-course/start':，成立时执行对应分支。
         if path == '/api/deep-course/start':
             # 【逐行批注】 判断条件 value.get('topicId') in type(self).delayed_topics:，成立时执行对应分支。
@@ -370,6 +407,19 @@ class FixtureServer(BaseHTTPRequestHandler):
         if path == '/api/learning-agent/events':
             # 【逐行批注】 调用 type 完成当前脚本或测试步骤：type(self).data['lesson']['timeline'].append({'type': 'message', 'rol…。
             type(self).data['lesson']['timeline'].append({'type': 'message', 'role': 'user', 'taskId': 'fixture-task', 'text': value['text']})
+            if value.get('classroomMode') == 'multi_agent':
+                type(self).data['lesson']['timeline'].append({
+                    'type': 'message', 'id': 'open-a1', 'role': 'assistant', 'taskId': 't-open-1', 'step': 2,
+                    'text': '已结合你 @ 引用的资料完成协同讲解。', 'at': '2026-12-09T10:01:00Z',
+                    'stageActions': [
+                        {'type': 'spotlight', 'targetId': 'lecture-one', 'caption': '主讲聚焦'},
+                        {'type': 'laser_point', 'x': 40, 'y': 30, 'label': '公式要点'}
+                    ],
+                    'dialogueTurns': [
+                        {'speakerId': 't1', 'speakerName': '张老师', 'role': 'teacher', 'text': '先看定义与条件。', 'callOnStudent': False},
+                        {'speakerId': 'p1', 'speakerName': '林同学', 'role': 'peer', 'text': '我补充一个易错点！', 'callOnStudent': True}
+                    ]
+                })
             # 【逐行批注】 判断条件 value['type'] == 'question_answer':，成立时执行对应分支。
             if value['type'] == 'question_answer':
                 # 【逐行批注】 计算右侧结果并赋给 section，更新脚本状态。
@@ -548,7 +598,9 @@ def run(output):
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-chat-input').fill('请用 <script> 举例，但不要执行。')。
             tab.locator('#dc-chat-input').fill('请用 <script> 举例，但不要执行。')
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-chat-input').press('Enter')。
-            tab.locator('#dc-chat-input').press('Enter')
+            with tab.expect_response(lambda r: r.url.endswith('/api/independent-chat/send')) as chat_resp:
+                tab.locator('#dc-chat-input').press('Enter')
+            assert chat_resp.value.ok
             # 【逐行批注】 执行当前 Python 语句：tab.wait_for_function("document.getElementById('dc-chat-input').value === ''")。
             tab.wait_for_function("document.getElementById('dc-chat-input').value === ''")
             # 【逐行批注】 计算右侧结果并赋给 sent_chat，更新脚本状态。
@@ -642,7 +694,7 @@ def run(output):
             # 【逐行批注】 计算右侧结果并赋给 tab.locator('[data-action，更新脚本状态。
             tab.locator('[data-action=start]').click()
             # 【逐行批注】 执行当前 Python 语句：tab.wait_for_function("document.querySelector('#dc-status').textContent.includes('AI 正在处理…。
-            tab.wait_for_function("document.querySelector('#dc-status').textContent.includes('AI 正在处理')")
+            tab.wait_for_function("Boolean(document.querySelector('#dc-status')?.textContent.includes('AI 正在处理'))")
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-trace-host .gy-agent-trace').is_visible()。
             assert tab.locator('#dc-trace-host .gy-agent-trace').is_visible()
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-stop').is_visible()。
@@ -659,6 +711,7 @@ def run(output):
             assert chat_send.is_disabled(), '空输入时发送按钮应禁用'
             # 【逐行批注】 执行当前 Python 语句：tab.locator('#dc-chat-input').fill(chat_draft)。
             tab.locator('#dc-chat-input').fill(chat_draft)
+            tab.wait_for_function("!document.querySelector('#dc-chat-form button[type=submit]').disabled")
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert not chat_send.is_disabled(), '备课进行中仍应允许独立 AI 聊天'。
             assert not chat_send.is_disabled(), '备课进行中仍应允许独立 AI 聊天'
             # 【逐行批注】 计算右侧结果并赋给 chats_before，更新脚本状态。
@@ -681,7 +734,7 @@ def run(output):
             # 【逐行批注】 执行当前 Python 语句：tab.goto(task_url)。
             tab.goto(task_url)
             # 【逐行批注】 执行当前 Python 语句：tab.wait_for_function("document.querySelector('#dc-status').textContent.includes('AI 正在处理…。
-            tab.wait_for_function("document.querySelector('#dc-status').textContent.includes('AI 正在处理')")
+            tab.wait_for_function("Boolean(document.querySelector('#dc-status')?.textContent.includes('AI 正在处理'))")
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-trace-host .gy-agent-trace').is_visible()。
             assert tab.locator('#dc-trace-host .gy-agent-trace').is_visible()
             # 【逐行批注】 校验关键条件，测试失败时立即报错：assert tab.locator('#dc-stop').is_visible()。
@@ -1184,6 +1237,134 @@ def run(output):
             kb_tab.close()
             assert not errors, errors
             checks.append('深度课堂联网资料与全局记忆知识条、快捷记住、引用卡片及优先联网开关')
+
+            # 验证 OpenMAIC 舞台导演、白板、静音原生TTS、协同课堂多角色、@资料提及、撤销、交接、PBL与四类离线互动实验室。
+            FixtureServer.data = copy.deepcopy(FIXTURE)
+            FixtureServer.data['lesson'].update({'id': 'openmaic-lesson', 'entered': True, 'timeline': [
+                {'type': 'message', 'id': 'open-u0', 'role': 'user', 'text': '看下立体几何与代码', 'taskId': 't-open-0', 'step': 1, 'at': '2026-12-09T10:00:00Z'}
+            ]})
+            FixtureServer.data['undoHistory'] = {'count': 1, 'latestLabel': '舞台导演调度', 'entries': [{'label': '舞台导演调度', 'version': 1}]}
+            FixtureServer.data['contextHealth'] = {'messageCount': 18, 'totalMessages': 18, 'estimatedBytes': 51200, 'nearLimit': True, 'handoffCount': 0, 'handoffSummary': ''}
+            FixtureServer.data['content']['whiteboard'] = {
+                'title': '正四面体高推导白板',
+                'steps': [
+                    {'stepId': 'wb1', 'kind': 'formula', 'title': '底面重心', 'text': 'R = a / \\sqrt{3}', 'x': 12, 'y': 16},
+                    {'stepId': 'wb2', 'kind': 'arrow', 'text': '勾股定理', 'x': 35, 'y': 24, 'toX': 60, 'toY': 45},
+                    {'stepId': 'wb3', 'kind': 'box', 'title': '高结论', 'text': 'h = \\frac{\\sqrt{6}}{3}a', 'x': 58, 'y': 50}
+                ]
+            }
+            FixtureServer.data['content']['pbl'] = {
+                'title': '探究正四面体模型', 'scenario': '分组制作并验证高与体积关系', 'roleName': '几何研究员',
+                'milestones': [{'id': 'm-open-1', 'title': '测量并核对棱长', 'goal': '提交模型棱长与高', 'status': 'todo'}]
+            }
+            FixtureServer.data['content']['media'].extend([
+                {'id': 'mm-open', 'type': 'mindmap_lab', 'status': 'ready', 'title': '导图梳理', 'topic': '立体几何',
+                 'root': {'id': 'r', 'label': '正四面体', 'note': '对称性高', 'children': [{'id': 'n1', 'label': '高与体积', 'note': 'h=(sqrt(6)/3)a'}]},
+                 'focusNodeId': 'r'},
+                {'id': 'qg-open', 'type': 'quiz_game_lab', 'status': 'ready', 'title': '概念配对', 'mode': 'match', 'prompt': '配对概念',
+                 'items': [{'id': 'q1', 'label': '底面外接圆半径', 'target': 'a/sqrt(3)'}, {'id': 'q2', 'label': '体积', 'target': 'sqrt(2)/12*a^3'}]},
+                {'id': 'code-open', 'type': 'code_lab', 'status': 'ready', 'title': 'JS 体积验证器', 'starterCode': 'function solve(a){return Math.round(a*2);}',
+                 'tests': [{'name': '边长3', 'expr': 'solve(3)', 'expected': '6'}]},
+                {'id': 's3d-open', 'type': 'scene3d_lab', 'status': 'ready', 'title': '3D 正四面体', 'preset': 'tetrahedron', 'yaw': 28, 'pitch': 22, 'zoom': 1}
+            ])
+            FixtureServer.data['content']['lecture'][0]['mediaIds'] = ['mm-open', 'qg-open', 'code-open', 's3d-open']
+
+            open_tab = browser.new_page(viewport={'width': 1280, 'height': 720}, reduced_motion='reduce')
+            open_tab.on('pageerror', lambda error: errors.append(str(error)))
+            open_tab.goto(f'http://127.0.0.1:{server.server_port}/deep?lessonId=openmaic-lesson')
+            open_tab.locator('[data-lab-type="mindmap_lab"]').wait_for()
+            assert open_tab.locator('[data-lab-type="quiz_game_lab"]').is_visible()
+            assert open_tab.locator('[data-lab-type="code_lab"]').is_visible()
+            assert open_tab.locator('[data-lab-type="scene3d_lab"] canvas').is_visible()
+            # 验证 code_lab 沙箱自测可安全执行且通过
+            open_tab.locator('[data-lab-type="code_lab"] .il-code-bar button').nth(1).click()
+            open_tab.wait_for_function("document.querySelector('[data-lab-type=\"code_lab\"] .il-code-output').textContent.includes('[通过]')")
+            # 验证默认静音且开关可切换
+            assert open_tab.locator('#dc-tts-toggle').get_attribute('aria-pressed') == 'false'
+            open_tab.locator('#dc-tts-toggle').click()
+            assert open_tab.locator('#dc-tts-toggle').get_attribute('aria-pressed') == 'true'
+            open_tab.locator('#dc-tts-toggle').click()
+            assert open_tab.locator('#dc-tts-toggle').get_attribute('aria-pressed') == 'false'
+            # 验证白板标签与推导步骤
+            open_tab.locator('#dc-tab-whiteboard').click()
+            open_tab.locator('#dc-whiteboard-panel .dc-wb-node').first.wait_for()
+            assert open_tab.locator('#dc-whiteboard-panel .dc-wb-step-list li').count() == 3
+            # 验证 PBL 看板与保存里程碑
+            open_tab.locator('#dc-tab-pbl').click()
+            open_tab.locator('#dc-pbl-board .dc-pbl-card').wait_for()
+            open_tab.locator('#dc-pbl-board select').select_option('done')
+            open_tab.locator('#dc-pbl-board textarea').fill('实测 10cm 通过')
+            with open_tab.expect_response(lambda r: r.url.endswith('/api/deep-course/pbl-milestone')) as pbl_resp:
+                open_tab.locator('#dc-pbl-board .dc-pbl-card button').click()
+            assert pbl_resp.value.ok
+            # 切回讲义，验证默认已开启多角色课堂并展示三人舞台卡，也可关闭为单导师再切回，再验证换角/点名/@菜单
+            open_tab.locator('#dc-tab-lecture').click()
+            assert open_tab.locator('#dc-multi-agent-toggle').get_attribute('aria-pressed') == 'true'
+            open_tab.locator('#dc-stage-cast-bar .dc-cast-card').first.wait_for()
+            assert open_tab.locator('#dc-stage-cast-bar .dc-cast-card').count() == 3
+            assert open_tab.locator('#dc-stage-cast-bar .dc-avatar-svg').count() == 3
+            open_tab.locator('#dc-solo-mode-btn').click()
+            assert open_tab.locator('#dc-solo-mode-btn').get_attribute('aria-pressed') == 'true'
+            assert not open_tab.locator('#dc-stage-cast-bar').is_visible()
+            open_tab.locator('#dc-multi-agent-toggle').click()
+            assert open_tab.locator('#dc-multi-agent-toggle').get_attribute('aria-pressed') == 'true'
+            open_tab.locator('#dc-stage-cast-bar .dc-cast-card').first.wait_for()
+            before_names = open_tab.locator('#dc-stage-cast-bar .dc-cast-name').all_text_contents()
+            with open_tab.expect_response(lambda r: r.url.endswith('/api/deep-course/cast')) as cast_resp:
+                open_tab.locator('#dc-stage-cast-bar .dc-cast-shuffle').click()
+            assert cast_resp.value.ok
+            after_names = open_tab.locator('#dc-stage-cast-bar .dc-cast-name').all_text_contents()
+            assert after_names != before_names
+            open_tab.locator('#dc-stage-cast-bar .dc-cast-card').first.click()
+            assert open_tab.locator('#dc-callon-banner').is_visible()
+            open_tab.locator('#dc-callon-banner .dc-callon-clear').click()
+            assert not open_tab.locator('#dc-callon-banner').is_visible()
+            reply_box = open_tab.locator('#dc-course-reply-input')
+            reply_box.fill('@')
+            open_tab.locator('#dc-mention-menu [data-mention-type="role"]').first.wait_for()
+            open_tab.locator('#dc-mention-menu [data-mention-type="source"]').first.wait_for()
+            open_tab.locator('#dc-mention-menu [data-mention-type="source"]').first.click()
+            assert open_tab.locator('#dc-mention-chips .dc-mention-chip').count() == 1
+            reply_box.fill(reply_box.input_value() + '@')
+            open_tab.locator('#dc-mention-menu [data-mention-type="role"]').first.wait_for()
+            open_tab.locator('#dc-mention-menu [data-mention-type="role"]').first.click()
+            assert open_tab.locator('#dc-callon-banner').is_visible()
+            reply_box.fill(reply_box.input_value() + '请协同讲解')
+            with open_tab.expect_response(lambda r: r.url.endswith('/api/learning-agent/events')) as ma_resp:
+                open_tab.locator('#dc-course-reply-send').click()
+            sent_json = ma_resp.value.request.post_data_json
+            assert sent_json.get('classroomMode') == 'multi_agent'
+            assert sent_json.get('mentionedSources') == ['lib-phys-1']
+            assert sent_json.get('targetSpeakerName')
+            open_tab.locator('.dc-dialogue-card').first.wait_for()
+            open_tab.wait_for_function("document.querySelectorAll('.dc-dialogue-card:not([hidden])').length === 2")
+            assert open_tab.locator('.dc-teaching-message.dc-teaching-multi .dc-teaching-label').count() == 0
+            assert open_tab.locator('.dc-callon-banner.is-callon').is_visible()
+            open_tab.locator('.dc-dialogue-replay').first.click()
+            open_tab.wait_for_timeout(150)
+            if open_tab.locator('#dc-stage-cast-bar .dc-cast-skip').is_visible():
+                open_tab.locator('#dc-stage-cast-bar .dc-cast-skip').click()
+            open_tab.wait_for_function("document.querySelectorAll('.dc-dialogue-card:not([hidden])').length === 2")
+            assert open_tab.locator('#dc-handoff-banner').is_visible()
+            # 触发撤销与上下文交接
+            assert open_tab.locator('#dc-undo-btn').is_visible()
+            with open_tab.expect_response(lambda r: r.url.endswith('/api/deep-course/undo')) as undo_resp:
+                open_tab.locator('#dc-undo-btn').click()
+            assert undo_resp.value.ok
+            assert not open_tab.locator('#dc-undo-btn').is_visible()
+            with open_tab.expect_response(lambda r: r.url.endswith('/api/deep-course/handoff')) as handoff_resp:
+                open_tab.locator('#dc-handoff-action').click()
+            assert handoff_resp.value.ok
+            assert not open_tab.locator('#dc-handoff-banner').is_visible()
+            # 检查桌面端与窄屏无水平溢出
+            for vw, vh in [(1440, 900), (1280, 720), (390, 844)]:
+                open_tab.set_viewport_size({'width': vw, 'height': vh})
+                open_tab.wait_for_timeout(80)
+                no_overflow = open_tab.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+                assert no_overflow, f'OpenMAIC 布局在 {vw}x{vh} 出现水平溢出'
+            open_tab.close()
+            assert not errors, errors
+            checks.append('OpenMAIC 舞台导演、共享白板、静音TTS、多角色课堂、@引用、撤销、交接、PBL与4类离线互动')
             # 【逐行批注】 计算右侧结果并赋给 result，更新脚本状态。
             result = {'fixtureOnly': True, 'checks': checks, 'errors': errors,
                       # 【逐行批注】 执行当前 Python 语句：'longSlidePaging': paging_checks,。

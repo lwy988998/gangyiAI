@@ -621,6 +621,10 @@ Json displayedMessages(Database& db, const Json& task, bool includeCorrected = f
         if (stepCitations.is_array() && !stepCitations.empty()) result.back()["citations"] = stepCitations;
         const auto stepOrigin = task.value("messageMaterialOrigins", Json::object()).value(stepKey, "");
         if (!stepOrigin.empty()) result.back()["materialOrigin"] = stepOrigin;
+        const auto stepActions = task.value("messageStageActions", Json::object()).value(stepKey, Json::array());
+        if (stepActions.is_array() && !stepActions.empty()) result.back()["stageActions"] = stepActions;
+        const auto stepDialogue = task.value("messageDialogueTurns", Json::object()).value(stepKey, Json::array());
+        if (stepDialogue.is_array() && !stepDialogue.empty()) result.back()["dialogueTurns"] = stepDialogue;
     }
     // 【逐行批注】 结束当前函数并返回结果：return result;。
     return result;
@@ -2306,6 +2310,10 @@ Json agentLessonView(Database& db, const AgentAccess& access, const std::string&
                     if (stepCitations.is_array() && !stepCitations.empty()) entry["citations"] = stepCitations;
                     const auto stepOrigin = task.value("messageMaterialOrigins", Json::object()).value(stepKey, "");
                     if (!stepOrigin.empty()) entry["materialOrigin"] = stepOrigin;
+                    const auto stepActions = task.value("messageStageActions", Json::object()).value(stepKey, Json::array());
+                    if (stepActions.is_array() && !stepActions.empty()) entry["stageActions"] = stepActions;
+                    const auto stepDialogue = task.value("messageDialogueTurns", Json::object()).value(stepKey, Json::array());
+                    if (stepDialogue.is_array() && !stepDialogue.empty()) entry["dialogueTurns"] = stepDialogue;
                     shown["timeline"].push_back(std::move(entry));
                 // 【逐行批注】 结束当前代码块。
                 }
