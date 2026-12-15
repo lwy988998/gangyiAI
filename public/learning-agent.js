@@ -4,6 +4,27 @@
   // 【逐行批注】 启用 JavaScript 严格模式，减少隐式错误。
   'use strict';
   // 【逐行批注】 声明前端变量 request，保存本行计算出的数据或对象。
+  const SHOW_REVISIONS_KEY = 'gy-show-ai-revisions';
+  const isShowRevisionsEnabled = () => {
+    try { return localStorage.getItem(SHOW_REVISIONS_KEY) === 'true'; } catch (_) { return false; }
+  };
+  const syncShowRevisionsAttr = enabled => {
+    if (globalThis.document?.documentElement) document.documentElement.dataset.showAiRevisions = enabled ? 'true' : 'false';
+  };
+  const setShowRevisionsEnabled = enabled => {
+    const next = Boolean(enabled);
+    try { localStorage.setItem(SHOW_REVISIONS_KEY, String(next)); } catch (_) {}
+    syncShowRevisionsAttr(next);
+    try { window.dispatchEvent(new CustomEvent('gy:show-ai-revisions-change', {detail: {enabled: next}})); } catch (_) {}
+    return next;
+  };
+  syncShowRevisionsAttr(isShowRevisionsEnabled());
+  window.addEventListener('storage', event => {
+    if (event.key !== SHOW_REVISIONS_KEY) return;
+    const next = event.newValue === 'true';
+    syncShowRevisionsAttr(next);
+    try { window.dispatchEvent(new CustomEvent('gy:show-ai-revisions-change', {detail: {enabled: next}})); } catch (_) {}
+  });
   const request = async (path, data, options = {}) => {
     // 【逐行批注】 声明前端变量 controller，保存本行计算出的数据或对象。
     const controller = new AbortController();
@@ -278,14 +299,20 @@
     const signature = JSON.stringify([record.state, record.revisions]);
     if (note.dataset.signature === signature) return;
     note.dataset.signature = signature;
+    note.dataset.streamState = record.state || '';
     note.replaceChildren();
     const labels = {streaming:'生成中', correcting:'正在自动修正这段内容', interrupted:'这段内容尚未完成核对，可继续重试'};
     if (labels[record.state]) {
-      const status = document.createElement('span'); status.textContent = labels[record.state]; note.append(status);
+      const status = document.createElement('span');
+      status.className = `gy-stream-status gy-stream-status-${record.state}`;
+      status.textContent = labels[record.state];
+      note.append(status);
     }
     const revisions = [...new Set(record.revisions || [])];
+    note.dataset.hasRevisions = revisions.length ? 'true' : 'false';
     if (revisions.length) {
       const details = document.createElement('details'), summary = document.createElement('summary');
+      details.className = 'gy-stream-revisions';
       summary.textContent = '已修正 · 查看改动'; details.append(summary);
       for (const text of revisions) { const previous = document.createElement('del'); previous.textContent = text; details.append(previous); }
       note.append(details);
@@ -305,6 +332,7 @@
           let entry = nodes.get(record.key);
           if (!entry) {
             const node = document.createElement('section'); node.className = 'gy-stream-piece';
+            if (record.field === 'message' && record.state === 'streaming') node.classList.add('gy-message-in');
             node.dataset.streamStep = String(record.step);
             const content = document.createElement(record.field === 'title' ? 'h2' : 'div');
             content.className = 'gy-stream-text'; node.append(content);
@@ -412,8 +440,8 @@
       const shown = handlers.onEvent ? handlers.onEvent(event) !== false : false;
       // 【逐行批注】 声明前端变量 previous，保存本行计算出的数据或对象。
       const previous = exposures.get(taskId), displayedSequences = new Set(previous?.displayedSequences || []);
-      // 【逐行批注】 判断条件 (shown && event.type === 'delta' && event.field === 'message') d…，成立时执行对应逻辑。
-      if (shown && event.type === 'delta' && event.field === 'message') displayedSequences.add(event.seq);
+      // 【逐行批注】 判断条件 (shown && event.type === 'delta' && (event.field === 'message' || event.field === 'dialogue_turn')) d…，成立时执行对应逻辑。
+      if (shown && event.type === 'delta' && (event.field === 'message' || event.field === 'dialogue_turn')) displayedSequences.add(event.seq);
       // 【逐行批注】 执行当前前端表达式：exposures.set(taskId, { ...previous, seq: Math.max(sequence, previous?.seq || 0), display…。
       exposures.set(taskId, { ...previous, seq: Math.max(sequence, previous?.seq || 0), displayedSequences });
     // 【逐行批注】 执行当前前端表达式：};。
@@ -708,6 +736,7 @@
     },
     // 【逐行批注】 计算右侧结果并更新 submit: async event，改变页面或请求状态。
     createStreamState, createStreamView, streamNotice, followLatest,
+    isShowRevisionsEnabled, setShowRevisionsEnabled,
     submit: async event => { await flushExposure(); return request('/api/learning-agent/events', event); },
     // 【逐行批注】 计算右侧结果并更新 control: value，改变页面或请求状态。
     control: value => request('/api/learning-agent/control', value),

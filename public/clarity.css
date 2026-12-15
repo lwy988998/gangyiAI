@@ -318,6 +318,10 @@
 .gy-stream-notice details { margin-top: 4px; }
 .gy-stream-notice summary { cursor: pointer; color: var(--gy-accent, #3d61ce); }
 .gy-stream-notice del { display: block; white-space: pre-wrap; max-height: 180px; overflow: auto; margin-top: 8px; }
+html:not([data-show-ai-revisions="true"]) .gy-stream-notice .gy-stream-revisions,
+html:not([data-show-ai-revisions="true"]) .gy-stream-notice .gy-stream-status-correcting,
+html:not([data-show-ai-revisions="true"]) .gy-stream-notice .gy-stream-status-interrupted { display: none !important; }
+html:not([data-show-ai-revisions="true"]) .gy-stream-notice:not([data-stream-state="streaming"]) { display: none !important; }
 .gy-return-latest { position: absolute; right: 22px; bottom: 18px; z-index: 6; padding: 7px 13px; border: 1px solid var(--gy-border, #dfe6ef); border-radius: 7px; background: var(--gy-surface, #fff); color: var(--gy-accent, #3d61ce); font: inherit; font-size: 13px; cursor: pointer; }
 .gy-return-latest[hidden] { display: none !important; }
 .gy-return-latest-fixed { position: fixed; bottom: 24px; }

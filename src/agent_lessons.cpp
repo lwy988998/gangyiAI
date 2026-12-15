@@ -2528,20 +2528,27 @@ void agentAttachLessonTask(Database& db, const AgentAccess& access, const Json& 
         const auto original = owner.value("event", Json::object());
         // 【逐行批注】 计算右侧结果并写入 auto status，更新当前运行状态。
         const auto status = owner.value("status", "");
+        const bool finishedPlanning = original.value("type", "") == "plan_course" &&
+            original.value("mode", "") == "deep" &&
+            owner.value("course", Json::object()).value("id", "") == lesson.at("courseId") &&
+            (status == "ready" || status == "failed" || status == "cancelled" || status == "superseded");
+        const bool pausedPreparation = original.value("type", "") == "prepare_next" &&
+            original.value("courseId", "") == lesson.at("courseId") &&
+            original.value("topicId", "") == lesson.at("topicId") && status == "waiting_student" &&
+            !lesson.value("deepContent", Json::object()).value("lecture", Json::array()).empty();
         // 【逐行批注】 判断条件 (lesson.at("status") != "draft" || lesson.at("courseId") != even…，成立时执行对应分支。
         if (lesson.at("status") != "draft" || lesson.at("courseId") != event.value("courseId", "") ||
             // 【逐行批注】 执行当前声明或表达式：lesson.value("topicId", "") != event.value("topicId", "") || lesson.value("intent", …。
             lesson.value("topicId", "") != event.value("topicId", "") || lesson.value("intent", "") != "advance" ||
-            // 【逐行批注】 调用 deepCourseEnabled 完成本行所需操作：lesson.value("sourceLearningVersion", -1) != db.learningRevision() ||…。
-            lesson.value("sourceLearningVersion", -1) != db.learningRevision() || !deepCourseEnabled(db, lesson.at("courseId")) ||
-            // 【逐行批注】 执行当前声明或表达式：owner.value("scopeId", "") != access.scopeId || original.value("type", "") != "plan_…。
-            owner.value("scopeId", "") != access.scopeId || original.value("type", "") != "plan_course" || original.value("mode", "") != "deep" ||
-            // 【逐行批注】 调用 object 完成本行所需操作：owner.value("course", Json::object()).value("id", "") != lesson.at("c…。
-            owner.value("course", Json::object()).value("id", "") != lesson.at("courseId") ||
-            // 【逐行批注】 执行当前声明或表达式：(status != "ready" && status != "failed" && status != "cancelled" && status != "supe…。
-            (status != "ready" && status != "failed" && status != "cancelled" && status != "superseded"))
-            // 【逐行批注】 检测到错误情形时抛出异常：throw std::invalid_argument("只能继续同范围、同知识点、学习情况未变且原规划任务已结束的深度备课草稿");。
-            throw std::invalid_argument("只能继续同范围、同知识点、学习情况未变且原规划任务已结束的深度备课草稿");
+            !deepCourseEnabled(db, lesson.at("courseId")) ||
+            owner.value("scopeId", "") != access.scopeId || (!finishedPlanning && !pausedPreparation))
+            throw std::invalid_argument("只能继续同范围、同知识点且原任务已结束的深度备课草稿");
+        // 事务内再次核对，避免用户确认后另一窗口已经更新进度或接手续课。
+        if (lesson.value("sourceLearningVersion", -1) != db.learningRevision() || event.contains("draftReview")) {
+            const auto review = deepDraftReview(db, lesson);
+            if (review.empty() || event.value("draftReview", "") != review)
+                throw std::invalid_argument("草稿或学习进度已变化，请刷新课堂并重新确认。");
+        }
         // 【逐行批注】 计算右侧结果并写入 lesson["taskId"]，更新当前运行状态。
         lesson["taskId"] = taskId; lesson["teachingTaskId"] = taskId;
         // 【逐行批注】 计算右侧结果并写入 lesson["updatedAt"]，更新当前运行状态。

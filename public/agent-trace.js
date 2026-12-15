@@ -520,7 +520,8 @@
         // 【逐行批注】 判断条件 (!collapseTouched) {，成立时执行对应逻辑。
         if (!collapseTouched) {
           // 【逐行批注】 判断条件 (['failed', 'paused'].includes(status)) collapsed = false;，成立时执行对应逻辑。
-          if (['failed', 'paused'].includes(status)) collapsed = false;
+          if (status === 'failed') collapsed = options.collapseFailed?.(task) === true;
+          else if (status === 'paused') collapsed = false;
           // 【逐行批注】 当前一条件不成立时继续判断：(active(task)) collapsed = options.defaultCollapsed === true;。
           else if (active(task)) collapsed = options.defaultCollapsed === true;
           // 【逐行批注】 当前一条件不成立时继续判断：(options.collapseWhenDone) collapsed = true;。

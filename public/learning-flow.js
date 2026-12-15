@@ -18,18 +18,8 @@
   const byId = id => document.getElementById(id);
   // 【逐行批注】 声明前端变量 element，保存本行计算出的数据或对象。
   const element = (tag, text, className = '') => { const node = document.createElement(tag); node.textContent = text; node.className = className; return node; };
-  // 【逐行批注】 定义函数 api，封装可复用的前端行为。
-  async function api(path, data, method = 'POST') {
-    // 【逐行批注】 声明前端变量 response，保存本行计算出的数据或对象。
-    const response = await fetch(path, data === undefined ? undefined : {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
-    // 【逐行批注】 声明前端变量 result，保存本行计算出的数据或对象。
-    const result = await response.json();
-    // 【逐行批注】 判断条件 (!response.ok) throw new Error(result.error || '请求未完成，请重试');，成立时执行对应逻辑。
-    if (!response.ok) throw new Error(result.error || '请求未完成，请重试');
-    // 【逐行批注】 结束当前函数并返回结果：return result;。
-    return result;
-  // 【逐行批注】 结束当前前端代码块。
-  }
+  const api = (path, data, method = 'POST') =>
+    GangyiHttp.request(path, data, {method, fallback: '请求未完成，请重试'});
   // 【逐行批注】 声明前端变量 localTime，保存本行计算出的数据或对象。
   const localTime = text => text ? new Date(text).toLocaleString('zh-CN') : '';
   // 【逐行批注】 声明前端变量 drafts，保存本行计算出的数据或对象。
@@ -562,7 +552,8 @@
     // 【逐行批注】 声明前端变量 box，保存本行计算出的数据或对象。
     const box = element('section', '', 'classroom-card ai-next-step'); box.id = 'ai-next-step';
     // 【逐行批注】 声明前端变量 detail，保存本行计算出的数据或对象。
-    const detail = element('p', '正在读取真实 AI 的下一步建议…'), link = element('a', '查看学习安排 →');
+    box.hidden = true;
+    const detail = element('p'), link = element('a', '查看学习安排 →');
     // 【逐行批注】 声明前端变量 fullDetail，保存本行计算出的数据或对象。
     const fullDetail=element('details','','course-more'), fullText=element('p','','ai-next-full');
     // 【逐行批注】 计算右侧结果并更新 fullText.style.whiteSpace，改变页面或请求状态。
@@ -577,15 +568,27 @@
         // 【逐行批注】 声明前端变量 data，保存本行计算出的数据或对象。
         const data = await api('/api/home/next-step');
         // 【逐行批注】 声明前端变量 text，保存本行计算出的数据或对象。
-        const text=data.lesson ? data.lesson.title + '：' + (data.message || 'AI 已完成备课') : data.message || '等待 AI 更新';
-        // 【逐行批注】 声明前端变量 sentence，保存本行计算出的数据或对象。
-        const sentence=(text.match(/^[\s\S]*?[。！？\n]/)?.[0]||text).trim();
-        // 【逐行批注】 计算右侧结果并更新 detail.textContent，改变页面或请求状态。
-        detail.textContent=sentence;fullText.textContent=text;fullDetail.hidden=sentence===text.trim();
+        // 来源前缀可能单独占一行。摘要保留来源并带上第一句实际建议。
+        const message = (data.message || '').trim().replace(/^(AI\s*补充[：:])\s*/u, '$1');
+        const hasAdvice = message && !/^AI\s*补充[：:]$/u.test(message);
+        box.hidden = !data.lesson && !hasAdvice;
+        if (box.hidden) return;
+        const text = data.lesson ? data.lesson.title + '：' + (hasAdvice ? message : 'AI 已完成备课') : message;
+        const sentence = (text.match(/^[\s\S]*?[。！？\n]/)?.[0] || text).trim();
+        detail.textContent = sentence;
+        fullText.textContent = text;
+        fullDetail.hidden = sentence === text;
         // 【逐行批注】 计算右侧结果并更新 link.href，改变页面或请求状态。
         link.href = data.lesson ? '/agent-prepare.html?taskId='+encodeURIComponent(data.id) : '/my-courses#weekly-plan'; link.hidden = !data.lesson; link.textContent = data.lesson ? '查看 AI 已备好的学习内容 →' : '查看学习安排 →';
       // 【逐行批注】 计算右侧结果并更新 } catch (_) { detail.textContent，改变页面或请求状态。
-      } catch (_) { detail.textContent = '等待 AI 更新，已保存的课程仍可继续阅读。'; }
+      } catch (_) {
+        box.hidden = false;
+        fullDetail.hidden = true;
+        detail.textContent = '暂时无法更新学习建议，仍可继续已保存的课程。';
+        link.hidden = false;
+        link.href = '/my-courses';
+        link.textContent = '我的课程 →';
+      }
     // 【逐行批注】 结束当前前端代码块。
     }
     // 【逐行批注】 计算右侧结果并更新 load(); setInterval(()，改变页面或请求状态。

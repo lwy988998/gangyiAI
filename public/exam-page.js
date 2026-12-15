@@ -598,7 +598,7 @@
           <h1 id="exam-session-title">最近的试卷</h1>
           <button type="button" class="exam-button" id="exam-show-import" aria-controls="exam-upload">导入试卷</button>
         </div>
-        <div id="exam-session-list" class="exam-session-list"></div>
+        <div id="exam-session-list" class="exam-session-list" aria-live="polite"></div>
       </section>
       <section id="exam-upload" aria-labelledby="exam-upload-title">
         <h2 id="exam-upload-title" tabindex="-1">导入试卷</h2>
@@ -614,7 +614,50 @@
       entry.hidden = true;
       $('exam-upload-title').focus();
     };
-    request('/api/exam-explanations').then(result => { const list = $('exam-session-list'); for (const item of result.sessions || []) { const link = document.createElement('a'); link.className = 'exam-session-link'; link.href = `/exam-explanations?id=${encodeURIComponent(item.id)}`; const title = document.createElement('strong'); title.textContent = item.title || '试卷讲解'; const state = document.createElement('span'); state.textContent = statusLabel(item.status); link.append(title, state); list.append(link); } if (!list.childElementCount) list.textContent = '还没有试卷。'; }).catch(() => {});
+    const list = $('exam-session-list');
+    async function loadSessions() {
+      list.setAttribute('aria-busy', 'true');
+      list.textContent = '正在读取试卷…';
+      try {
+        const result = await request('/api/exam-explanations');
+        if (!Array.isArray(result.sessions)) throw new Error('试卷列表不完整');
+        list.replaceChildren();
+        for (const item of result.sessions) {
+          const link = document.createElement('a');
+          link.className = 'exam-session-link';
+          link.href = '/exam-explanations?id=' + encodeURIComponent(item.id);
+          const title = document.createElement('strong');
+          title.textContent = item.title || '试卷讲解';
+          const state = document.createElement('span');
+          state.textContent = statusLabel(item.status);
+          link.append(title, state);
+          list.append(link);
+        }
+        if (!result.sessions.length) {
+          list.innerHTML = `<div class="exam-start">
+            <svg width="84" height="76" viewBox="0 0 84 76" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="12" y="13" width="42" height="55" rx="4" transform="rotate(-12 33 40)" fill="var(--gy-surface-alt)"/>
+              <path d="M29 6h26l12 12v42a4 4 0 0 1-4 4H29a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4Z" fill="var(--gy-surface)"/>
+              <path d="M55 6v12h12M34 23h20M34 31h12M34 39h7M34 47h7"/>
+              <circle cx="60" cy="47" r="14" fill="var(--gy-surface-alt)"/><path d="m70 57 10 10M54 47l4 4 8-9"/>
+            </svg>
+            <h2>还没有试卷。</h2>
+            <p>导入试卷照片或 PDF，核对识别结果后，就能逐题向 AI 提问。</p>
+          </div>`;
+        }
+      } catch (_) {
+        list.textContent = '试卷列表暂时无法读取。';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'exam-button secondary';
+        retry.textContent = '重新读取试卷';
+        retry.addEventListener('click', loadSessions);
+        list.append(retry);
+      } finally {
+        list.setAttribute('aria-busy', 'false');
+      }
+    }
+    void loadSessions();
     import('/vendor/pdfjs/pdf.min.mjs').then(pdfjs => {
       pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
       let controller;
@@ -635,7 +678,9 @@
           location.href = `/exam-explanations?id=${encodeURIComponent(created.id)}`;
         } catch (error) { const status = document.querySelector('.exam-import__status'); if (status) { status.textContent = error.message; status.dataset.kind = 'error'; } throw error; }
       }});
-    }).catch(error => { root.textContent = `本地 PDF 页面组件未加载：${error.message}`; });
+    }).catch(() => {
+      $('exam-import-root').textContent = '试卷导入组件未加载，请刷新页面后重试。';
+    });
   } else {
     if (learningTools) {
       const sessions = document.createElement('a');

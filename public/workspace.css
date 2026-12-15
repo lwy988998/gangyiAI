@@ -1,5 +1,56 @@
 /* 澄明课堂的本课上下文和深色配色。 */
+/* 导航条单独过渡，阅读内容的位置由浏览器恢复。 */
+.clarity-app.page-transition { animation: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  :root { --gy-turn: 1; --gy-hinge: left; }
+  :root[data-gy-back] { --gy-turn: -1; --gy-hinge: right; }
+  .clarity-app > :is(.site-header, .my-ai-top) { view-transition-name: gy-header; }
+  ::view-transition-group(gy-header) { animation-duration: 240ms; }
+  ::view-transition-old(root) { animation: gy-leave 255ms ease-in both; }
+  ::view-transition-new(root) {
+    transform-origin: var(--gy-hinge) center;
+    animation: gy-turn 370ms cubic-bezier(.2,.75,.22,1) both;
+  }
+  @keyframes gy-leave {
+    to { opacity: 0; transform: translateX(calc(-11% * var(--gy-turn))); }
+  }
+  @keyframes gy-turn {
+    from {
+      opacity: .12;
+      transform: perspective(1400px) translateX(calc(21% * var(--gy-turn))) rotateY(calc(-9deg * var(--gy-turn)));
+    }
+  }
+  @supports not (view-transition-name: gy-header) {
+    .clarity-app > main { animation: gy-arrive 250ms ease-out; }
+  }
+  .gy-learning-menu:popover-open, .dc-dialog[open] { animation: gy-arrive 180ms ease-out; }
+  @keyframes gy-arrive { from { opacity: .2; transform: translateY(10px); } }
+  .gy-message-in {
+    --gy-offset: -20px;
+    transform-origin: bottom left;
+    animation: gy-message 320ms cubic-bezier(.16,.8,.24,1);
+  }
+  .gy-message-in:is(.user,.chat-row-mine) { --gy-offset: 20px; transform-origin: bottom right; }
+  @keyframes gy-message {
+    from { opacity: .08; transform: translate(var(--gy-offset), 18px) scale(.975); }
+  }
+}
+.home-goal-surface.is-dragging { outline: 2px dashed var(--gy-accent); outline-offset: 3px; }
+.clarity-app .home-mode-panel { position: relative; padding-inline-end: 28px; }
+.home-mode-panel[aria-pressed=true]::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 6px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-66%) rotate(45deg);
+}
 .gy-theme-toggle,
+.gy-revisions-toggle,
 .gy-context-close {
   flex: none;
   min-height: 36px;
@@ -13,6 +64,7 @@
   cursor: pointer;
 }
 .gy-theme-toggle:hover,
+.gy-revisions-toggle:hover,
 .gy-context-close:hover { background: var(--gy-surface-alt); color: var(--gy-accent); }
 .gy-context-panel { min-width: 0; background: var(--gy-surface); color: var(--gy-text); overflow: auto; }
 .gy-context-panel[hidden] { display: none; }
@@ -133,6 +185,12 @@
 [data-workspace-theme=dark] .clarity-app main:has(#ask-form) :is(.text-slate-600, #ask-empty) { color: var(--gy-muted); }
 [data-workspace-theme=dark] .clarity-app #ask-empty { background: var(--gy-surface-alt); border-color: var(--gy-border); }
 [data-workspace-theme=dark] .clarity-app :focus-visible { outline-color: var(--gy-accent); }
+[data-workspace-theme=dark] .clarity-app .my-ai-sidebar { background: var(--gy-surface); }
+[data-workspace-theme=dark] .clarity-app .my-ai-sidebar nav a:is(.is-active, :hover) {
+  background: var(--gy-surface-alt);
+}
+[data-workspace-theme=dark] .clarity-app :is(input,textarea)::placeholder { color: var(--gy-muted); }
+[data-workspace-theme=dark] .gy-starters h2 { color: var(--gy-text); }
 
 /* 学习页共用单行页头，菜单在浏览器顶层展示。 */
 body.gy-compact-workspace { --gy-learning-bar-height: 48px; }
@@ -308,10 +366,264 @@ body.gy-compact-workspace { --gy-learning-bar-height: 48px; }
   overscroll-behavior: contain;
   box-shadow: none;
 }
-.gy-ask-workspace section:has(> #ask-form) { flex: none; margin-top: 8px; padding: 10px; }
-.gy-ask-workspace textarea { min-height: 66px; max-height: 30dvh; }
+.gy-ask-workspace section:has(> #ask-form) {
+  flex: none;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border-color: var(--gy-border);
+  box-shadow: none;
+}
+.gy-ask-workspace section:has(> #ask-form:focus-within) {
+  border-color: var(--gy-accent);
+  box-shadow: 0 0 0 3px var(--gy-surface-alt);
+}
+.gy-ask-workspace #ask-form {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+.gy-ask-workspace #ask-form > div { grid-column: 1 / -1; }
+.gy-ask-workspace #ask-question {
+  display: block;
+  field-sizing: content;
+  min-height: 50px;
+  max-height: min(26dvh, 190px);
+  line-height: 1.55;
+  font-size: 16px;
+  padding: 3px;
+  border: 0;
+  resize: none;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  color: var(--gy-text);
+}
+#ask-feedback { font-size: 13px; color: var(--gy-muted); }
+/* 导师、资料问答和重试都与当前工作区使用同一套颜色。 */
+.gy-ask-workspace .chat-bubble {
+  background: var(--gy-surface);
+  color: var(--gy-text);
+  border-color: var(--gy-border);
+  font-size: 15px;
+  font-weight: 400;
+  min-width: 0;
+}
+.gy-ask-workspace .chat-bubble-mine {
+  background: var(--gy-surface-alt);
+  border-bottom-right-radius: 4px;
+}
+.gy-ask-workspace .chat-bubble-ai { border-bottom-left-radius: 4px; }
+.gy-ask-workspace .chat-body :is(h3,h4,h5,h6) { color: var(--gy-text); }
+.gy-ask-workspace .chat-body :is(code,blockquote),
+[data-workspace-theme=dark] .clarity-app .ma-message-content pre {
+  background: var(--gy-surface-alt);
+  color: var(--gy-text);
+  border-color: var(--gy-accent);
+}
+.gy-ask-workspace :is(.chat-body a,.chat-chip,.chat-copy,.chat-jump) {
+  color: var(--gy-accent);
+  background: var(--gy-surface);
+  border-color: var(--gy-border);
+}
+.gy-ask-workspace :is(.chat-chip,.chat-copy,.chat-jump):hover {
+  background: var(--gy-surface-alt);
+  border-color: var(--gy-accent);
+}
+.gy-ask-workspace .chat-jump { box-shadow: 0 3px 12px var(--gy-border); }
+.gy-ask-workspace :is(.chat-actions,.chat-body hr) { border-color: var(--gy-border); }
+.gy-ask-workspace .chat-thinking { color: var(--gy-muted); }
+.gy-ask-workspace :is(.chat-thinking i,.chat-cursor) { background: var(--gy-accent); }
+.gy-ask-workspace .chat-cursor[hidden] { display: none; }
+.gy-ask-workspace .chat-error,
+[data-workspace-theme=dark] .clarity-app #my-ai-status.error { color: var(--gy-danger, #a4373e); }
+.gy-ask-workspace #ask-form button { min-height: 44px; padding: 6px 19px; border-radius: 7px; }
+.gy-ask-workspace #ask-form :is(#ask-submit, #ask-stop) { grid-column: 3; grid-row: 2; }
+.gy-ask-workspace #ask-form button[hidden] { display: none; }
+.gy-ask-workspace #ask-form #ask-stop { color: var(--gy-accent); border: 1px solid currentColor; }
+.gy-ask-workspace #ask-form #ask-stop::before {
+  content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+  margin-right: 7px; background: currentColor;
+}
+.gy-ask-workspace #ask-messages:has(.gy-starters) { display: flex; }
+.clarity-app .gy-ask-workspace #ask-empty.gy-starters,
+.clarity-app #chat-messages .gy-starters {
+  width: min(100%, 510px);
+  margin: auto;
+  color: var(--gy-text);
+  background: transparent;
+}
+.gy-starters > svg { display: block; margin-inline: auto; color: var(--gy-accent); }
+.gy-starters h2 {
+  margin: 14px 0 24px;
+  font-size: clamp(24px, 2.3vw, 30px);
+  font-weight: 650;
+  text-align: center;
+  line-height: 1.35;
+}
+.gy-starters button {
+  background: transparent;
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--gy-muted);
+  border-top: 1px solid var(--gy-border);
+}
+.gy-starters button strong { color: var(--gy-text); }
+.gy-starters button svg { color: var(--gy-accent); }
+.gy-starters button:hover, .gy-starters button:focus-visible { background: var(--gy-surface-alt); }
+@media (max-width: 540px) {
+  .gy-starters button { grid-template-columns: 1fr auto; gap: 2px 8px; padding: 12px 4px; }
+  .gy-starters button svg { grid-area: 1 / 2 / 3; }
+  .gy-starters h2 { margin-bottom: 16px; }
+  .gy-ask-workspace #ask-form button { padding-inline: 12px; }
+  #ask-feedback { font-size: 12px; }
+}
+@media (max-height: 520px) {
+  .gy-starters > svg { display: none; }
+  .gy-starters h2 { margin: 0 0 8px; font-size: 19px; }
+  .gy-starters button { padding-block: 8px; }
+  .gy-ask-workspace #ask-question { min-height: 32px; }
+}
 .gy-compact-workspace:has(.gy-ask-workspace) > .dark-footer { display: none; }
 .gy-learning-menu .ask-material { margin: 0 4px 8px; }
+
+#deep-course-app.dc-needs-course {
+  display: grid;
+  min-height: calc(100dvh - var(--gy-header-height));
+  padding: 24px;
+  place-items: center;
+  text-align: center;
+}
+.dc-needs-course h1 { color: var(--gy-text); font-size: 25px; }
+.dc-needs-course #dc-status { margin: 12px auto 24px; color: var(--gy-muted); }
+.dc-needs-course a { min-height: 44px; padding-inline: 18px; }
+.clarity-app .ai-next-step[hidden] { display: none; }
+.clarity-app .ai-next-step:not([hidden]) { margin: 14px 0 20px; }
+.clarity-app .ma-chat-title h2 { min-width: 0; overflow-wrap: anywhere; }
+.clarity-app .ma-chat-scroll { scroll-behavior: auto; overscroll-behavior: contain; }
+.clarity-app .ma-chat-composer textarea:focus-visible {
+  outline: 2px solid var(--gy-accent);
+  outline-offset: 1px;
+}
+#chat-list-toggle { display: none; }
+@media (max-width: 780px) {
+  .clarity-app .my-ai-top:has(.gy-display-toggle) { padding: 6px 12px 0; min-height: 0; }
+  .clarity-app .my-ai-top:has(.gy-display-toggle) .clarity-header-actions { margin-left: auto; }
+  .gy-display-toggle {
+    display: grid;
+    place-items: center;
+    order: 1;
+    width: 42px;
+    height: 42px;
+    border: 0;
+    background: transparent;
+    color: var(--gy-text);
+  }
+  #gy-display-options:popover-open {
+    position: fixed;
+    inset: 52px 12px auto auto;
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid var(--gy-border);
+    border-radius: 12px;
+    background: var(--gy-surface);
+    box-shadow: 0 10px 26px rgb(17 40 80 / 12%);
+  }
+  #gy-display-options button { min-height: 44px; }
+  .clarity-app[data-my-ai-page=chat] {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  [data-my-ai-page=chat] .my-ai-top { flex-shrink: 0; padding-block-start: 8px; }
+  [data-my-ai-page=chat] .my-ai-sidebar { padding: 6px 10px; }
+  [data-my-ai-page=chat] :is(.my-ai-shell,.my-ai-main,#my-ai-content) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+  }
+  [data-my-ai-page=chat] .my-ai-main { padding: 4px 10px max(10px,env(safe-area-inset-bottom)); }
+  [data-my-ai-page=chat] .my-ai-heading { margin: 0; }
+  [data-my-ai-page=chat] .my-ai-heading h1,
+  [data-my-ai-page=chat] #my-ai-status:not(.error) {
+    position: absolute;
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  [data-my-ai-page=chat] .ma-chat-layout {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+  }
+  #chat-list-toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    align-self: flex-start;
+    min-height: 42px;
+    padding-inline: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    background: transparent;
+    color: var(--gy-accent);
+    border: 0;
+  }
+  #chat-list-toggle::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  #chat-list-toggle[aria-expanded=true]::after { transform: rotate(225deg); }
+  #chat-list-toggle[aria-expanded=false] + #chat-history { display: none; }
+  #chat-history { max-height: min(30dvh,250px); flex: none; }
+  [data-my-ai-page=chat] .ma-chat-room { flex: 1; height: auto; min-height: 305px; }
+  [data-my-ai-page=chat] .ma-chat-title { padding: 9px 12px; }
+  [data-my-ai-page=chat] .ma-chat-title h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-my-ai-page=chat] .ma-chat-title .ma-actions { flex-shrink: 0; gap: 5px; }
+  [data-my-ai-page=chat] .ma-chat-title .ma-button { padding-inline: 10px; }
+  #chat-agent-trace { max-height: 24dvh; overflow: auto; }
+  #chat-agent-trace .gy-agent-trace { margin: 8px 10px; }
+  #chat-agent-trace .gy-trace-head { align-items: center; padding: 6px 10px; }
+  #chat-agent-trace .gy-trace-notice { padding: 0 10px 8px; margin: 0; }
+  #chat-agent-trace [data-collapsed=true] .gy-trace-meta { display: none; }
+  #chat-agent-trace .gy-trace-toggle { min-height: 36px; }
+  [data-my-ai-page=chat] .ma-message.user .ma-message-content { padding: 9px 12px; }
+  [data-my-ai-page=chat] .ma-chat-scroll { padding: 12px; }
+  [data-my-ai-page=chat] .ma-chat-composer { padding: 10px; }
+  [data-my-ai-page=chat] .ma-chat-composer > .ma-actions { align-items: center; gap: 6px; }
+  [data-my-ai-page=chat] .ma-chat-composer .ma-task-status { flex: 1; min-width: 80px; }
+  [data-my-ai-page=chat] .ma-chat-composer .ma-button { padding-inline: 10px; min-height: 44px; }
+  #chat-form textarea { display: block; field-sizing: content; min-height: 68px; max-height: 20dvh; font-size: 16px; }
+  #chat-form .ma-actions { gap: 6px; flex-wrap: nowrap; }
+  #chat-form .ma-actions > div { flex-shrink: 0; }
+  #chat-form #send-chat { min-height: 44px; }
+}
 
 .gy-compact-workspace .exam-page { padding: 12px clamp(12px, 2.2vw, 30px); }
 .gy-compact-workspace .exam-workspace {
@@ -368,4 +680,283 @@ body.gy-compact-workspace { --gy-learning-bar-height: 48px; }
 @media (max-width: 420px) {
   .deep-course-body.gy-compact-workspace > .site-header .dark-nav-shell { gap: 6px; padding-inline: 8px; }
   .deep-course-body.gy-compact-workspace > .site-header #dc-fullscreen .dc-action-label { display: none; }
+}
+
+/* 桌面工作区。侧栏的图标和首页的书本插图不挤占窄屏空间。 */
+.gy-workspace-home, .my-ai-sidebar nav svg, .course-illustration, #focus-goal, .gy-quick-open { display: none; }
+#gy-quick-nav {
+  width: min(520px, 92vw);
+  padding: 0;
+  margin: min(14vh, 130px) auto auto;
+  border: 1px solid var(--gy-border);
+  border-radius: 14px;
+  background: var(--gy-surface);
+  color: var(--gy-text);
+  box-shadow: 0 18px 64px rgb(10 26 64 / 20%);
+}
+#gy-quick-nav::backdrop { background: rgb(10 22 49 / 42%); }
+#gy-quick-nav > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--gy-border);
+}
+#gy-quick-nav input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 2px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--gy-text);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+#gy-quick-nav > div:has(input:focus) { border-bottom-color: var(--gy-accent); }
+#gy-quick-nav button, .gy-quick-open kbd {
+  background: var(--gy-surface);
+  color: var(--gy-muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 6px;
+  border: 1px solid var(--gy-border);
+  border-radius: 7px;
+}
+#gy-destinations { max-height: min(49vh, 425px); overflow: auto; overscroll-behavior: contain; padding: 8px; }
+#gy-destinations a {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px;
+  color: var(--gy-text);
+  font-size: 15px;
+  text-decoration: none;
+  border-radius: 7px;
+}
+#gy-destinations a:hover { background: var(--gy-bg); }
+#gy-destinations [aria-selected=true] { background: var(--gy-surface-alt); color: var(--gy-accent); font-weight: 600; }
+#gy-destinations span, #gy-quick-nav footer { font-size: 13px; font-weight: 400; color: var(--gy-muted); }
+#gy-quick-nav footer { padding: 12px 20px; border-top: 1px solid var(--gy-border); }
+#gy-quick-nav p { padding: 16px 20px 28px; margin: 0; }
+@media (min-width: 1200px) {
+  .clarity-app .gy-quick-open {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+    min-height: 36px;
+    border: 1px solid var(--gy-border);
+    background: var(--gy-surface);
+    border-radius: 7px;
+    padding: 5px 9px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--gy-muted);
+    cursor: pointer;
+  }
+  .clarity-app .gy-quick-open:hover { color: var(--gy-accent); border-color: var(--gy-accent); }
+}
+@media (min-width: 1200px) and (max-width: 1279px) {
+  .gy-quick-open kbd { display: none; }
+}
+@media (min-width: 901px) {
+  .clarity-app .gy-workspace-home {
+    display: flex;
+    align-items: center;
+    padding-right: 14px;
+    border-right: 1px solid var(--gy-border);
+    flex: none;
+  }
+  .gy-workspace-home img { width: 30px; height: 30px; }
+  .clarity-app :is(.gy-theme-toggle,.gy-revisions-toggle) { font-size: 13px; }
+  .clarity-app :is(.gy-theme-toggle,.gy-revisions-toggle):not(:hover):not([aria-pressed=true]) {
+    border-color: transparent;
+    color: var(--gy-muted);
+    background: transparent;
+  }
+  .clarity-app .home-page { padding-top: clamp(22px, 4vh, 46px); max-width: 1312px; }
+  .clarity-app .home-intro {
+    display: flex;
+    flex-direction: row;
+    gap: 18px;
+    align-items: center;
+    justify-content: flex-start;
+    margin-bottom: 22px;
+  }
+  .clarity-app .home-intro h1 { font-size: clamp(27px, 2.35vw, 36px); margin: 0; }
+  #home-date { margin-right: auto; font-size: 14px; color: var(--gy-muted); }
+  .clarity-home-primary, .clarity-home-support {
+    grid-template-columns: minmax(0, 1.4fr) minmax(340px, 1fr);
+    gap: 24px;
+  }
+  .clarity-goal-heading { display: grid; grid-template-columns: 1fr auto; margin-bottom: 17px; }
+  .clarity-goal-heading h2 { font-size: 20px; }
+  .clarity-goal-heading p { margin: 0; font-size: 14px; }
+  #focus-goal {
+    display: flex;
+    grid-area: 1 / 2 / 3;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--gy-muted);
+  }
+  #focus-goal:hover { color: var(--gy-accent); }
+  #focus-goal kbd { font: inherit; padding: 0 7px; border: 1px solid var(--gy-border); border-radius: 7px; }
+  .clarity-app .home-goal-form { padding: clamp(20px, 2vw, 30px); }
+  .clarity-app .home-goal-surface:focus-within {
+    border-color: var(--gy-accent) !important;
+    box-shadow: 0 0 0 3px var(--gy-surface-alt);
+  }
+  .clarity-app .home-goal-surface textarea { min-height: clamp(94px, 13vh, 132px); font-size: 16px; }
+  .clarity-app .clarity-goal-examples:empty { display: none; }
+  .clarity-app #goal-examples:not(:empty)::before {
+    content: '试试这些';
+    color: var(--gy-muted);
+    font-size: 13px;
+    align-self: center;
+  }
+  .clarity-app #goal-examples .goal-example { font-size: 13px; color: var(--gy-accent); }
+  .clarity-app #goal-examples .goal-example:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .clarity-app #ai-next-step { flex-wrap: wrap; align-items: baseline; }
+  .clarity-app #ai-next-step > p { flex: 1; min-width: min(100%, 320px); overflow-wrap: anywhere; font-size: 14px; }
+  .clarity-app #ai-next-step > details { max-width: 100%; color: var(--gy-text); background: transparent; }
+  .clarity-app #ai-next-step > details[open] { flex-basis: 100%; }
+  .clarity-app #ai-next-step:has(details[open]) > p { display: none; }
+  .clarity-app #ai-next-step .ai-next-full { overflow-wrap: anywhere; margin: 12px 0; line-height: 1.85; }
+  .clarity-app .uc-primary { text-decoration: none; }
+  .clarity-app .uc-course-grid > p:only-child { grid-column: 1 / -1; font-size: 15px; color: var(--gy-muted); }
+  .clarity-app #courses-panel > a.uc-primary {
+    padding-inline: 0;
+    color: var(--gy-accent);
+    background: transparent;
+    margin-bottom: 14px;
+  }
+  .clarity-app #courses-panel > a.uc-primary:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .clarity-app .home-mode-panel { padding: 11px 14px; }
+  .clarity-app .home-mode-panel b { font-size: 14px; }
+  .clarity-app .home-mode-panel:hover { border-color: var(--gy-accent); }
+
+  /* 封面将课程进度和继续操作放在同一侧，长标题在插图上方自然折行。 */
+  .clarity-app .home-hero .clarity-continue {
+    background: #304fb8;
+    color: white;
+    padding: clamp(21px, 2.1vw, 32px);
+    overflow: hidden;
+  }
+  [data-workspace-theme=dark] .clarity-app .home-hero .clarity-continue { background: #233d89; }
+  .clarity-app .clarity-continue :is(h2,h3) { color: inherit; }
+  .clarity-app .clarity-continue :is(p,.clarity-state,#clarity-continue-progress) {
+    font-size: 14px;
+    color: #e2ebff;
+    overflow-wrap: anywhere;
+  }
+  .clarity-continue .profile-heading { margin-bottom: clamp(18px, 3vh, 35px); }
+  .clarity-continue h3 { font-size: clamp(24px, 2vw, 30px); line-height: 1.4; }
+  .clarity-continue .clarity-course-track { background: #ffffff40; height: 5px; }
+  .clarity-continue .clarity-course-track > span { background: white; }
+  .clarity-continue-bottom {
+    position: relative;
+    flex-direction: column;
+    align-items: start;
+    gap: 12px;
+    padding: 29px 45% 0 0;
+  }
+  .clarity-continue-bottom .course-illustration {
+    display: block;
+    position: absolute;
+    bottom: -8px;
+    right: -8px;
+    width: min(48%, 206px);
+    height: auto;
+    max-height: 122%;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .clarity-app .clarity-continue #clarity-continue-link {
+    color: #2f50b8;
+    background: white;
+    font-size: 14px;
+    padding-inline: 18px;
+  }
+  .clarity-app .clarity-continue #clarity-continue-link:hover { background: #e8efff; }
+  .clarity-app .clarity-continue #clarity-continue-link:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+
+  /* 保持两种对话的阅读宽度、输入框与发送操作一致。 */
+  .gy-ask-workspace > section { max-width: 930px; margin-inline: auto; padding-block: 18px 26px; }
+  .clarity-app .gy-ask-workspace #ask-messages {
+    background: transparent;
+    border: 0;
+    padding-inline: 14px;
+  }
+  .clarity-app .gy-ask-workspace .chat-bubble { font-size: 16px; }
+  .clarity-app .gy-ask-workspace .chat-bubble-ai { max-width: 100%; }
+  .clarity-app .gy-ask-workspace section:has(> #ask-form), .clarity-app #chat-form {
+    border: 1px solid var(--gy-border);
+    border-radius: 14px;
+    padding: 12px 16px;
+    box-shadow: 0 5px 18px rgb(19 43 101 / 6%);
+  }
+  .clarity-app .gy-ask-workspace section:has(> #ask-form:focus-within), .clarity-app #chat-form:focus-within {
+    border-color: var(--gy-accent);
+    box-shadow: 0 0 0 3px var(--gy-surface-alt);
+  }
+  .clarity-app .my-ai-sidebar nav a { display: flex; align-items: center; gap: 11px; font-size: 14px; }
+  .my-ai-sidebar nav svg { display: block; flex: none; }
+  .my-ai-sidebar nav a:is([href="/my-ai/preferences"], [href="/my-ai/profile"]) { margin-top: 12px; }
+  .clarity-app .my-ai-sidebar { padding-block: 21px; background: var(--gy-surface); }
+  .clarity-app .my-ai-sidebar > p { margin-bottom: 14px; }
+  .clarity-app .my-ai-back { margin-top: 16px; }
+  .clarity-app[data-my-ai-page=chat] .my-ai-main {
+    display: flex;
+    flex-direction: column;
+    max-width: 1470px;
+    padding: clamp(16px, 1.5vw, 26px);
+  }
+  [data-my-ai-page=chat] #my-ai-content { flex: 1; min-height: 0; }
+  .clarity-app[data-my-ai-page=chat] .my-ai-heading { margin-bottom: 0; }
+  [data-my-ai-page=chat] .my-ai-heading h1, [data-my-ai-page=chat] #my-ai-status:not(.error) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .clarity-app .ma-chat-layout { grid-template-columns: clamp(178px, 16vw, 250px) minmax(0, 1fr); }
+  .clarity-app #chat-history { padding: 8px 5px; border: none; background: transparent; }
+  #chat-history .ma-chat-item { font-size: 14px; }
+  #chat-history .ma-chat-item:is(:hover,.is-active) { background: var(--gy-surface-alt); color: var(--gy-accent); }
+  .clarity-app .ma-chat-room { border-radius: 14px; }
+  .clarity-app .ma-chat-title h2 { font-size: 15px; }
+  .clarity-app .ma-chat-scroll { padding: 16px clamp(16px, 2vw, 32px); }
+  #chat-messages, #chat-actions { max-width: 820px; margin-inline: auto; }
+  #chat-messages:has(.gy-starters) { display: flex; min-height: 100%; }
+  #chat-messages .ma-message.user { margin-left: auto; width: fit-content; max-width: 85%; }
+  #chat-messages .ma-message.user .ma-message-label { text-align: right; }
+  #chat-messages .ma-message.user .ma-message-content { margin-left: 0; border-bottom-right-radius: 3px; }
+  #chat-messages .ma-message-content { font-size: 16px; overflow-x: auto; }
+  #chat-agent-trace { max-height: 26dvh; overflow: auto; }
+  .clarity-app #chat-form { margin: 8px auto 20px; width: min(calc(100% - 44px), 832px); }
+  .clarity-app #chat-input {
+    field-sizing: content;
+    display: block;
+    min-height: 54px;
+    max-height: min(21dvh, 180px);
+    border: 0;
+    outline: 0;
+    padding: 3px;
+    font-size: 16px;
+  }
+  .clarity-app #send-chat { min-height: 42px; padding-inline: 22px; font-size: 14px; }
+  .clarity-app #chat-form .ma-actions { margin-top: 6px; }
+  .clarity-app #chat-task-status { font-size: 13px; }
+}
+@media (min-width: 901px) and (max-height: 820px) {
+  .clarity-app .my-ai-sidebar nav a { padding-block: 7px; }
+  .clarity-app #chat-form { margin-bottom: 14px; }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .gy-starters button svg, .clarity-primary span[aria-hidden] { transition: transform 180ms ease; }
+  .gy-starters button:hover svg { transform: translate(2px, -2px); }
+  .clarity-primary:hover span[aria-hidden] { transform: translateX(3px); }
 }

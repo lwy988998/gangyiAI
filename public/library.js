@@ -23,14 +23,7 @@
   const readLabels={summary_only:'仅搜索摘要',read:'已提取正文',partial:'部分文字可读',unreadable:'原文暂不可读'};
   // 【逐行批注】 声明前端变量 states，保存本行计算出的数据或对象。
   const states={pending:'等待处理',running:'正在检索与核验',ready:'已完成',waiting_student:'需要补充背景',failed:'未完成',paused:'已暂停',cancelled:'已取消',superseded:'学习情况已变化'};
-  // 【逐行批注】 定义函数 request，封装可复用的前端行为。
-  async function request(path,body) {
-    // 【逐行批注】 声明前端变量 response，保存本行计算出的数据或对象。
-    const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
-    // 【逐行批注】 声明前端变量 value，保存本行计算出的数据或对象。
-    const value=await response.json();if(!response.ok)throw new Error(value.error||'操作未完成');return value;
-  // 【逐行批注】 结束当前前端代码块。
-  }
+  const request = (path, body) => GangyiHttp.request(path, body || undefined, {cache: 'no-store'});
   // 【逐行批注】 声明前端变量 api，保存本行计算出的数据或对象。
   const api=(body,query={})=>request('/api/my-ai/library'+(Object.keys(query).length?'?'+new URLSearchParams(query):''),body);
   // 【逐行批注】 声明前端变量 byId，保存本行计算出的数据或对象。

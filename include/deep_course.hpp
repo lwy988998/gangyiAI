@@ -11,14 +11,21 @@
 namespace gangyi {
 // 【逐行批注】 声明对象 deepCourseEnabled，并通过构造函数初始化其状态。
 bool deepCourseEnabled(Database& db, const std::string& courseId);
-// 只读取已保存内容；课程呈现类型由版本标记识别，历史 mode 不迁移。
+// 课程呈现类型由版本标记识别，首次读取时可初始化课程阵容。
 // 【逐行批注】 声明对象 deepCourseView，并通过构造函数初始化其状态。
 AgentJson deepCourseView(Database& db, const AgentAccess& access, const AgentJson& scope);
+// 继续旧草稿时，提交和绑定任务必须核对同一份课时及学习进度。
+std::string deepDraftReview(Database& db, const AgentJson& lesson);
 AgentJson deepCourseSaveReadingPosition(Database& db, const AgentAccess& access, const AgentJson& body);
 AgentJson deepCourseUndo(Database& db, const AgentAccess& access, const AgentJson& body);
 AgentJson deepCourseContextHandoff(Database& db, const AgentAccess& access, const AgentJson& body);
 AgentJson deepCourseSavePblMilestone(Database& db, const AgentAccess& access, const AgentJson& body);
 AgentJson deepCourseSaveCast(Database& db, const AgentAccess& access, const AgentJson& body);
+AgentJson deepCourseClassroomCast(Database& db, const AgentAccess& access, const std::string& courseId,
+    const std::string& lessonId = {});
+AgentJson deepCourseAdoptAiCast(Database& db, const AgentAccess& access, const std::string& courseId,
+    const AgentJson& cast);
+AgentJson deepCourseSaveWhiteboardAnnotations(Database& db, const AgentAccess& access, const AgentJson& body);
 struct ComponentDraftTiming {
     using Clock = std::chrono::steady_clock;
     std::optional<Clock::time_point> waitBegan;

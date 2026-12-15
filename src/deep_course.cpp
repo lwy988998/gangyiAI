@@ -133,6 +133,64 @@ Json savedLesson(Database& db, const AgentAccess& access, const std::string& id)
     return lesson;
 // 【逐行批注】 结束当前代码块。
 }
+Json findCourseCast(Database& db, const AgentAccess& access, const std::string& courseId) {
+    const auto row = db.getClassroomActivity("course-cast:" + courseId);
+    if (!row) return nullptr;
+    const auto data = parsed(row->payload);
+    if (row->kind != "course-classroom-cast" || row->courseId != courseId ||
+        data.value("courseId", "") != courseId || data.value("scopeId", "") != access.scopeId)
+        throw std::invalid_argument("无权读取课程角色阵容");
+    return {{"cast", data.at("cast")}, {"castOrigin", data.at("castOrigin")},
+            {"lockedByUser", data.at("lockedByUser")}};
+}
+
+Json writeCourseCast(Database& db, const AgentAccess& access, const std::string& courseId,
+                     const Json& cast, const std::string& origin, bool locked) {
+    const Json result = {{"cast", cast}, {"castOrigin", origin}, {"lockedByUser", locked}};
+    auto data = result;
+    const auto updatedAt = libraryNow();
+    data.update(Json{{"scopeId", access.scopeId}, {"courseId", courseId}, {"updatedAt", updatedAt}});
+    if (!db.upsert(ClassroomActivity{"course-cast:" + courseId, courseId, "course-classroom-cast",
+        data.dump(), updatedAt, 0, 0}))
+        throw std::runtime_error("保存课程角色阵容失败");
+    return result;
+}
+
+Json initialCourseCast(const std::string& courseId) {
+    static const char* const names[][3] = {
+        {"林老师", "陈小雨", "助教阿杰"},
+        {"周老师", "苏小航", "助教小满"},
+        {"许老师", "唐乐", "助教小宁"},
+        {"顾老师", "何晓晨", "助教小言"}
+    };
+    unsigned int index = 0;
+    for (const unsigned char byte : courseId) index = (index * 31 + byte) % 4;
+    return checkedClassroomCast(Json::array({
+        {{"id", "teacher"}, {"name", names[index][0]}, {"role", "teacher"},
+         {"styleTag", "主讲导学"}, {"persona", "先梳理核心规律，再结合实例解释"}, {"avatarVariant", index}},
+        {{"id", "peer"}, {"name", names[index][1]}, {"role", "peer"},
+         {"styleTag", "好奇同桌"}, {"persona", "大胆提出猜想和同学常见的疑惑"}, {"avatarVariant", (index + 1) % 4}},
+        {{"id", "assistant"}, {"name", names[index][2]}, {"role", "assistant"},
+         {"styleTag", "推导助教"}, {"persona", "用白板拆解步骤并检验思路"}, {"avatarVariant", (index + 2) % 4}}
+    }));
+}
+
+void applyCourseCast(Json& stage, const Json& courseCast) {
+    if (!stage.is_object()) stage = Json::object();
+    stage["cast"] = courseCast.at("cast");
+    stage["castOrigin"] = courseCast.at("castOrigin");
+}
+
+// 教学工具替换板书或撤销课件时，沿用学生当前的独立标注。
+void preserveWhiteboardAnnotations(const Json& previous, Json& content) {
+    const auto wb = previous.find("whiteboard");
+    if (wb != previous.end() && wb->is_object() && wb->contains("annotations")) {
+        auto& target = content["whiteboard"];
+        if (!target.is_object()) target = checkedWhiteboard(Json::object());
+        target["annotations"] = wb->at("annotations");
+    }
+}
+
 // 【逐行批注】 定义函数 validateTarget，执行该函数声明的职责。
 void validateTarget(const Json& lesson, const Json& task) {
     // 【逐行批注】 计算右侧结果并写入 auto current，更新当前运行状态。
@@ -172,7 +230,8 @@ void pushLessonHistoryEntry(Database& connection, const AgentAccess& access, con
     saveLessonHistory(connection, beforeLesson, entries);
 }
 // 【逐行批注】 定义函数 updateLesson，执行该函数声明的职责。
-PreparedAgentTool updateLesson(Database& db, const Json& task, Json lesson, Json result, const std::string& historyLabel = {}) {
+PreparedAgentTool updateLesson(Database& db, const Json& task, Json lesson, Json result,
+                                const std::string& historyLabel = {}, const Json& aiCast = Json::array()) {
     // 【逐行批注】 计算右侧结果并写入 auto access，更新当前运行状态。
     const auto access = accessFor(task); const auto id = lesson.at("id").get<std::string>();
     // 【逐行批注】 计算右侧结果并写入 auto before，更新当前运行状态。
@@ -180,10 +239,14 @@ PreparedAgentTool updateLesson(Database& db, const Json& task, Json lesson, Json
     // 【逐行批注】 计算右侧结果并写入 lesson["updatedAt"]，更新当前运行状态。
     lesson["updatedAt"] = libraryNow(); lesson["version"] = before.value("version", 1) + 1;
     // 【逐行批注】 结束当前函数并返回结果：return {std::move(result), [access, id, before, lesson](Database& con…。
-    return {std::move(result), [access, id, before, lesson, historyLabel](Database& connection) {
+    return {std::move(result), [access, id, before, lesson, historyLabel, aiCast](Database& connection) mutable {
         // 【逐行批注】 判断条件 (savedLesson(connection, access, id) != before) throw std::inval…，成立时执行对应分支。
         if (savedLesson(connection, access, id) != before) throw std::invalid_argument("课时已经更新，请重新读取后重试");
         if (!historyLabel.empty()) pushLessonHistoryEntry(connection, access, before, historyLabel);
+        if (!aiCast.empty()) {
+            const auto cast = deepCourseAdoptAiCast(connection, access, lesson.at("courseId"), aiCast);
+            applyCourseCast(lesson["deepContent"]["stage"], cast);
+        }
         // 【逐行批注】 判断条件 (!connection.upsert(ClassroomActivity{id, lesson.at("courseId"),…，成立时执行对应分支。
         if (!connection.upsert(ClassroomActivity{id, lesson.at("courseId"), "agent-lesson", lesson.dump(), libraryNow(), 0, 0}))
             // 【逐行批注】 检测到错误情形时抛出异常：throw std::runtime_error("教学素材保存失败");。
@@ -911,6 +974,11 @@ Json normalizeDeepContent(const Json& input) {
             cleanStage["latestActions"] = checkedStageActions(s.at("latestActions"));
         if (s.contains("latestDialogue") && !s.at("latestDialogue").is_null())
             cleanStage["latestDialogue"] = checkedDialogueTurns(s.at("latestDialogue"));
+        if (s.contains("openingDialogue")) {
+            auto opening = checkedDialogueTurns(s.at("openingDialogue"));
+            if (opening.empty()) throw std::invalid_argument("开场导读须包含 1 至 8 条发言");
+            cleanStage["openingDialogue"] = std::move(opening);
+        }
         if (s.contains("cast") && !s.at("cast").is_null())
             cleanStage["cast"] = checkedClassroomCast(s.at("cast"));
         const auto castOrigin = stageOptionalText(s, "castOrigin", 24);
@@ -1029,6 +1097,16 @@ Json deepImageCandidates(const std::string& html, const std::string& pageUrl, co
 }
 
 // 【逐行批注】 定义函数 deepCourseView，执行该函数声明的职责。
+std::string deepDraftReview(Database& db, const Json& lesson) {
+    const auto revision = db.learningRevision();
+    if (lesson.value("status", "") != "draft" || lesson.value("intent", "") != "advance" ||
+        lesson.value("topicId", "").empty() || lesson.value("taskId", "").empty() ||
+        !lesson.contains("sourceLearningVersion") || lesson.at("sourceLearningVersion") == revision)
+        return {};
+    return libraryDigest(Json::array({lesson.at("id"), lesson.at("courseId"), lesson.at("topicId"),
+        lesson.at("taskId"), lesson.at("version"), lesson.at("sourceLearningVersion"), revision}).dump());
+}
+
 Json deepCourseView(Database& db, const AgentAccess& access, const Json& scope) {
     // 【逐行批注】 计算右侧结果并写入 auto lesson，更新当前运行状态。
     const auto lesson = locateLesson(db, access, scope);
@@ -1042,10 +1120,15 @@ Json deepCourseView(Database& db, const AgentAccess& access, const Json& scope) 
     const auto course = db.getCourse(courseId);
     // 【逐行批注】 计算右侧结果并写入 Json result，更新当前运行状态。
     Json result = {{"enabled", true}, {"status", lesson.empty() ? "unprepared" : lesson.value("status", "draft")}, {"course", {{"id", courseId}, {"title", course->title}, {"goal", course->goal}, {"pedagogy", "deep-v1"}}}, {"outline", agentOutline(db, access, courseId)}, {"lesson", nullptr}, {"content", nullptr}};
+    result["courseCast"] = deepCourseClassroomCast(db, access, courseId, lesson.value("id", ""));
     // 【逐行批注】 判断条件 (!lesson.empty()) { result["lesson"] = agentLessonView(db, acces…，成立时执行对应分支。
     if (!lesson.empty()) {
         result["lesson"] = agentLessonView(db, access, lesson.at("id"));
+        const auto review = deepDraftReview(db, lesson);
+        if (!review.empty()) result["draftReview"] = review;
         result["content"] = publicContent(lesson);
+        if (result["content"].is_object())
+            applyCourseCast(result["content"]["stage"], result.at("courseCast"));
         result["readingPosition"] = readingPosition(db, access, lesson, result.at("content"));
         result["componentRecovery"] = submittedComponentRecovery(db, access, lesson);
         result["componentDrafts"] = componentDrafts(db, access, lesson);
@@ -1065,20 +1148,24 @@ Json deepCourseView(Database& db, const AgentAccess& access, const Json& scope) 
         };
         const auto timeline = result["lesson"].value("timeline", Json::array());
         const auto cutoff = lesson.value("handoffCutoffAt", std::string());
-        size_t activeCount = 0, totalMsgs = 0;
+        size_t activeCount = 0, totalMsgs = 0, activeMessageBytes = 0;
         if (timeline.is_array()) {
             for (const auto& m : timeline) {
                 if (!m.is_object() || m.value("type", "") != "message") continue;
                 ++totalMsgs;
-                if (cutoff.empty() || m.value("at", std::string()) > cutoff) ++activeCount;
+                if (cutoff.empty() || m.value("at", std::string()) > cutoff) {
+                    ++activeCount;
+                    activeMessageBytes += m.value("text", std::string()).size();
+                    for (const auto& turn : m.value("dialogueTurns", Json::array()))
+                        if (turn.is_object()) activeMessageBytes += turn.value("text", std::string()).size();
+                }
             }
         }
-        const size_t estimatedBytes = result["lesson"].dump().size() + lesson.value("deepContent", Json::object()).dump().size();
         result["contextHealth"] = {
             {"messageCount", activeCount},
             {"totalMessages", totalMsgs},
-            {"estimatedBytes", estimatedBytes},
-            {"nearLimit", activeCount >= 16 || estimatedBytes >= 48000},
+            {"estimatedBytes", activeMessageBytes},
+            {"nearLimit", activeCount >= 16 || (activeCount >= 6 && activeMessageBytes >= 24000)},
             {"handoffCount", lesson.value("handoffCount", 0)},
             {"handoffSummary", lesson.value("handoffSummary", std::string())},
             {"handoffCutoffAt", cutoff}
@@ -1139,8 +1226,8 @@ Json deepCourseSaveComponentDraft(Database& db, const AgentAccess& access, const
     db.transaction([&] {
         if (timing) timing->writeBegan = ComponentDraftTiming::Clock::now();
         const auto lesson = savedLesson(db, access, text(body, "lessonId", 100));
-        if (lesson.value("status", "") != "ready") throw std::invalid_argument("课时尚未准备好");
         const auto componentId = text(body, "componentId", 100);
+        // 备课草稿中已保存并可见的组件也可以保存探索进度，具体版本和归属由下方校验。
         validateComponentDraft(lesson, body);
         const auto id = componentDraftId(access, lesson, componentId);
         const auto row = db.getClassroomActivity(id);
@@ -1207,20 +1294,24 @@ Json deepCourseStart(Database& db, const AgentAccess& access, const Json& scope)
             const auto ownerEvent = owner.value("event", Json::object());
             // 【逐行批注】 计算右侧结果并写入 bool unfinishedPlanning，更新当前运行状态。
             const bool unfinishedPlanning = ownerEvent.value("type", "") == "plan_course" && ownerEvent.value("mode", "") == "deep";
+            const auto taskStatus = current.value("status", "");
+            const bool pausedAfterSavingLecture = taskStatus == "waiting_student" &&
+                ownerEvent.value("type", "") == "prepare_next" &&
+                !lesson.value("deepContent", Json::object()).value("lecture", Json::array()).empty();
             // 【逐行批注】 判断条件 (current.value("status", "") == "failed" || current.value("statu…，成立时执行对应分支。
             if (current.value("status", "") == "failed" || current.value("status", "") == "cancelled" ||
                 // 【逐行批注】 执行当前声明或表达式：current.value("status", "") == "superseded")。
                 current.value("status", "") == "superseded")
                 // 【逐行批注】 结束当前函数并返回结果：return {{"task", agentControl(db, access, {{"command", "retry"}, {"ta…。
                 return {{"task", agentControl(db, access, {{"command", "retry"}, {"taskId", taskId}})}};
-            // 【逐行批注】 判断条件 (!unfinishedPlanning || (current.value("status", "") != "ready" …，成立时执行对应分支。
-            if (!unfinishedPlanning || (current.value("status", "") != "ready" && current.value("status", "") != "failed" &&
-                // 【逐行批注】 执行当前声明或表达式：current.value("status", "") != "cancelled" && current.value("status", "") != "supers…。
-                current.value("status", "") != "cancelled" && current.value("status", "") != "superseded")) return {{"task", current}};
+            if (!pausedAfterSavingLecture && !(unfinishedPlanning && taskStatus == "ready")) return {{"task", current}};
             // 【逐行批注】 判断条件 (lesson.value("sourceLearningVersion", -1) != db.learningRevisio…，成立时执行对应分支。
-            if (lesson.value("sourceLearningVersion", -1) != db.learningRevision())
-                // 【逐行批注】 检测到错误情形时抛出异常：throw std::invalid_argument("已有备课草稿对应的学习情况已变化，请重新确认课程主线后继续");。
-                throw std::invalid_argument("已有备课草稿对应的学习情况已变化，请重新确认课程主线后继续");
+            if (lesson.value("sourceLearningVersion", -1) != db.learningRevision() || scope.contains("draftReview")) {
+                const auto review = deepDraftReview(db, lesson);
+                if (review.empty() || scope.value("lessonId", "") != lesson.at("id") ||
+                    scope.value("draftReview", "") != review)
+                    throw std::invalid_argument("学习进度已变化，请刷新课堂并确认当前知识点后继续备课。");
+            }
         // 【逐行批注】 结束当前代码块。
         }
     // 【逐行批注】 结束当前代码块。
@@ -1256,9 +1347,10 @@ Json deepCourseStart(Database& db, const AgentAccess& access, const Json& scope)
     if (!lesson.empty()) {
         // 【逐行批注】 计算右侧结果并写入 event["lessonId"]，更新当前运行状态。
         event["lessonId"] = lesson.at("id"); event["resumeDraft"] = true;
+        if (scope.contains("draftReview")) event["draftReview"] = scope.at("draftReview");
         event["text"] = "继续本次事件lessonId指定的已保存深度课时草稿，不创建课程或新课时，不重复已有讲解与题目。"
-                        "先核对现有板块，用本课真实sectionId补齐分步讲义与课件。安排互动时遵循教学偏好，复用已有合适互动。"
-                        "用set_deep_content保存后再finish_lesson。保留已有教学内容与私有题目标准，不替学生作答。";
+                        "先核对现有板块。讲义、课件已可用时直接调用finish_lesson，仅在缺少内容时用本课真实sectionId补齐并调用set_deep_content。"
+                        "保留已有教学内容、互动和私有题目标准，不替学生作答。";
     // 【逐行批注】 结束当前代码块。
     }
     // 【逐行批注】 结束当前函数并返回结果：return {{"task", agentSubmit(db, access, event)}};。
@@ -1403,6 +1495,11 @@ void registerDeepCourseTools(LearningAgent& agent) {
             }
             // 【逐行批注】 计算右侧结果并写入 content，更新当前运行状态。
             auto content = normalizeDeepContent(bound);
+            preserveWhiteboardAnnotations(previous, content);
+            const auto oldStage = previous.find("stage");
+            if (oldStage != previous.end() && oldStage->is_object() && oldStage->contains("openingDialogue") &&
+                (!content.contains("stage") || !content.at("stage").contains("openingDialogue")))
+                content["stage"]["openingDialogue"] = oldStage->at("openingDialogue");
             const int version = previous.value("version", 0) + 1;
             const auto previousMedia = previous.value("media", Json::array());
             for (auto& item : content["media"]) {
@@ -1601,7 +1698,7 @@ void registerDeepCourseTools(LearningAgent& agent) {
             return prepared;
         // 【逐行批注】 执行当前声明或表达式：}});。
         }});
-    agent.registerTool("direct_classroom", {u8"调度深度课堂舞台动作、共享推导白板、多智能体发言剧本或轻量PBL任务看板。参数lessonId，可选actions:[{type:switch_view|focus_block|spotlight|laser_point|set_lab_state|whiteboard_step|speak,...}], whiteboard:{title,steps:[{stepId,kind:formula|text|arrow|box|axis|clear,...}]}, dialogueTurns:[{speakerId,speakerName,role:teacher|peer|assistant,text,callOnStudent}], pbl:{title,scenario,roleName,milestones:[{id,title,goal,status}]}, classroomMode:solo|multi_agent。用于教学引导与视觉演示，不生成评分。", false,
+    agent.registerTool("direct_classroom", {u8"调度深度课堂舞台动作、共享推导白板、多智能体发言剧本或轻量PBL任务看板。参数lessonId，可选actions:[{type:switch_view|focus_block|spotlight|laser_point|set_lab_state|whiteboard_step|speak,...}], whiteboard:{title,steps:[{stepId,kind:formula|text|arrow|box|axis|clear,...}]}, dialogueTurns:[{speakerId,speakerName,role:teacher|peer|assistant,text,callOnStudent}], stage:{openingDialogue:[同 dialogueTurns 格式的开场导读]}, pbl:{title,scenario,roleName,milestones:[{id,title,goal,status}]}, classroomMode:solo|multi_agent。用于教学引导与视觉演示，不生成评分。", false,
         [](Database& db, const Json& args, const Json& task, const AIResult& source) {
             auto lesson = savedLesson(db, accessFor(task), text(args, "lessonId")); validateTarget(lesson, task);
             auto content = lesson.value("deepContent", Json::object());
@@ -1633,12 +1730,15 @@ void registerDeepCourseTools(LearningAgent& agent) {
             if (!actions.empty()) stage["latestActions"] = actions;
             if (args.contains("dialogueTurns") && !args.at("dialogueTurns").is_null())
                 stage["latestDialogue"] = checkedDialogueTurns(args.at("dialogueTurns"));
-            if (args.contains("cast") && !args.at("cast").is_null()) {
-                stage["cast"] = checkedClassroomCast(args.at("cast"));
-                stage["castOrigin"] = "ai";
+            if (args.contains("stage")) {
+                const auto& suppliedStage = args.at("stage");
+                if (!suppliedStage.is_object()) throw std::invalid_argument("舞台配置须为对象");
+                if (suppliedStage.contains("openingDialogue")) stage["openingDialogue"] = suppliedStage.at("openingDialogue");
             }
+            const auto aiCast = checkedClassroomCast(args.value("cast", Json()));
             if (!stage.empty()) content["stage"] = std::move(stage);
             auto checked = normalizeDeepContent(content);
+            preserveWhiteboardAnnotations(lesson.at("deepContent"), checked);
             const int version = content.value("version", 1) + 1;
             checked["version"] = version; checked["model"] = source.model; checked["generatedAt"] = libraryNow();
             lesson["deepContent"] = std::move(checked);
@@ -1649,7 +1749,7 @@ void registerDeepCourseTools(LearningAgent& agent) {
                 {"contentVersion", version},
                 {"actionCount", actions.size()},
                 {"whiteboardSteps", wbSteps}
-            }, "舞台导演调度");
+            }, "舞台导演调度", aiCast);
         }});
 // 【逐行批注】 结束当前代码块。
 }
@@ -1669,6 +1769,7 @@ Json deepCourseUndo(Database& db, const AgentAccess& access, const Json& body) {
         remaining = entries.size();
         label = snap.value("label", "历史版本");
         auto restored = snap.at("deepContent");
+        preserveWhiteboardAnnotations(lesson.at("deepContent"), restored);
         restoredVersion = std::max(lesson.value("deepContent", Json::object()).value("version", 1) + 1,
                                    snap.value("version", 1) + 1);
         restored["version"] = restoredVersion;
@@ -1792,29 +1893,105 @@ Json deepCourseSavePblMilestone(Database& db, const AgentAccess& access, const J
     return {{"ok", true}, {"lessonId", lessonId}, {"milestoneId", milestoneId}, {"status", status}, {"pbl", updatedPbl}};
 }
 
+Json deepCourseClassroomCast(Database& db, const AgentAccess& access, const std::string& courseId,
+                             const std::string& lessonId) {
+    requireCourse(db, access, courseId);
+    auto result = findCourseCast(db, access, courseId);
+    if (!result.is_null()) return result;
+    Json cast = Json::array();
+    std::string origin = "random";
+    auto tryExtractStageCast = [&](const Json& lesson) {
+        if (!cast.empty()) return;
+        const auto content = lesson.find("deepContent");
+        if (content == lesson.end() || !content->is_object()) return;
+        const auto stage = content->find("stage");
+        if (stage == content->end() || !stage->is_object()) return;
+        try {
+            cast = checkedClassroomCast(stage->value("cast", Json()));
+            if (stage->value("castOrigin", Json()) == "ai") origin = "ai";
+        } catch (const std::invalid_argument&) {
+            // 旧阵容无效时使用预设三人组。
+        } catch (const Json::exception&) {
+            // 旧角色字段类型不合法，同样使用预设三人组。
+        }
+    };
+    if (!lessonId.empty()) {
+        const auto lesson = savedLesson(db, access, lessonId);
+        if (lesson.at("courseId") != courseId) throw std::invalid_argument("课时与当前课程不匹配");
+        tryExtractStageCast(lesson);
+    }
+    if (cast.empty()) {
+        cast = initialCourseCast(courseId);
+        origin = "random";
+    }
+    return {{"cast", std::move(cast)}, {"castOrigin", origin}, {"lockedByUser", false}};
+}
+
+Json deepCourseAdoptAiCast(Database& db, const AgentAccess& access, const std::string& courseId, const Json& cast) {
+    Json result;
+    db.savepoint([&] {
+        requireCourse(db, access, courseId);
+        result = findCourseCast(db, access, courseId);
+        if (!result.is_null() && (result.at("lockedByUser") == true || result.at("castOrigin") == "ai")) return;
+        result = writeCourseCast(db, access, courseId, cast, "ai", false);
+    });
+    return result;
+}
+
 Json deepCourseSaveCast(Database& db, const AgentAccess& access, const Json& body) {
-    const auto lessonId = text(body, "lessonId", 100);
+    const auto lessonId = body.contains("lessonId") ? text(body, "lessonId", 100) : std::string();
+    auto courseId = body.contains("courseId") ? text(body, "courseId", 100) : std::string();
     const auto cast = checkedClassroomCast(body.at("cast"));
-    auto origin = body.value("castOrigin", std::string("random"));
+    if (cast.empty()) throw std::invalid_argument("课堂角色阵容不能为空");
+    const auto origin = body.value("castOrigin", std::string("random"));
     if (origin != "ai" && origin != "random")
         throw std::invalid_argument("castOrigin 必须为 ai 或 random");
-    Json stage;
+    const bool locked = origin == "random" && body.value("lockedByUser", true);
+    Json stage, courseCast;
     db.transaction([&] {
-        auto lesson = savedLesson(db, access, lessonId);
-        if (!lesson.contains("deepContent") || !lesson.at("deepContent").is_object() || lesson.at("deepContent").empty())
-            throw std::invalid_argument("当前课时尚未生成深度课件");
-        auto s = lesson.at("deepContent").value("stage", Json::object());
-        if (!s.is_object()) s = Json::object();
-        s["cast"] = cast;
-        s["castOrigin"] = origin;
-        lesson["deepContent"]["stage"] = s;
-        lesson["updatedAt"] = libraryNow();
+        Json lesson = lessonId.empty() ? Json::object() : savedLesson(db, access, lessonId);
+        if (courseId.empty()) courseId = lesson.value("courseId", "");
+        requireCourse(db, access, courseId);
+        if (!lesson.empty() && lesson.at("courseId") != courseId)
+            throw std::invalid_argument("课时与当前课程不匹配");
+        findCourseCast(db, access, courseId);
+        courseCast = writeCourseCast(db, access, courseId, cast, origin, locked);
+        applyCourseCast(stage, courseCast);
+        const auto content = lesson.find("deepContent");
+        if (content == lesson.end() || !content->is_object() || content->empty()) return;
+        auto& savedStage = (*content)["stage"];
+        applyCourseCast(savedStage, courseCast);
+        stage = savedStage;
+        const auto updatedAt = libraryNow();
+        lesson["updatedAt"] = updatedAt;
         lesson["version"] = lesson.value("version", 1) + 1;
-        stage = s;
-        if (!db.upsert(ClassroomActivity{lessonId, lesson.at("courseId"), "agent-lesson", lesson.dump(), libraryNow(), 0, 0}))
+        if (!db.upsert(ClassroomActivity{lessonId, courseId, "agent-lesson", lesson.dump(), updatedAt, 0, 0}))
             throw std::runtime_error("保存课堂角色阵容失败");
     });
-    return {{"ok", true}, {"lessonId", lessonId}, {"stage", stage}};
+    return {{"ok", true}, {"courseId", courseId}, {"lessonId", lessonId}, {"stage", stage}, {"courseCast", courseCast}};
+}
+
+Json deepCourseSaveWhiteboardAnnotations(Database& db, const AgentAccess& access, const Json& body) {
+    const auto lessonId = text(body, "lessonId", 100);
+    const auto annotations = checkedWhiteboardAnnotations(body.at("annotations"));
+    Json whiteboard;
+    db.transaction([&] {
+        auto lesson = savedLesson(db, access, lessonId);
+        const auto content = lesson.find("deepContent");
+        if (content == lesson.end() || !content->is_object() || content->empty())
+            throw std::invalid_argument("当前课时尚未生成深度课件");
+        whiteboard = content->value("whiteboard", Json::object());
+        if (!whiteboard.is_object()) whiteboard = Json::object();
+        whiteboard["annotations"] = annotations;
+        whiteboard = checkedWhiteboard(whiteboard);
+        (*content)["whiteboard"] = whiteboard;
+        const auto updatedAt = libraryNow();
+        lesson["updatedAt"] = updatedAt;
+        lesson["version"] = lesson.value("version", 1) + 1;
+        if (!db.upsert(ClassroomActivity{lessonId, lesson.at("courseId"), "agent-lesson", lesson.dump(), updatedAt, 0, 0}))
+            throw std::runtime_error("保存白板学生标注失败");
+    });
+    return {{"ok", true}, {"lessonId", lessonId}, {"whiteboard", whiteboard}};
 }
 
 // 【逐行批注】 定义函数 deepCoursePrompt，执行该函数声明的职责。
@@ -1842,6 +2019,8 @@ std::string deepCoursePrompt(Database& db, const Json& task) {
            u8"联网资料与全局记忆：每次备课与课堂教学中，若 savedLibrary.webSearch.available 为 true，可主动调用 search_resources 与 read_resource 上网查阅权威资料，并在 append_section、set_deep_content 或教学回复中附上真实 citations（不可虚构来源）。同时结合 personalCenter.profile 与 personalCenter.memories（全局学生记忆）个性化教学，遇到学生表达稳定背景、长期目标、学习习惯或偏好时主动调用 remember_preference（默认 scope:\"global\"）记住学生。"
            u8"舞台导演、共享白板、多智能体与扩展实验：可调用 direct_classroom 工具或在回答根 JSON 中附加 stageActions（如 switch_view、focus_block、spotlight、laser_point、set_lab_state、whiteboard_step、speak）联动切换视图、聚光突出重点或分步绘制共享推导白板；"
            u8"多智能体模式（classroomMode:multi_agent）时可返回 dialogueTurns:[{speakerId,speakerName,role:teacher|peer|assistant,text,callOnStudent}]；"
+           u8"新备课时可在 set_deep_content 的 content.stage.openingDialogue 或 direct_classroom 的 stage.openingDialogue 保存 2 至 3 条多角色开场导读，"
+           u8"由主讲介绍核心问题、同桌提出直觉疑惑、助教写下第一条推导，并在 whiteboard.steps 保存初始白板步骤。"
            u8"扩展互动实验新增 mindmap_lab、quiz_game_lab、code_lab、scene3d_lab，且可在 set_deep_content 或 direct_classroom 中附带可选 pbl 项目制学习看板。";
 // 【逐行批注】 结束当前代码块。
 }

@@ -42,14 +42,46 @@
   // 自动滚动到最新回答时，停止入口仍与输入框相邻。
   // 【逐行批注】 执行当前前端表达式：$('ask-form').append(stop);。
   $('ask-form').append(stop);
-  let retryButton;
+  let retryButton, feedback;
+  const draftKey = 'gy-ask-draft:' + conversationId;
+  const saveDraft = () => {
+    try {
+      if (input.value) sessionStorage.setItem(draftKey, input.value);
+      else sessionStorage.removeItem(draftKey);
+    } catch (_) {}
+  };
+  input.addEventListener('input', saveDraft);
+
+  function showStarters() {
+    const empty = $('ask-empty');
+    if (!empty || attached?.unavailable) return;
+    const prompts = attached ? [
+      ['梳理重点', '请按先后顺序梳理这里的关键信息。'],
+      ['给点提示', '只给我第一步的提示，先别说出答案。'],
+      ['检查思路', '请帮我检查这段思路，指出需要改进的地方：']
+    ] : [
+      ['讲清概念', '请用一个生活中的例子讲清楚这个概念：'],
+      ['给点提示', '先别给答案，提示我这道题的第一步：'],
+      ['检查思路', '请找出我推理中最先出错的一步：']
+    ];
+    const intro = window.GangyiWorkspace.createStarters(input, attached ? '从哪里开始看？' : '今天想弄懂什么？', prompts);
+    intro.id = 'ask-empty';
+    empty.replaceWith(intro);
+  }
   const learningTools = window.GangyiWorkspace?.compactToolbar(document.querySelector('main header h1'));
   if (learningTools) {
     const main = document.querySelector('main');
     const intro = main.querySelector('header');
     const materialName = $('ask-material')?.querySelector('p span')?.textContent;
     document.querySelector('.gy-learning-title').textContent = materialName ? 'AI 导师 · ' + materialName : 'AI 导师';
-    $('ask-empty').textContent = '可以贴上题干、写出你的思路，或说说你卡在哪一步。';
+    showStarters();
+    input.rows = 2;
+    if (!attached) input.placeholder = '输入问题、粘贴题目，或写下你的思路…';
+    feedback = document.createElement('span');
+    feedback.id = 'ask-feedback';
+    feedback.setAttribute('role', 'status');
+    feedback.textContent = attached?.unavailable ? '材料暂不可用' : '正在读取对话…';
+    $('ask-form').append(feedback);
     main.classList.add('gy-ask-workspace');
     messages.tabIndex = 0;
     messages.setAttribute('aria-label', '导师对话');
@@ -131,6 +163,8 @@
   function busy(state) {
     // 【逐行批注】 计算右侧结果并更新 submit.disabled，改变页面或请求状态。
     submit.disabled = state || !ready;
+    submit.hidden = state;
+    if (feedback && !state && ready && !lastQuestion) feedback.textContent = 'Enter 发送 · Shift + Enter 换行';
     // 【逐行批注】 计算右侧结果并更新 clear.disabled，改变页面或请求状态。
     clear.disabled = state || !ready;
     // 【逐行批注】 计算右侧结果并更新 submit.textContent，改变页面或请求状态。
@@ -186,7 +220,7 @@
       // 【逐行批注】 计算右侧结果并更新 chip.textContent，改变页面或请求状态。
       chip.textContent = text;
       // 【逐行批注】 为页面事件绑定处理逻辑：chip.addEventListener('click', () => { input.value = text; input.focus(); ask(text);…。
-      chip.addEventListener('click', () => { input.value = text; input.focus(); ask(text); });
+      chip.addEventListener('click', () => ask(text, {keepDraft:true}));
       // 【逐行批注】 执行当前前端表达式：host.append(chip);。
       host.append(chip);
     // 【逐行批注】 结束当前前端代码块。
@@ -253,9 +287,11 @@
     lastQuestion = question;
     // 从失败步骤重试时复用同一条提问气泡，不重复追加历史。
     // 【逐行批注】 判断条件 (!options.repeat) addMine(question);，成立时执行对应逻辑。
-    if (!options.repeat) addMine(question);
-    // 【逐行批注】 计算右侧结果并更新 input.value，改变页面或请求状态。
-    input.value = '';
+    if (!options.repeat) addMine(question).className += ' gy-message-in';
+    if (!options.repeat && !options.keepDraft) {
+      input.value = '';
+      saveDraft();
+    }
     // 【逐行批注】 调用 busy 执行页面交互或数据处理：busy(true);。
     busy(true);
     // 【逐行批注】 声明前端变量 view，保存本行计算出的数据或对象。
@@ -270,26 +306,63 @@
     // 【逐行批注】 声明前端变量 paint，保存本行计算出的数据或对象。
     const paint = () => {
       live.updatedAt = new Date().toISOString();
+      if (feedback) {
+        const labels = {
+          pending:'正在连接 AI 导师…',
+          running:received ? '正在回答…' : '正在思考…',
+          cancelled:'已停止回答',
+          failed:'回答中断，可重试',
+          ready:'回答完成，可以继续追问'
+        };
+        const label = stop.disabled && ['pending','running'].includes(live.status) ? '正在停止…' : labels[live.status];
+        if (feedback.textContent !== label) feedback.textContent = label;
+      }
       trace?.update(live);
       if (retryButton) retryButton.hidden = live.status !== 'failed';
     };
     // 【逐行批注】 调用 paint 执行页面交互或数据处理：paint();。
     paint();
-    // 【逐行批注】 声明前端变量 connection，保存本行计算出的数据或对象。
-    const connection = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/ask');
-    // 【逐行批注】 计算右侧结果并更新 socket，改变页面或请求状态。
+    let connection;
+    // 出错、主动关闭和迟到的网络事件只能结算一次，不让旧连接重置下一次提问。
+    function release() {
+      if (connection && socket !== connection) return;
+      socket = null;
+      busy(false);
+      if (connection && connection.readyState !== WebSocket.CLOSED) connection.close();
+    }
+    function fail(message) {
+      if (finished) return;
+      finished = true;
+      live.status = 'failed';
+      live.failure = {message};
+      live.activity = {title:'回答未完成', detail:message, state:'failed', at:new Date().toISOString()};
+      paint();
+      view.fail(message);
+      release();
+    }
+    try {
+      connection = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/ask');
+    } catch (_) {
+      fail('暂时无法连接 AI 导师，请重试。');
+      return;
+    }
     socket = connection;
-    // 【逐行批注】 计算右侧结果并更新 connection.onopen，改变页面或请求状态。
-    connection.onopen = () => { live.status='running';live.activity={title:'接收 AI 导师回复',detail:'回答会逐字显示；连接中断时会明确提示。',state:'started',at:new Date().toISOString()};paint();connection.send(JSON.stringify({ type: 'ask', question,
-      // 【逐行批注】 执行当前前端表达式：...(knownHistory ? { messages: historyMessages.slice(-8) } : {}) }));。
-      ...materialContext,
-      ...(knownHistory ? { messages: historyMessages.slice(-8) } : {}) }));
-    // 【逐行批注】 执行当前前端表达式：};。
+    connection.onopen = () => {
+      if (finished || socket !== connection) return;
+      live.status = 'running';
+      live.activity = {title:'接收 AI 导师回复', detail:'回答会逐字显示。', state:'started', at:new Date().toISOString()};
+      paint();
+      connection.send(JSON.stringify({type:'ask', question, ...materialContext,
+        ...(knownHistory ? {messages:historyMessages.slice(-8)} : {})}));
     };
-    // 【逐行批注】 计算右侧结果并更新 connection.onmessage，改变页面或请求状态。
     connection.onmessage = event => {
-      // 【逐行批注】 声明前端变量 data，保存本行计算出的数据或对象。
-      const data = JSON.parse(event.data);
+      if (finished || socket !== connection) return;
+      let data;
+      try { data = JSON.parse(event.data); } catch (_) {}
+      if (!data || typeof data.type !== 'string') {
+        fail('收到的回答格式异常，请重试。');
+        return;
+      }
       // 【逐行批注】 判断条件 (data.type === 'delta') {，成立时执行对应逻辑。
       if (data.type === 'delta') {
         // 【逐行批注】 执行当前前端表达式：view.receive(data);。
@@ -306,50 +379,23 @@
       // 【逐行批注】 结束当前前端代码块。
       }
       // 【逐行批注】 判断条件 (data.type === 'done') { finished = true; live.status=data.cance…，成立时执行对应逻辑。
-        if (data.type === 'stream_status') view.receive(data);
-      if (data.type === 'done') { finished = true; live.status=data.cancelled?'cancelled':'ready';live.activity={title:data.cancelled?'已停止回答':'回答已完成',detail:data.cancelled?'本次回答未保存。':'回答已完整接收'+(received?'（共 '+received+' 段）':'')+'。',state:'completed',at:new Date().toISOString()};paint();finish(view, question, data); connection.close(); }
-      // 【逐行批注】 判断条件 (data.type === 'error') { finished = true; live.status='failed';…，成立时执行对应逻辑。
-      if (data.type === 'error') { finished = true; live.status='failed';live.failure={message:data.message||'回答未完成'};live.activity={title:'回答未完成',detail:data.message||'连接中断，已有文字仍可查看。',state:'failed',at:new Date().toISOString()};paint();view.fail(data.message); connection.close(); }
-    // 【逐行批注】 执行当前前端表达式：};。
-    };
-    // 【逐行批注】 计算右侧结果并更新 connection.onerror，改变页面或请求状态。
-    connection.onerror = () => {
-      // 完成后关闭连接可能产生迟到事件，不覆盖已成功保存的回答。
-      // 【逐行批注】 判断条件 (finished) return;，成立时执行对应逻辑。
-      if (finished) return;
-      // 【逐行批注】 计算右侧结果并更新 finished，改变页面或请求状态。
-      finished = true; live.status='failed';live.failure={message:'连接中断，请重试。'};live.activity={title:'连接中断',detail:'已收到的文字仍可查看，可以重新提问。',state:'failed',at:new Date().toISOString()};paint();view.fail('连接中断，请重试。'); connection.close();
-    // 【逐行批注】 执行当前前端表达式：};。
-    };
-    // 【逐行批注】 计算右侧结果并更新 connection.onclose，改变页面或请求状态。
-    connection.onclose = () => {
-      // 未收到 done 就断开时，轨迹必须一并结束，否则会永久显示“运行中”。
-      // 【逐行批注】 判断条件 (!finished) {，成立时执行对应逻辑。
-      if (!finished) {
-        // 【逐行批注】 计算右侧结果并更新 finished，改变页面或请求状态。
+      if (data.type === 'stream_status') view.receive(data);
+      if (data.type === 'done') {
         finished = true;
-        // 【逐行批注】 计算右侧结果并更新 live.status，改变页面或请求状态。
-        live.status='failed';
-        // 【逐行批注】 计算右侧结果并更新 live.failure，改变页面或请求状态。
-        live.failure={message:'回答中断，本次未完成。'};
-        // 【逐行批注】 计算右侧结果并更新 live.activity，改变页面或请求状态。
-        live.activity={title:'回答中断',detail:received?'已接收 '+received+' 段内容仍可查看，可以重新提问。':'连接在回答完成前中断，可以重新提问。',state:'failed',at:new Date().toISOString()};
-        // 【逐行批注】 调用 paint 执行页面交互或数据处理：paint();。
+        live.status = data.cancelled ? 'cancelled' : 'ready';
+        live.activity = {
+          title:data.cancelled ? '已停止回答' : '回答已完成',
+          detail:data.cancelled ? '本次回答未保存。' : '回答已完整接收。',
+          state:'completed', at:new Date().toISOString()
+        };
         paint();
-        // 【逐行批注】 执行当前前端表达式：view.fail('回答中断，本次未完成。');。
-        view.fail('回答中断，本次未完成。');
-      // 【逐行批注】 结束当前前端代码块。
+        finish(view, question, data);
+        release();
       }
-      // 【逐行批注】 判断条件 (socket !== connection) return;，成立时执行对应逻辑。
-      if (socket !== connection) return;
-      // 【逐行批注】 计算右侧结果并更新 socket，改变页面或请求状态。
-      socket = null;
-      // 【逐行批注】 调用 busy 执行页面交互或数据处理：busy(false);。
-      busy(false);
-      // 【逐行批注】 执行当前前端表达式：input.focus();。
-      input.focus();
-    // 【逐行批注】 执行当前前端表达式：};。
+      if (data.type === 'error') fail(data.message || '回答未完成，请重试。');
     };
+    connection.onerror = () => fail('连接中断，请重试。');
+    connection.onclose = () => fail(received ? '回答中断，已收到的内容仍可查看。' : '回答中断，本次未完成。');
   // 【逐行批注】 结束当前前端代码块。
   }
 
@@ -362,6 +408,7 @@
     const connection = socket;
     // 【逐行批注】 计算右侧结果并更新 stop.disabled，改变页面或请求状态。
     stop.disabled = true;
+    if (feedback) feedback.textContent = '正在停止…';
     // 【逐行批注】 声明前端变量 request，保存本行计算出的数据或对象。
     const request = () => { try { connection.send(JSON.stringify({ type: 'stop' })); } catch (_) {} };
     // 【逐行批注】 判断条件 (connection.readyState === WebSocket.OPEN) request();，成立时执行对应逻辑。
@@ -387,7 +434,10 @@
   // 【逐行批注】 为页面事件绑定处理逻辑：input.addEventListener('keydown', event => {。
   input.addEventListener('keydown', event => {
     // 【逐行批注】 判断条件 (event.key === 'Enter' && !event.shiftKey && !event.isComposing)…，成立时执行对应逻辑。
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('ask-form').requestSubmit(); }
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      if (!event.repeat && !socket) $('ask-form').requestSubmit();
+    }
   // 【逐行批注】 执行当前前端表达式：});。
   });
   // 【逐行批注】 为页面事件绑定处理逻辑：clear.addEventListener('click', async () => {。
@@ -406,6 +456,9 @@
       historyMessages = []; knownHistory = true; messages.replaceChildren();
       // 【逐行批注】 执行当前前端表达式：messages.append(Object.assign(document.createElement('p'), { id: 'ask-empty', className: …。
       messages.append(Object.assign(document.createElement('p'), { id: 'ask-empty', className: 'chat-empty', textContent: '对话已清除。可以继续提问。' }));
+      lastQuestion = '';
+      if (retryButton) retryButton.hidden = true;
+      if (learningTools) showStarters();
     // 【逐行批注】 调用 addStatic 执行页面交互或数据处理：} catch (error) { addStatic(error.message, false); }。
     } catch (error) { addStatic(error.message, false); }
     // 【逐行批注】 计算右侧结果并更新 finally { ready，改变页面或请求状态。
@@ -421,6 +474,19 @@
     }
     if (attached) input.placeholder = attached.examQuestion ? '例如：我看不懂题目的条件，请给我一点提示' : '例如：先讲清这份资料的重点，再解释我看不懂的地方';
     // 【逐行批注】 执行当前前端表达式：try {。
+    const initial = window.gangyiInitialQuestion?.trim();
+    const supplied = !attached && new URLSearchParams(location.search).get('draft');
+    if (!input.value) {
+      try { input.value = supplied || sessionStorage.getItem(draftKey) || ''; }
+      catch (_) { input.value = supplied || ''; }
+    }
+    if (supplied) {
+      // 外部传入的预填内容只使用一次，刷新后保留用户最新编辑的版本。
+      saveDraft();
+      const url = new URL(location.href);
+      url.searchParams.delete('draft');
+      history.replaceState(history.state, '', url);
+    }
     try {
       // 【逐行批注】 声明前端变量 response，保存本行计算出的数据或对象。
       const response = await fetch(conversationUrl);
@@ -445,13 +511,8 @@
     // 【逐行批注】 调用 busy 执行页面交互或数据处理：busy(false);。
     busy(false);
     // 【逐行批注】 声明前端变量 initial，保存本行计算出的数据或对象。
-    const initial = window.gangyiInitialQuestion?.trim();
-    if (!initial && !attached) {
-      const draft = new URLSearchParams(location.search).get('draft');
-      if (draft) input.value = draft;
-    }
-    // 【逐行批注】 判断条件 (initial && historyMessages.at(-2)?.content !== initial) ask(ini…，成立时执行对应逻辑。
-    if (initial && historyMessages.at(-2)?.content !== initial) ask(initial);
+    if (historyMessages.length) messages.scrollTop = messages.scrollHeight;
+    if (initial && historyMessages.at(-2)?.content !== initial) ask(initial, {keepDraft:true});
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 调用 load 执行页面交互或数据处理：load();。

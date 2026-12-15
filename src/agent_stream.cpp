@@ -26,6 +26,7 @@ struct StringValue {
     // 【逐行批注】 计算右侧结果并写入 bool complete，更新当前运行状态。
     bool complete = false;
     bool prefixSafe = false;
+    bool inDialogueTurn = false;
 // 【逐行批注】 执行当前声明或表达式：};。
 };
 // 【逐行批注】 声明数据结构或类型 Token 及其成员接口。
@@ -107,7 +108,7 @@ private:
     // 【逐行批注】 结束当前代码块。
     }
     // 【逐行批注】 定义函数 value，执行该函数声明的职责。
-    bool value(std::vector<std::string> path) {
+    bool value(std::vector<std::string> path, bool inDialogueTurn = false) {
         // 【逐行批注】 调用 space 完成本行所需操作：space();。
         space();
         // 【逐行批注】 判断条件 (position_ == input_.size()) return false;，成立时执行对应分支。
@@ -117,7 +118,7 @@ private:
             // 【逐行批注】 计算右侧结果并写入 auto token，更新当前运行状态。
             const auto token = string();
             // 【逐行批注】 调用 move 完成本行所需操作：strings_.push_back({std::move(path), token.value, token.complete});。
-            strings_.push_back({std::move(path), token.value, token.complete, token.prefixSafe});
+            strings_.push_back({std::move(path), token.value, token.complete, token.prefixSafe, inDialogueTurn});
             // 【逐行批注】 结束当前函数并返回结果：return token.complete;。
             return token.complete;
         // 【逐行批注】 结束当前代码块。
@@ -145,7 +146,7 @@ private:
                 // 【逐行批注】 计算右侧结果并写入 child，更新当前运行状态。
                 auto child = path; child.push_back(key.value);
                 // 【逐行批注】 判断条件 (!value(std::move(child))) return false;，成立时执行对应分支。
-                if (!value(std::move(child))) return false;
+                if (!value(std::move(child), inDialogueTurn)) return false;
                 // 【逐行批注】 调用 space 完成本行所需操作：space();。
                 space();
                 // 【逐行批注】 判断条件 (position_ == input_.size()) return false;，成立时执行对应分支。
@@ -171,7 +172,7 @@ private:
                 // 【逐行批注】 计算右侧结果并写入 child，更新当前运行状态。
                 auto child = path; child.push_back(std::to_string(index));
                 // 【逐行批注】 判断条件 (!value(std::move(child))) return false;，成立时执行对应分支。
-                if (!value(std::move(child))) return false;
+                if (!value(std::move(child), path.size() == 1 && path.front() == "dialogueTurns")) return false;
                 // 【逐行批注】 调用 space 完成本行所需操作：space();。
                 space();
                 // 【逐行批注】 判断条件 (position_ == input_.size()) return false;，成立时执行对应分支。
@@ -235,7 +236,8 @@ void AgentPublicStream::push(const std::string& chunk) {
         if (decoded.is_string()) {
             auto& field = fields_.at(continuingField_);
             AgentStreamDelta delta{field.field, field.actionIndex, field.optionIndex,
-                                   decoded.get<std::string>(), field.streamId};
+                                   decoded.get<std::string>(), field.streamId,
+                                   field.speakerName, field.speakerRole, field.actionLabel};
             field.text += delta.text;
             emitted_.at(continuingField_) += delta.text;
             if (!delta.text.empty()) sink_(delta);
@@ -261,6 +263,16 @@ void AgentPublicStream::push(const std::string& chunk) {
         AgentStreamDelta delta;
         // 【逐行批注】 判断条件 (item.path == std::vector<std::string>{"message"}) delta.field =…，成立时执行对应分支。
         if (item.path == std::vector<std::string>{"message"}) delta.field = "message";
+        else if (item.inDialogueTurn && item.path.size() == 3 && item.path[0] == "dialogueTurns" && item.path[2] == "text") {
+            const auto& index = item.path[1];
+            // 已校验剧本最多八条发言，只接受对应的数组索引。
+            if (index.size() != 1 || index[0] < '0' || index[0] > '7') continue;
+            delta.field = "dialogue_turn";
+            delta.actionIndex = std::stoi(index);
+            delta.speakerName = properties[key({"dialogueTurns", index, "speakerName"})];
+            delta.speakerRole = properties[key({"dialogueTurns", index, "role"})];
+            delta.actionLabel = properties[key({"dialogueTurns", index, "actionLabel"})];
+        }
         // 【逐行批注】 在前一条件不成立时继续判断：(item.path.size() >= 5 && item.path[0] == "actions" && item.path…。
         else if ((item.path.size() >= 5 && item.path[0] == "actions" && item.path[2] == "args" && item.path[3] == "section") ||
                  (item.path.size() >= 3 && item.path[0] == "args" && item.path[1] == "section")) {
@@ -319,7 +331,9 @@ void AgentPublicStream::push(const std::string& chunk) {
         previous = item.value;
         auto complete = delta;
         complete.text = item.value;
-        fields_[delta.streamId] = std::move(complete);
+        // 收尾需要核对实际发出过的元信息，包括 text 提前出现的情况。
+        if (!delta.text.empty() || !fields_.count(delta.streamId))
+            fields_[delta.streamId] = std::move(complete);
         if (!item.complete && item.prefixSafe) continuingField_ = delta.streamId;
         // 【逐行批注】 判断条件 (!delta.text.empty()) sink_(delta);，成立时执行对应分支。
         if (!delta.text.empty()) sink_(delta);

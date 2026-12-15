@@ -60,3 +60,33 @@
   margin: 0;
   font-size: 1.375rem;
 }
+
+.exam-upload-shell:has(#exam-upload:not([hidden])) .exam-start { display: none; }
+.exam-session-list .exam-button { justify-self: start; }
+.exam-session-list .exam-session-link, .exam-session-list .exam-button.secondary { background: var(--gy-surface); }
+.exam-start { text-align: center; padding-top: 20px; }
+.exam-start svg { display: block; margin: 0 auto; color: var(--gy-accent); }
+.exam-start h2 { margin: 18px 0 8px; font-size: 20px; }
+.exam-start p { color: var(--gy-muted); font-size: 15px; }
+@media (min-width: 901px) {
+  .exam-upload-shell { max-width: 1120px; margin: 12px auto; }
+  .exam-upload-shell .exam-session-heading h1 { font-size: 30px; }
+  .exam-upload-shell .exam-session-link { padding: 18px 20px; border-radius: 10px; }
+  .exam-upload-shell .exam-session-link strong { overflow-wrap: anywhere; }
+  .exam-upload-shell .exam-session-link span { flex: none; color: var(--gy-muted); }
+  .exam-upload-shell .exam-session-link:hover { background: var(--gy-surface-alt); }
+  .exam-upload-shell:has(#exam-upload[hidden]) section:has(.exam-start) {
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .exam-upload-shell:has(#exam-upload[hidden]) section:has(.exam-start) .exam-session-heading { display: contents; }
+  .exam-upload-shell:has(.exam-start) #exam-session-title { justify-self: start; }
+  .exam-upload-shell:has(.exam-start) #exam-show-import { order: 1; padding-inline: 24px; }
+  .exam-start { padding-top: clamp(55px, 15vh, 180px); }
+  .exam-start h2 { font-size: 27px; }
+  .exam-start p { margin: 0; }
+  .exam-upload-shell #exam-upload { scroll-margin-top: 90px; }
+  .exam-upload-shell #exam-upload-title { margin: 20px 0 10px; font-size: 20px; }
+  .exam-upload-shell .exam-import__dropzone { min-height: 94px; justify-content: center; }
+}

@@ -1,7 +1,7 @@
 /* 与课堂同色的通用生成表面；模型只决定内容与规则。 */
 .generated-interaction{min-width:0;color:var(--dc-text,#21324b)}
 .gi-objective{margin:0 0 16px;line-height:1.7}
-.gi-scene{display:block;width:100%;max-height:420px;background:var(--dc-surface-alt,#eef3fc);border-radius:12px;overflow:hidden;touch-action:pan-y}
+.gi-scene{display:block;width:100%;max-height:560px;background:var(--dc-surface-alt,#eef3fc);border-radius:12px;overflow:hidden;touch-action:pan-y}
 .gi-shape{fill:currentColor;stroke:currentColor;stroke-width:2;vector-effect:non-scaling-stroke}
 .gi-shape:is(line,polyline){fill:none}
 .gi-shape:is(polygon,rect,circle){fill-opacity:.16}
@@ -30,3 +30,29 @@
 .gi-assumptions,.gi-provenance{font-size:13px;line-height:1.7;color:var(--dc-muted,#5e6d82);overflow-wrap:anywhere}
 .gi-error{color:var(--dc-danger,#a4373e);font-size:14px;line-height:1.7}
 .gi-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+
+/* 图面与下拉框共用同一份探索状态。 */
+.gi-timeline .gi-scene{background:var(--dc-soft,#eef3fc)}
+.gi-choice-hint{display:block;margin-top:4px;font-size:13px;color:var(--dc-muted,#5e6d82)}
+.gi-scene [data-gi-choice]{cursor:pointer;color:var(--dc-accent,#3d61ce)}
+.gi-scene text[data-gi-choice]{color:var(--dc-muted,#5e6d82)}
+.gi-scene text[data-gi-choice]:hover{text-decoration:underline}
+.gi-scene text.is-selected{color:var(--dc-accent,#3d61ce);font-weight:700}
+.gi-scene circle.gi-shape.is-selected{fill-opacity:1;stroke:var(--dc-surface,#fff);stroke-width:3}
+.gi-choice-target{fill:transparent;stroke:transparent;stroke-width:2;vector-effect:non-scaling-stroke}
+.gi-choice-target[aria-pressed=true]{stroke:currentColor}
+.gi-choice-target:hover,.gi-choice-target:focus-visible{outline:none;stroke:currentColor;fill:currentColor;fill-opacity:.15}
+.gi-choice-target:focus-visible{stroke-width:3;stroke-dasharray:5 3}
+.gi-choice-panel{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:14px 0}
+.gi-choice-panel .gi-controls{flex:1 1 290px;margin:0}
+.gi-choice-panel .gi-control{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+.gi-choice-panel .gi-control span{max-width:7em}
+.gi-choice-panel .gi-readouts{display:flex;flex-wrap:wrap;align-items:baseline;margin:0;gap:4px 10px;color:var(--dc-muted,#5e6d82)}
+.gi-choice-panel dd{color:var(--dc-accent,#3d61ce);font-size:16px;font-weight:650}
+.gi-timeline :is(.gi-assumptions,.gi-provenance){margin:6px 0}
+.gi-actions .dc-primary{margin-inline-start:auto}
+.dc-footer-controls > .gy-return-latest{position:static;padding:4px 7px;font-size:12px;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+  .gi-choice-target[aria-pressed=true]{animation:gi-choose .32s ease-out}
+  @keyframes gi-choose{from{r:12;opacity:.4}to{r:18;opacity:1}}
+}

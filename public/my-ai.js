@@ -11,18 +11,14 @@
   const escape=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   // 【逐行批注】 声明前端变量 status，保存本行计算出的数据或对象。
   const status=(text,error=false)=>{notice.textContent=text;notice.classList.toggle('error',error);};
-  // 【逐行批注】 定义函数 api，封装可复用的前端行为。
-  async function api(section,body,query={}) {
-    // 【逐行批注】 声明前端变量 url，保存本行计算出的数据或对象。
-    const url='/api/my-ai/'+section+(Object.keys(query).length?'?'+new URLSearchParams(query):'');
-    // 【逐行批注】 声明前端变量 response，保存本行计算出的数据或对象。
-    const response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
-    // 【逐行批注】 声明前端变量 data，保存本行计算出的数据或对象。
-    const data=await response.json();if(!response.ok)throw new Error(data.error||'操作未完成，请稍后重试。');return data;
-  // 【逐行批注】 结束当前前端代码块。
+  function api(section, body, query = {}) {
+    const url = '/api/my-ai/' + section + (Object.keys(query).length ? '?' + new URLSearchParams(query) : '');
+    return GangyiHttp.request(url, body || undefined, {cache: 'no-store', fallback: '操作未完成，请稍后重试。'});
   }
-  // 【逐行批注】 定义函数 existing，封装可复用的前端行为。
-  async function existing(url,body,method='POST') {const response=await fetch(url,body?{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const data=await response.json();if(!response.ok)throw new Error(data.error||'操作未完成');return data;}
+
+  const existing = (url, body, method = 'POST') =>
+    GangyiHttp.request(url, body || undefined, {method, cache: 'no-store'});
+
   // 点击瞬间给出进行时反馈：禁用按钮、换文案、容器 aria-busy，结束后恢复原文案。
   // 【逐行批注】 声明前端变量 action，保存本行计算出的数据或对象。
   const action=handler=>async event=>{
@@ -67,11 +63,27 @@
   // 【逐行批注】 声明前端变量 taskLabels，保存本行计算出的数据或对象。
   const taskLabels={pending:'等待处理',running:'正在处理',ready:'已完成',waiting_student:'等待你的回应',failed:'处理失败',paused:'已暂停',cancelled:'已取消',superseded:'已被新的请求替代',requesting:'请求中',completed:'已完成',receiving:'正在接收',interrupted:'已中断'};
   // 【逐行批注】 声明前端变量 params，保存本行计算出的数据或对象。
-  const params=new URLSearchParams(location.search),chatReturn=params.get('fromChat')||sessionStorage.getItem('my-ai-return-chat');
+  // 浏览器禁用存储或空间不足时，仍能发送消息并读取服务端已保存的内容。
+  function browserStore(name) {
+    return {
+      read(key) {
+        try { return globalThis[name].getItem(key); } catch (_) { return null; }
+      },
+      write(key, value) {
+        try {
+          if (value == null) globalThis[name].removeItem(key);
+          else globalThis[name].setItem(key, value);
+          return true;
+        } catch (_) { return false; }
+      }
+    };
+  }
+  const tab = browserStore('sessionStorage'), local = browserStore('localStorage');
+  const params = new URLSearchParams(location.search);
+  const chatReturn = params.get('fromChat') || tab.read('my-ai-return-chat');
   // 【逐行批注】 调用 encodeURIComponent 执行页面交互或数据处理：if(chatReturn&&page!=='chat'){const link=document.getElementById('ret…。
   if(chatReturn&&page!=='chat'){const link=document.getElementById('return-chat');link.href='/my-ai/chat?id='+encodeURIComponent(chatReturn);link.hidden=false;}
   // 【逐行批注】 为页面事件绑定处理逻辑：document.addEventListener('click',event=>{const a=event.target.closest('a[href^="/my…。
-  document.addEventListener('click',event=>{const a=event.target.closest('a[href^="/my-ai/"]');if(a&&page==='chat'&&params.get('id'))sessionStorage.setItem('my-ai-return-chat',params.get('id'));});
 
   // 【逐行批注】 定义函数 overview，封装可复用的前端行为。
   async function overview() {
@@ -171,7 +183,29 @@
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 定义函数 chart，封装可复用的前端行为。
-  function chart(host,series,type='line') {if(!host||!window.echarts)return;const view=window.echarts.init(host,null,{renderer:'svg'});view.setOption({backgroundColor:'transparent',textStyle:{color:'#a6b8c9'},tooltip:{trigger:'axis'},legend:{textStyle:{color:'#a6b8c9'}},grid:{left:45,right:20,bottom:35,top:40},xAxis:{type:'category',data:series.dates,axisLine:{lineStyle:{color:'#334858'}}},yAxis:{type:'value',splitLine:{lineStyle:{color:'#22313e'}}},series:series.values.map(item=>({name:item.name,type,data:item.data,connectNulls:false,smooth:false}))});window.addEventListener('resize',()=>view.resize());}
+  function chart(host, series, type = 'line') {
+    if (!host || !window.echarts) return;
+    const view = window.echarts.init(host, null, {renderer: 'svg'});
+    // 图表渲染在 SVG 内，切换主题时需要同步更新图例、坐标与网格颜色。
+    function paint() {
+      const styles = getComputedStyle(host);
+      const muted = styles.getPropertyValue('--gy-muted').trim();
+      const border = styles.getPropertyValue('--gy-border').trim();
+      view.setOption({
+        backgroundColor: 'transparent',
+        textStyle: {color: muted},
+        tooltip: {trigger: 'axis'},
+        legend: {textStyle: {color: muted}},
+        grid: {left: 45, right: 20, bottom: 35, top: 40},
+        xAxis: {type: 'category', data: series.dates, axisLabel: {color: muted}, axisLine: {lineStyle: {color: border}}},
+        yAxis: {type: 'value', axisLabel: {color: muted}, splitLine: {lineStyle: {color: border}}},
+        series: series.values.map(item => ({name: item.name, type, data: item.data, connectNulls: false, smooth: false}))
+      });
+    }
+    paint();
+    new MutationObserver(paint).observe(document.documentElement, {attributeFilter: ['data-workspace-theme']});
+    window.addEventListener('resize', () => view.resize());
+  }
   // 【逐行批注】 定义函数 teachingEvidenceRow，封装可复用的前端行为。
   function teachingEvidenceRow(e) {
     // 【逐行批注】 声明前端变量 request，保存本行计算出的数据或对象。
@@ -386,7 +420,20 @@
     // 【逐行批注】 声明前端变量 archived，保存本行计算出的数据或对象。
     const archived=params.get('archived')==='true',list=await api('chats',null,{archived}),chatId=params.get('id');let state=chatId?await api('chat',null,{id:chatId}):null;
     // 【逐行批注】 计算右侧结果并更新 root.innerHTML，改变页面或请求状态。
-    root.innerHTML='<div class="ma-chat-layout"><aside class="ma-chat-list">'+button('＋ 新聊天','new-chat')+'<input class="ma-search" id="chat-search" aria-label="搜索聊天" placeholder="搜索聊天"><a class="ma-link" href="/my-ai/chat'+(archived?'':'?archived=true')+'">'+(archived?'查看进行中的聊天':'查看已归档聊天')+'</a><div id="chat-list">'+list.items.map(c=>'<a class="ma-chat-item '+(c.id===chatId?'is-active':'')+'" href="/my-ai/chat?id='+encodeURIComponent(c.id)+(archived?'&archived=true':'')+'">'+escape(c.title)+'</a>').join('')+'</div></aside><div class="ma-chat-room"><header class="ma-chat-title"><h2>'+escape(state?.title||'AI管家')+'</h2>'+(state?'<div class="ma-actions">'+button('重命名','rename-chat','secondary')+button(state.archived?'取消归档':'归档','archive-chat','secondary')+'</div>':'')+'</header><div id="chat-agent-trace"></div><div class="ma-chat-scroll" id="chat-scroll"><div id="chat-messages"></div><div id="chat-actions"></div></div><form class="ma-chat-composer" id="chat-form"><label class="sr-only" for="chat-input">告诉AI你想做什么</label><textarea id="chat-input" placeholder="例如：以后讲解先举生活中的例子；看看我最近哪些知识点需要巩固。"></textarea><div class="ma-actions"><span class="ma-task-status" id="chat-task-status">输入你的要求，AI会通过实际工具处理。</span><div>'+button('停止','stop-chat','secondary')+' '+button('继续','resume-chat','secondary')+' '+button('重试','retry-chat','secondary')+' <button class="ma-button" id="send-chat">发送</button></div></div></form></div></div>';
+    root.innerHTML='<div class="ma-chat-layout"><button type="button" id="chat-list-toggle" aria-controls="chat-history" aria-expanded="false">聊天记录</button><aside class="ma-chat-list" id="chat-history">'+button('＋ 新聊天','new-chat')+'<input class="ma-search" id="chat-search" aria-label="搜索聊天" placeholder="搜索聊天"><a class="ma-link" href="/my-ai/chat'+(archived?'':'?archived=true')+'">'+(archived?'查看进行中的聊天':'查看已归档聊天')+'</a><div id="chat-list">'+list.items.map(c=>'<a class="ma-chat-item '+(c.id===chatId?'is-active':'')+'" href="/my-ai/chat?id='+encodeURIComponent(c.id)+(archived?'&archived=true':'')+'">'+escape(c.title)+'</a>').join('')+'</div></aside><div class="ma-chat-room"><header class="ma-chat-title"><h2>'+escape(state?.title||'AI管家')+'</h2>'+(state?'<div class="ma-actions">'+button('重命名','rename-chat','secondary')+button(state.archived?'取消归档':'归档','archive-chat','secondary')+'</div>':'')+'</header><div id="chat-agent-trace"></div><div class="ma-chat-scroll" id="chat-scroll"><div id="chat-messages"></div><div id="chat-actions"></div></div><form class="ma-chat-composer" id="chat-form"><label class="sr-only" for="chat-input">告诉AI你想做什么</label><textarea id="chat-input" placeholder="例如：以后讲解先举生活中的例子；看看我最近哪些知识点需要巩固。"></textarea><div class="ma-actions"><span class="ma-task-status" id="chat-task-status" role="status">Enter 发送 · Shift + Enter 换行</span><div>'+button('停止','stop-chat','secondary')+' '+button('继续','resume-chat','secondary')+' '+button('重试','retry-chat','secondary')+' <button class="ma-button" id="send-chat">发送</button></div></div></form></div></div>';
+    const listToggle = document.getElementById('chat-list-toggle');
+    const setListOpen = open => {
+      listToggle.setAttribute('aria-expanded', String(open));
+      listToggle.textContent = open ? '收起聊天记录' : '聊天记录';
+    };
+    setListOpen(archived && !chatId);
+    listToggle.onclick = () => setListOpen(listToggle.getAttribute('aria-expanded') !== 'true');
+    document.getElementById('chat-history').addEventListener('keydown', event => {
+      if (event.key === 'Escape' && listToggle.offsetWidth) {
+        setListOpen(false);
+        listToggle.focus();
+      }
+    });
     // 【逐行批注】 声明前端变量 input，保存本行计算出的数据或对象。
     const input=document.getElementById('chat-input'),scroll=document.getElementById('chat-scroll'),messages=document.getElementById('chat-messages'),taskStatus=document.getElementById('chat-task-status');
     // 【逐行批注】 声明前端变量 form，保存本行计算出的数据或对象。
@@ -424,7 +471,6 @@
         onConnectionError(message) { setTaskStatus(message); },
       });
     }
-    window.addEventListener('pagehide', () => stopLiveWatch?.(), {once:true});
 
     // 共享轨迹统一展示任务编号、阶段、持续计时、已保存步骤和失败原因；页面不再另造一套步骤/重试界面。
     // 【逐行批注】 声明前端变量 control，保存本行计算出的数据或对象。
@@ -444,9 +490,11 @@
     // 【逐行批注】 执行当前前端表达式：};。
     };
     // 【逐行批注】 声明前端变量 resubmit，保存本行计算出的数据或对象。
-    const resubmit=()=>{if(typeof form?.requestSubmit==='function')form.requestSubmit();};
+    const resubmit = () => request && submitChat(request.text);
     // 【逐行批注】 声明前端变量 chatTrace，保存本行计算出的数据或对象。
     const chatTrace=window.GangyiTrace?.create(document.getElementById('chat-agent-trace'),{variant:'inline',eyebrow:'AI 管家执行过程',collapseWhenDone:true,
+      // 窄屏提交失败时，原因和重试留在首屏，完整的执行过程仍可手动展开。
+      collapseFailed: task => task.id?.startsWith('chat-local-') && window.matchMedia?.('(max-width:780px)').matches,
       // 【逐行批注】 计算右侧结果并更新 onPause:task，改变页面或请求状态。
       onPause:task=>control('pause',state?.taskId||task?.id),
       // 【逐行批注】 计算右侧结果并更新 onResume:task，改变页面或请求状态。
@@ -467,6 +515,24 @@
       activity:{title:'正在提交给 AI',detail:'要求已发出，等待服务端返回任务编号。',state:'pending',at:new Date().toISOString()},events:[]});
     // 【逐行批注】 声明前端变量 renderMessages，保存本行计算出的数据或对象。
     const messageNodes = new Map();
+    const pendingMessage = document.createElement('article');
+    pendingMessage.className = 'ma-message user gy-message-in';
+    const pendingLabel = document.createElement('div');
+    pendingLabel.className = 'ma-message-label';
+    const pendingText = document.createElement('div');
+    pendingText.className = 'ma-message-content';
+    pendingMessage.append(pendingLabel, pendingText);
+    let draftTimer, dirty = false, submitting = false, request = null;
+    const starters = window.GangyiWorkspace?.createStarters(input, '今天的学习怎么安排？', [
+      ['查漏补缺', '根据最近的学习记录，哪些知识点还需要巩固？'],
+      ['安排复习', '帮我安排一次 30 分钟的复习，重点是：'],
+      ['调整讲解', '以后讲解时，先举个生活中的例子，再讲原理。']
+    ]);
+    function showStarters() {
+      if (starters) messages.prepend(starters);
+      else messages.innerHTML = empty('告诉我你的学习目标，或说说你喜欢怎样的讲解。');
+    }
+    let historyLoaded = false;
     const renderMessages = items => {
       const near = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
       const used = new Set(), ordered = [];
@@ -477,6 +543,12 @@
         let entry = messageNodes.get(key);
         if (!entry || entry.signature !== signature) {
           const node = document.createElement('article'); node.className = 'ma-message ' + message.role;
+          const alreadyVisible = message.role === 'assistant'
+            ? liveRecords.some(item => item.text === message.text)
+            : index === items.length - 1 && messages.contains(pendingMessage) && pendingText.textContent === message.text;
+          if (historyLoaded && !entry && !alreadyVisible) {
+            node.classList.add('gy-message-in');
+          }
           const label = document.createElement('div'); label.className = 'ma-message-label'; label.textContent = message.role === 'user' ? '我' : 'AI管家';
           const content = document.createElement('div'); content.className = 'ma-message-content';
           if (message.role === 'assistant' && window.GangyiChat) content.innerHTML = window.GangyiChat.renderMarkdown(message.text, {math:true});
@@ -493,27 +565,81 @@
       for (const node of [...messages.children]) if (!ordered.includes(node) && node !== liveHost) node.remove();
       liveView.update(liveRecords);
       if (liveHost.parentNode !== messages || liveHost !== messages.lastElementChild) messages.append(liveHost);
+      if (!items.length && !state?.taskId && !liveRecords.length && !request) showStarters();
+      historyLoaded = true;
       if (near) scroll.scrollTop = scroll.scrollHeight;
     };
     // 【逐行批注】 计算右侧结果并更新 if(state){renderMessages(state.messages);inp…，改变页面或请求状态。
-    if(state){renderMessages(state.messages);input.value=localStorage.getItem('my-ai-draft:'+chatId)??state.draft;scroll.scrollTop=state.scroll||0;sessionStorage.setItem('my-ai-return-chat',chatId);}else messages.innerHTML=empty('新建一个聊天，或直接输入要求开始。');
+    const unsentKey = 'gy-chat-unsent';
+    if (state) {
+      renderMessages(state.messages);
+      input.value = local.read('my-ai-draft:' + chatId) ?? state.draft ?? '';
+      scroll.scrollTop = state.scroll || 0;
+      tab.write('my-ai-return-chat', chatId);
+    } else {
+      showStarters();
+      input.value = tab.read(unsentKey) || '';
+    }
     agent.followLatest(scroll);
     // 【逐行批注】 计算右侧结果并更新 document.getElementById('new-chat').onclick，改变页面或请求状态。
     document.getElementById('new-chat').onclick=action(async()=>{const item=await api('chats',{title:'新聊天'});location.href='/my-ai/chat?id='+encodeURIComponent(item.id);});
     // 【逐行批注】 计算右侧结果并更新 document.getElementById('chat-search').oninp…，改变页面或请求状态。
-    document.getElementById('chat-search').oninput=async event=>{try{const data=await api('chats',null,{archived,search:event.target.value});document.getElementById('chat-list').innerHTML=data.items.map(c=>'<a class="ma-chat-item" href="/my-ai/chat?id='+encodeURIComponent(c.id)+'">'+escape(c.title)+'</a>').join('');}catch(error){status(error.message,true);}};
+    let searchId = 0;
+    document.getElementById('chat-search').oninput = async event => {
+      const id = ++searchId;
+      try {
+        const data = await api('chats', null, {archived, search:event.target.value});
+        if (id !== searchId) return;
+        document.getElementById('chat-list').innerHTML = data.items.map(c =>
+          '<a class="ma-chat-item" href="/my-ai/chat?id=' + encodeURIComponent(c.id) +
+          (archived ? '&archived=true' : '') + '">' + escape(c.title) + '</a>').join('') || empty('没有匹配的聊天');
+      } catch (error) { if (id === searchId) status(error.message, true); }
+    };
     // 【逐行批注】 计算右侧结果并更新 if(state){document.getElementById('rename-ch…，改变页面或请求状态。
     if(state){document.getElementById('rename-chat').onclick=action(async()=>{const title=prompt('聊天名称',state.title);if(title===null)return;state=await api('chat',{id:sessionId(),version:state.version,title});location.reload();});document.getElementById('archive-chat').onclick=action(async()=>{await api('chat',{id:sessionId(),version:state.version,archived:!state.archived});location.href='/my-ai/chat';});}
     // 【逐行批注】 计算右侧结果并更新 resumeButton.hidden，改变页面或请求状态。
     resumeButton.hidden=true;retryButton.hidden=true;
     // 【逐行批注】 按循环规则遍历或重复处理：for(const [controlButton,command] of [[resumeButton,'resume'],[retryButton…。
-    for(const [controlButton,command] of [[resumeButton,'resume'],[retryButton,'retry']])controlButton.onclick=action(async()=>{await control(command,state?.taskId);});
-    // 【逐行批注】 声明前端变量 draftTimer，保存本行计算出的数据或对象。
-    let draftTimer,dirty=false,submitting=false,request=null;
+    resumeButton.onclick = action(() => control('resume', state?.taskId));
+    retryButton.onclick = action(() => request ? resubmit() : control('retry', state?.taskId));
     // 【逐行批注】 计算右侧结果并更新 input.oninput，改变页面或请求状态。
-    input.oninput=()=>{dirty=true;if(chatId)localStorage.setItem('my-ai-draft:'+chatId,input.value);clearTimeout(draftTimer);draftTimer=setTimeout(async()=>{if(!state||submitting)return;try{state=await api('chat',{id:sessionId(),version:state.version,draft:input.value,scroll:scroll.scrollTop});dirty=false;}catch(error){status('草稿已保存在此电脑浏览器中；'+error.message,true);}},800);};
-    // 【逐行批注】 按循环规则遍历或重复处理：form.onsubmit=async event=>{event.preventDefault();if(submitting||!input.v…。
-    form.onsubmit=async event=>{event.preventDefault();if(submitting||!input.value.trim())return;submitting=true;
+    input.oninput = () => {
+      dirty = true;
+      if (!chatId) tab.write(unsentKey, input.value);
+      if (sessionId()) local.write('my-ai-draft:' + sessionId(), input.value);
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(async () => {
+        if (!state || submitting) return;
+        const draft = input.value;
+        try {
+          const saved = await api('chat', {id:sessionId(), version:state.version, draft, scroll:scroll.scrollTop});
+          if (!submitting && saved.version >= state.version) {
+            state = saved;
+            dirty = input.value !== draft;
+          }
+        } catch (error) {
+          const cached = local.read('my-ai-draft:' + sessionId()) === input.value;
+          status((cached ? '草稿已留在此浏览器中。' : '草稿未保存，请保留当前页面。') + error.message, true);
+        }
+      }, 800);
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      return submitChat(input.value);
+    };
+    async function submitChat(value) {
+      if (submitting || !value.trim()) return;
+      submitting = true;
+      clearTimeout(draftTimer);
+      retryButton.hidden = true;
+      retryButton.textContent = '重试';
+      // 首次创建会话和提交消息共用同一份输入快照，原文重试复用请求编号。
+      request = request?.text === value ? request : {text:value, requestId:crypto.randomUUID()};
+      pendingLabel.textContent = '我 · 发送中';
+      pendingText.textContent = value;
+      messages.querySelector('.ma-empty, .gy-starters')?.remove();
+      if (!pendingMessage.isConnected) messages.append(pendingMessage);
+      scroll.scrollTop = scroll.scrollHeight;
       // 【逐行批注】 声明前端变量 label，保存本行计算出的数据或对象。
       const label=sendButton.textContent;sendButton.disabled=true;sendButton.textContent='正在提交…';
       // 【逐行批注】 执行当前前端表达式：if(typeof form.setAttribute==='function')form.setAttribute('aria-busy','true');。
@@ -522,14 +648,33 @@
       // 【逐行批注】 声明前端变量 pendingTask，保存本行计算出的数据或对象。
       const pendingTask=localTask();chatTrace?.update(pendingTask);setTaskStatus('正在提交给 AI…');
       // 【逐行批注】 调用 api、encodeURIComponent 执行页面交互或数据处理：try{if(!state){state=await api('chats',{title:input.value.slice(0,24)…。
-      try{if(!state){state=await api('chats',{title:input.value.slice(0,24)||'新聊天'});await api('chat/send',{id:state.id,text:input.value,requestId:crypto.randomUUID()});location.href='/my-ai/chat?id='+encodeURIComponent(state.id);return;}
-        // 【逐行批注】 声明前端变量 value，保存本行计算出的数据或对象。
-        const value=input.value;request=request&&request.text===value?request:{text:value,requestId:crypto.randomUUID()};const task=await api('chat/send',{id:sessionId(),...request});
+      try {
+        if (!state) state = await api('chats', {title:value.slice(0,24) || '新聊天'});
+        const task = await api('chat/send', {id:sessionId(), ...request});
+        pendingLabel.textContent = '我 · 已发送';
+        if (input.value === value) input.value = '';
+        dirty = Boolean(input.value);
+        request = null;
+        local.write('my-ai-draft:' + sessionId(), dirty ? input.value : null);
+        if (!chatId) {
+          tab.write(unsentKey, null);
+          location.href = '/my-ai/chat?id=' + encodeURIComponent(state.id);
+          return;
+        }
         // 服务端提交响应就是真实任务对象，立即替换本地等待态。
         // 【逐行批注】 调用 Date 执行页面交互或数据处理：chatTrace?.update({...pendingTask,...task,purpose:task.purpose||pendi…。
         chatTrace?.update({...pendingTask,...task,purpose:task.purpose||pendingTask.purpose,createdAt:task.createdAt||pendingTask.createdAt,updatedAt:task.updatedAt||new Date().toISOString()});
         // 【逐行批注】 计算右侧结果并更新 state.taskId，改变页面或请求状态。
-        state.taskId=task.id;watchReply(task.id);input.value='';localStorage.removeItem('my-ai-draft:'+sessionId());dirty=false;request=null;state=await api('chat',null,{id:sessionId()});renderMessages(state.messages);setTaskStatus('AI正在处理，可随时停止。');scroll.scrollTop=scroll.scrollHeight;
+        state.taskId = task.id;
+        watchReply(task.id);
+        setTaskStatus('AI 正在处理，可随时停止。');
+        try {
+          state = await api('chat', null, {id:sessionId()});
+          renderMessages(state.messages);
+          scroll.scrollTop = scroll.scrollHeight;
+        } catch (error) {
+          status('消息已发送，正在等待同步。' + error.message, true);
+        }
       // 【逐行批注】 执行当前前端表达式：}catch(error){。
       }catch(error){
         // 提交阶段失败：保留已输入内容和已有记录，并在轨迹里就地显示失败原因与已耗时。
@@ -538,13 +683,21 @@
           // 【逐行批注】 调用 Date 执行页面交互或数据处理：activity:{title:'提交未成功',detail:'要求没有成功送达；已输入的内容和已有学习记录都保留。',state:'fa…。
           activity:{title:'提交未成功',detail:'要求没有成功送达；已输入的内容和已有学习记录都保留。',state:'failed',at:new Date().toISOString()}});
         // 【逐行批注】 调用 setTaskStatus、status 执行页面交互或数据处理：setTaskStatus('提交未成功：'+(error.message||'请重试。'));status(error.message,…。
-        setTaskStatus('提交未成功：'+(error.message||'请重试。'));status(error.message,true);
+        pendingLabel.textContent = '我 · 未确认送达';
+        setTaskStatus('提交未成功，输入已保留');
+        retryButton.hidden = false;
+        retryButton.textContent = '重试上条';
+        retryButton.title = '重新发送刚才未提交成功的消息，保留输入框中的草稿';
       // 【逐行批注】 计算右侧结果并更新 }finally{submitting，改变页面或请求状态。
       }finally{submitting=false;sendButton.disabled=false;sendButton.textContent=label;if(typeof form.removeAttribute==='function')form.removeAttribute('aria-busy');}
     // 【逐行批注】 执行当前前端表达式：};。
+    }
+    input.onkeydown = event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault();
+        if (!event.repeat) form.requestSubmit();
+      }
     };
-    // 【逐行批注】 计算右侧结果并更新 input.onkeydown，改变页面或请求状态。
-    input.onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();document.getElementById('chat-form').requestSubmit();}};
     // 【逐行批注】 计算右侧结果并更新 stopButton.onclick，改变页面或请求状态。
     stopButton.onclick=action(async()=>{await control('pause',state?.taskId);});
     // 【逐行批注】 调用 showActions 执行页面交互或数据处理：await showActions(document.getElementById('chat-actions'));。
@@ -555,7 +708,7 @@
     // 【逐行批注】 定义函数 pollOnce，封装可复用的前端行为。
     async function pollOnce(){
       // 【逐行批注】 执行当前前端表达式：if(!state||document.hidden||polling||submitting)return;。
-      if(!state||document.hidden||polling||submitting)return;
+      if (!state || document.hidden || polling || submitting || request) return;
       // 【逐行批注】 计算右侧结果并更新 polling，改变页面或请求状态。
       polling=true;
       // 【逐行批注】 执行当前前端表达式：try{。
@@ -563,7 +716,9 @@
         // 【逐行批注】 声明前端变量 latest，保存本行计算出的数据或对象。
         const latest=await api('chat',null,{id:sessionId()});
         // 【逐行批注】 执行当前前端表达式：if(!dirty)state=latest;else state.taskId=latest.taskId;。
-        if(!dirty)state=latest;else state.taskId=latest.taskId;
+        if (submitting || request || latest.version < state.version) return;
+        if (!dirty) state = latest;
+        else state.taskId = latest.taskId;
         // 【逐行批注】 声明前端变量 signature，保存本行计算出的数据或对象。
         const signature=JSON.stringify(latest.messages);
         // 【逐行批注】 调用 renderMessages 执行页面交互或数据处理：if(signature!==lastMessages){renderMessages(latest.messages);lastMess…。
@@ -573,6 +728,7 @@
           // 【逐行批注】 声明前端变量 task，保存本行计算出的数据或对象。
           const task=await existing('/api/learning-agent?taskId='+encodeURIComponent(state.taskId));
           // 【逐行批注】 执行当前前端表达式：chatTrace?.update(task);。
+          if (submitting || request || task.id !== state.taskId) return;
           chatTrace?.update(task);
           // 没有轨迹组件时才显示手写控制按钮，避免与轨迹操作重复。
           // 【逐行批注】 执行当前前端表达式：if(!chatTrace){stopButton.hidden=!['running','pending'].includes(task.status);resumeButto…。
@@ -594,12 +750,28 @@
     // 【逐行批注】 结束当前前端代码块。
     }
     // 【逐行批注】 调用 setInterval 执行页面交互或数据处理：setInterval(pollOnce,2000);。
-    const refreshTimer = setInterval(() => { if (!watchedTask && !document.hidden) pollOnce(); }, 5000);
-    window.addEventListener('pagehide', () => clearInterval(refreshTimer), {once:true});
-    // 【逐行批注】 调用 pollOnce 执行页面交互或数据处理：if(state?.taskId)pollOnce();。
-    if(state?.taskId)pollOnce();
-    // 【逐行批注】 为页面事件绑定处理逻辑：window.addEventListener('pagehide',()=>{if(!state)return;localStorage.setItem('my-ai…。
-    window.addEventListener('pagehide',()=>{if(!state)return;localStorage.setItem('my-ai-draft:'+sessionId(),input.value);fetch('/api/my-ai/chat',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({id:sessionId(),version:state.version,draft:input.value,scroll:scroll.scrollTop})}).catch(()=>{});});status('多个聊天共享个人偏好和长期记忆，各自保留对话与草稿。');
+    function startRefresh() {
+      return setInterval(() => { if (!watchedTask && !document.hidden) pollOnce(); }, 5000);
+    }
+    let refreshTimer = startRefresh();
+    if (state?.taskId) pollOnce();
+    window.addEventListener('pageshow', event => {
+      if (!event.persisted) return;
+      refreshTimer = startRefresh();
+      pollOnce();
+    });
+    window.addEventListener('pagehide', () => {
+      clearInterval(refreshTimer);
+      clearTimeout(draftTimer);
+      stopLiveWatch?.();
+      watchedTask = '';
+      if (!state) return;
+      local.write('my-ai-draft:' + sessionId(), input.value);
+      fetch('/api/my-ai/chat', {method:'POST', keepalive:true, headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:sessionId(), version:state.version, draft:input.value, scroll:scroll.scrollTop})
+      }).catch(() => {});
+    });
+    status('多个聊天共享个人偏好和长期记忆，各自保留对话与草稿。');
   // 【逐行批注】 结束当前前端代码块。
   }
   // 【逐行批注】 声明前端变量 handlers，保存本行计算出的数据或对象。

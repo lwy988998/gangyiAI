@@ -123,12 +123,68 @@ inline nlohmann::json checkedWhiteboardStep(const nlohmann::json& step) {
     return normalized;
 }
 
+inline nlohmann::json checkedWhiteboardAnnotations(const nlohmann::json& annotations) {
+    using Json = nlohmann::json;
+    if (!annotations.is_object()) throw std::invalid_argument("白板标注必须为对象");
+    const auto number = [](const Json& value, double minimum, double maximum) {
+        if (!value.is_number()) throw std::invalid_argument("白板标注坐标和笔宽必须为数字");
+        const auto result = value.get<double>();
+        if (!std::isfinite(result) || result < minimum || result > maximum)
+            throw std::invalid_argument("白板标注坐标或笔宽超出范围");
+        return value;
+    };
+    const auto requiredText = [](const Json& item, const char* key, std::size_t limit) {
+        if (!item.contains(key) || !item.at(key).is_string())
+            throw std::invalid_argument(std::string("白板标注缺少文本字段：") + key);
+        return stageOptionalText(item, key, limit);
+    };
+    Json out = Json::object();
+    if (annotations.contains("strokes")) {
+        const auto& strokes = annotations.at("strokes");
+        if (!strokes.is_array() || strokes.size() > 120)
+            throw std::invalid_argument("白板标注最多包含 120 条笔画");
+        out["strokes"] = Json::array();
+        for (const auto& stroke : strokes) {
+            const auto id = stageRequiredText(stroke, "id", 160);
+            const auto tool = stageRequiredText(stroke, "tool", 16);
+            if (tool != "pen" && tool != "highlighter" && tool != "eraser")
+                throw std::invalid_argument("白板标注笔画工具无效");
+            const auto& points = stroke.at("points");
+            if (!points.is_array() || points.size() > 256)
+                throw std::invalid_argument("每条白板笔画最多包含 256 个点");
+            for (const auto& point : points) {
+                if (!point.is_array() || point.size() != 2)
+                    throw std::invalid_argument("白板笔画点必须包含两个相对坐标");
+                number(point.at(0), 0, 100);
+                number(point.at(1), 0, 100);
+            }
+            out["strokes"].push_back({{"id", id}, {"tool", tool},
+                {"color", requiredText(stroke, "color", 32)}, {"width", number(stroke.at("width"), 1, 30)},
+                {"points", points}});
+        }
+    }
+    if (annotations.contains("notes")) {
+        const auto& notes = annotations.at("notes");
+        if (!notes.is_array() || notes.size() > 30)
+            throw std::invalid_argument("白板标注最多包含 30 张便签");
+        out["notes"] = Json::array();
+        for (const auto& note : notes) {
+            out["notes"].push_back({{"id", stageRequiredText(note, "id", 160)},
+                {"text", requiredText(note, "text", 400)}, {"color", requiredText(note, "color", 32)},
+                {"x", number(note.at("x"), 0, 100)}, {"y", number(note.at("y"), 0, 100)}});
+        }
+    }
+    return out;
+}
+
 inline nlohmann::json checkedWhiteboard(const nlohmann::json& input) {
     using Json = nlohmann::json;
     if (!input.is_object()) throw std::invalid_argument("共享白板内容须为对象");
     Json out = {{"title", stageOptionalText(input, "title", 200)}, {"steps", Json::array()}};
     if (out.at("title").get<std::string>().empty()) out["title"] = "共享推导白板";
     const auto steps = input.value("steps", Json::array());
+    if (input.contains("annotations"))
+        out["annotations"] = checkedWhiteboardAnnotations(input.at("annotations"));
     if (!steps.is_array() || steps.size() > 60)
         throw std::invalid_argument("共享白板步骤须为最多 60 项数组");
     std::set<std::string> seenIds;
@@ -216,13 +272,23 @@ inline nlohmann::json checkedStageAction(const nlohmann::json& action) {
     throw std::invalid_argument("不支持的舞台动作类型：" + type);
 }
 
-inline nlohmann::json checkedStageActions(const nlohmann::json& actions) {
+inline nlohmann::json checkedStageActions(const nlohmann::json& actions, bool ignoreInvalid = false) {
     using Json = nlohmann::json;
     if (actions.is_null()) return Json::array();
-    if (!actions.is_array() || actions.size() > 16)
+    if (!actions.is_array() || actions.size() > 16) {
+        if (ignoreInvalid) return Json::array();
         throw std::invalid_argument("舞台动作数组最多包含 16 项");
+    }
     Json out = Json::array();
-    for (const auto& action : actions) out.push_back(checkedStageAction(action));
+    for (const auto& action : actions) {
+        try {
+            out.push_back(checkedStageAction(action));
+        } catch (const std::invalid_argument&) {
+            if (!ignoreInvalid) throw;
+        } catch (const Json::exception&) {
+            if (!ignoreInvalid) throw;
+        }
+    }
     return out;
 }
 
@@ -254,7 +320,7 @@ inline void applyWhiteboardSteps(nlohmann::json& whiteboard, const nlohmann::jso
     }
 }
 
-inline nlohmann::json checkedDialogueTurns(const nlohmann::json& turns) {
+inline nlohmann::json checkedDialogueTurns(const nlohmann::json& turns, bool ignoreInvalidActions = false) {
     using Json = nlohmann::json;
     if (turns.is_null()) return Json::array();
     if (!turns.is_array() || turns.size() > 8)
@@ -281,7 +347,7 @@ inline nlohmann::json checkedDialogueTurns(const nlohmann::json& turns) {
             item["avatarVariant"] = v;
         }
         if (turn.contains("stageActions")) {
-            auto actions = checkedStageActions(turn.at("stageActions"));
+            auto actions = checkedStageActions(turn.at("stageActions"), ignoreInvalidActions);
             for (auto& act : actions) {
                 if (act.is_object() && act.value("type", "") != "switch_view" && act.value("type", "") != "focus_block") {
                     if (!act.contains("authorName")) act["authorName"] = speakerName;

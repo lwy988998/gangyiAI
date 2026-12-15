@@ -151,6 +151,22 @@
     return {result,scene,env};
   }
   function observe(source,state,version){const config=validate(source);return execute(config,checkedState(config,state,version)).result;}
+  // 只给能与原生选项逐一核对的横向时间轴加交互，其他图仍按原课件渲染。
+  function timelineChoices(config){
+    const [variable]=config.variables;
+    if(config.variables.length!==1||variable.control!=='select'||variable.options.length>8)return null;
+    const normalize=value=>value.replace(/[\s年—–\-~至]/g,'');
+    const keys=variable.options.map(normalize);
+    if(!keys.every(key=>/\d{3,4}/.test(key))||new Set(keys).size!==keys.length)return null;
+    const fixed=config.scene.filter(item=>!item.drag&&item.when===undefined&&Number.isFinite(item.x)&&Number.isFinite(item.y));
+    const labels=keys.map(key=>fixed.filter(item=>item.kind==='text'&&normalize(item.text)===key));
+    if(labels.some(matches=>matches.length!==1))return null;
+    const points=fixed.filter(item=>item.kind==='circle');
+    const xs=[...new Set(points.map(item=>item.x))].sort((a,b)=>a-b);
+    if(xs.length!==keys.length||new Set(points.map(item=>item.y)).size!==1)return null;
+    if(xs.some((x,i)=>i>0&&(x-xs[i-1]<40||labels[i][0].x<=labels[i-1][0].x)))return null;
+    return {variable,xs,y:points[0].y,labels:labels.map(([label])=>config.scene.indexOf(label))};
+  }
   function mount(host,source,options={}){
     const config=validate(source),version=options.contentVersion??1;
     let state=checkedState(config,options.state,version),drag=null;
@@ -164,11 +180,183 @@
     const status=node('p',undefined,'gi-error');status.setAttribute('role','status');
     const readings=node('dl',undefined,'gi-readouts');
     const getState=()=>JSON.parse(JSON.stringify(state));
+    const timeline=timelineChoices(config);
+    if(timeline){
+      frame.classList.add('gi-timeline');
+      readings.setAttribute('aria-live','polite');
+      const hint=node('span','点击年份或用左右键切换','gi-choice-hint');
+      hint.setAttribute('aria-hidden','true');
+      frame.querySelector('.gi-objective').append(hint);
+      function selectNode(event){
+        const target=event.target.closest('[data-gi-choice]');
+        if(!target||event.altKey||event.ctrlKey||event.metaKey)return;
+        let index=Number(target.dataset.giChoice);
+        if(event.type==='keydown'){
+          const last=timeline.xs.length-1;
+          if(event.key==='ArrowLeft')index=Math.max(0,index-1);
+          else if(event.key==='ArrowRight')index=Math.min(last,index+1);
+          else if(event.key==='Home')index=0;
+          else if(event.key==='End')index=last;
+          else if(!['Enter',' '].includes(event.key))return;
+          event.preventDefault();
+        }
+        const key=timeline.variable.id;
+        if(state.values[key]!==index&&!change({[key]:index}))return;
+        diagram.querySelector('.gi-choice-target[data-gi-choice="'+index+'"]')?.focus({preventScroll:true});
+      }
+      diagram.addEventListener('click',selectNode,{signal});
+      diagram.addEventListener('keydown',selectNode,{signal});
+    }
+    function measureBox(node){
+      try{return node.getBBox();}catch(_){return null;}
+    }
+    function applyTextLines(node,lines,xPos,yPos,lineHeight){
+      node.setAttribute('x',String(xPos));
+      node.setAttribute('y',String(yPos));
+      if(lines.length<=1){
+        node.textContent=lines[0]??'';
+        return;
+      }
+      node.replaceChildren();
+      lines.forEach((line,idx)=>{
+        const tspan=document.createElementNS('http://www.w3.org/2000/svg','tspan');
+        tspan.setAttribute('x',String(xPos));
+        tspan.setAttribute('dy',idx===0?'0':String(lineHeight));
+        tspan.textContent=line;
+        node.append(tspan);
+      });
+    }
+    function shiftTextX(node,xPos){
+      node.setAttribute('x',String(xPos));
+      node.querySelectorAll('tspan').forEach(sp=>{sp.setAttribute('x',String(xPos));});
+    }
+    function wrapTextToWidth(raw,maxW,fontSizePx){
+      const estCharW=ch=>/[\u3000-\u9fff\uff00-\uffef]/.test(ch)?fontSizePx*1.02:fontSizePx*0.58;
+      const estWidth=str=>[...str].reduce((sum,ch)=>sum+estCharW(ch),0);
+      if(estWidth(raw)<=maxW)return [raw];
+      const tokens=raw.trim().split(/\s+/).filter(Boolean);
+      const lines=[];
+      const pushBroken=tok=>{
+        let cur='',curW=0;
+        for(const ch of tok){
+          const w=estCharW(ch);
+          if(cur&&curW+w>maxW&&lines.length<2){lines.push(cur);cur=ch;curW=w;}
+          else{cur+=ch;curW+=w;}
+        }
+        if(cur)lines.push(cur);
+      };
+      if(tokens.length>1){
+        let line='';
+        for(const tok of tokens){
+          if(!line){
+            if(estWidth(tok)>maxW&&lines.length<2){pushBroken(tok);line=lines.pop()||'';}
+            else line=tok;
+          }else if(estWidth(line+' '+tok)<=maxW||lines.length>=2){
+            line+=' '+tok;
+          }else{
+            lines.push(line);
+            if(estWidth(tok)>maxW&&lines.length<2){pushBroken(tok);line=lines.pop()||'';}
+            else line=tok;
+          }
+        }
+        if(line)lines.push(line);
+      }else{
+        pushBroken(raw);
+      }
+      return lines.slice(0,3);
+    }
     function resizeText(){
       const width=diagram.getBoundingClientRect().width;if(!width)return;
-      // 坐标保持AI原程序，窄屏文字至少14px，不随画布一起缩到不可读。
-      const size=Math.max(16,14*600/width);
-      diagram.querySelectorAll('text').forEach(item=>{item.style.fontSize=size+'px';});
+      diagram.setAttribute('viewBox','0 0 600 320');
+      const ctm=diagram.getScreenCTM?.();
+      const scale=(ctm&&ctm.a>0)?ctm.a:(width/600);
+      const size=Math.max(14.5,Math.ceil((14.2/Math.max(0.1,scale))*10)/10);
+      const lineHeight=Math.round(size*1.25*10)/10;
+      const entries=[...diagram.querySelectorAll('text')].map(el=>{
+        const raw=el.dataset.giRawText??el.textContent??'';
+        const baseX=Number(el.dataset.giBaseX??el.getAttribute('x')??0);
+        const baseY=Number(el.dataset.giBaseY??el.getAttribute('y')??0);
+        el.style.fontSize=size+'px';
+        applyTextLines(el,[raw],baseX,baseY,lineHeight);
+        return {el,raw,baseX,baseY,curX:baseX,curY:baseY,box:measureBox(el),wrapped:false};
+      });
+      if(!entries.length)return;
+      const sortedForRow=[...entries].sort((a,b)=>a.baseY-b.baseY||a.baseX-b.baseX);
+      const rows=[];
+      for(const entry of sortedForRow){
+        const lastRow=rows.at(-1);
+        if(lastRow&&Math.abs(entry.baseY-lastRow[0].baseY)<=size*1.15)lastRow.push(entry);
+        else rows.push([entry]);
+      }
+      for(const row of rows){
+        row.sort((a,b)=>a.baseX-b.baseX);
+        const crowded=row.some((entry,i)=>{
+          if(!entry.box)return false;
+          if(entry.box.x+entry.box.width>594)return true;
+          const next=row[i+1];
+          return Boolean(next?.box&&entry.box.x+entry.box.width+8>next.box.x);
+        });
+        if(crowded){
+          for(let i=0;i<row.length;i++){
+            const entry=row[i];
+            if(!entry.box)continue;
+            const limitX=i<row.length-1?row[i+1].baseX-10:592;
+            const slotW=Math.max(60,limitX-entry.baseX);
+            if(entry.box.width>slotW||entry.box.x+entry.box.width>594){
+              const lines=wrapTextToWidth(entry.raw,slotW,size);
+              if(lines.length>1){
+                applyTextLines(entry.el,lines,entry.curX,entry.curY,lineHeight);
+                entry.wrapped=true;
+                entry.box=measureBox(entry.el);
+              }
+            }
+          }
+        }
+      }
+      for(const entry of entries){
+        entry.box=measureBox(entry.el);
+        if(!entry.box)continue;
+        if(entry.box.x+entry.box.width>594){
+          if(!entry.wrapped){
+            const avail=Math.max(64,594-entry.curX);
+            const lines=wrapTextToWidth(entry.raw,avail,size);
+            if(lines.length>1){
+              applyTextLines(entry.el,lines,entry.curX,entry.curY,lineHeight);
+              entry.wrapped=true;
+              entry.box=measureBox(entry.el);
+            }
+          }
+          if(entry.box&&entry.box.x+entry.box.width>594){
+            entry.curX=Math.max(6,Math.floor(594-entry.box.width));
+            shiftTextX(entry.el,entry.curX);
+            entry.box=measureBox(entry.el);
+          }
+        }
+        if(entry.box&&entry.box.x<6){
+          entry.curX=6;
+          shiftTextX(entry.el,entry.curX);
+          entry.box=measureBox(entry.el);
+        }
+      }
+      const order=[...entries].sort((a,b)=>a.baseY-b.baseY||a.curX-b.curX);
+      const placed=[];
+      const padX=8,padY=4;
+      for(const entry of order){
+        for(let iter=0;iter<12;iter++){
+          const b=measureBox(entry.el);
+          if(!b)break;
+          const hit=placed.find(p=>!(b.x+b.width+padX<=p.x||p.right+padX<=b.x||b.y+b.height+padY<=p.y||p.bottom+padY<=b.y));
+          if(!hit){
+            placed.push({x:b.x,y:b.y,right:b.x+b.width,bottom:b.y+b.height});
+            break;
+          }
+          const stepY=Math.max(Math.ceil(size*0.9),Math.ceil((hit.bottom+padY+2)-b.y));
+          entry.curY+=stepY;
+          entry.el.setAttribute('y',String(entry.curY));
+        }
+      }
+      const maxBottom=Math.max(320,...placed.map(p=>Math.ceil(p.bottom+14)));
+      if(maxBottom>320)diagram.setAttribute('viewBox','0 0 600 '+maxBottom);
     }
     function update(){
       const {result,scene}=execute(config,state);status.textContent=result.error??'';status.hidden=!result.error;
@@ -177,7 +365,13 @@
         else if(input.tagName==='SELECT'||document.activeElement!==input)input.value=String(state.values[key]);
       }
       readings.replaceChildren();
-      for(const item of result.readouts){readings.append(node('dt',item.label),node('dd',Number(item.value.toPrecision(7)).toString()+(item.unit?' '+item.unit:'')));}
+      const selected=timeline ? state.values[timeline.variable.id] : null;
+      for(const item of result.readouts){
+        const isPosition=timeline&&!item.unit&&/^(当前)?节点序号$/.test(item.label)&&item.value===selected;
+        const value=isPosition ? (selected+1)+' / '+timeline.xs.length :
+          Number(item.value.toPrecision(7)).toString()+(item.unit?' '+item.unit:'');
+        readings.append(node('dt',isPosition?'当前进度':item.label),node('dd',value));
+      }
       diagram.replaceChildren();
       scene.forEach((item,index)=>{
         // 保留隐藏条目的索引，拖动始终绑定保存程序中的原图形。
@@ -189,14 +383,41 @@
           shape.setAttribute(attribute,String(item[key]));
         }
         if(item.points)shape.setAttribute('points',item.points.map(point=>point.join(',')).join(' '));
-        if(item.kind==='text')shape.textContent=item.text;
+        if(item.kind==='text'){
+          shape.dataset.giBaseX=String(item.x);
+          shape.dataset.giBaseY=String(item.y);
+          shape.dataset.giRawText=item.text;
+          shape.textContent=item.text;
+        }
         if(item.drag){
           shape.dataset.giIndex=String(index);shape.setAttribute('tabindex','0');shape.setAttribute('role','button');
           const labels=Object.values(item.drag).map(key=>config.variables.find(variable=>variable.id===key).label);
           shape.setAttribute('aria-label','拖动 '+labels.join('、')+'，也可用方向键');shape.classList.add('gi-draggable');
         }
+        if(timeline){
+          const choice=item.kind==='circle'&&item.y===timeline.y ? timeline.xs.indexOf(item.x) : timeline.labels.indexOf(index);
+          if(choice>=0){
+            shape.dataset.giChoice=String(choice);
+            shape.classList.toggle('is-selected',choice===selected);
+          }
+        }
         diagram.append(shape);
       });
+      if(timeline&&!result.error){
+        timeline.xs.forEach((x,i)=>{
+          const hit=document.createElementNS('http://www.w3.org/2000/svg','circle');
+          hit.classList.add('gi-choice-target');
+          hit.dataset.giChoice=String(i);
+          hit.setAttribute('cx',String(x));
+          hit.setAttribute('cy',String(timeline.y));
+          hit.setAttribute('r','18');
+          hit.setAttribute('role','button');
+          hit.setAttribute('tabindex',i===selected?'0':'-1');
+          hit.setAttribute('aria-label',timeline.variable.options[i]+'，左右键切换');
+          hit.setAttribute('aria-pressed',String(i===selected));
+          diagram.append(hit);
+        });
+      }
       if(drag&&!scene.some(item=>item&&item.drag===drag))drag=null;
       resizeText();
     }
@@ -219,8 +440,10 @@
         change({[variable.id]:Number(input.value)});
       },{signal});
     }
-    if(controls.childElementCount)frame.append(controls);
-    if(config.readouts.length)frame.append(readings);
+    const panel=timeline ? node('div',undefined,'gi-choice-panel') : frame;
+    if(timeline)frame.append(panel);
+    if(controls.childElementCount)panel.append(controls);
+    if(config.readouts.length)panel.append(readings);
     frame.append(status);
     let saveText=()=>true;
     if(config.textInputs){

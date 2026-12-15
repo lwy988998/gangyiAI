@@ -25,6 +25,9 @@ struct AgentStreamDelta {
 
     // 字段路径作为恢复与修正的稳定标识，不包含内部参数值。
     std::string streamId;
+    std::string speakerName;
+    std::string speakerRole;
+    std::string actionLabel;
 // 【逐行批注】 执行当前声明或表达式：};。
 };
 

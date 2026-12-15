@@ -298,7 +298,7 @@ $requiredFiles = @(
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'public\clarity.css', 'public\clarity.js', 'public\deep-course.css', 'public\deep-course.…。
     'public\exam-import.css', 'public\exam-import.js', 'public\exam-page.css', 'public\exam-page.js', 'public\exam-rich-output.css', 'public\exam-rich-output.js', 'public\vendor\pdfjs\pdf.min.mjs', 'public\vendor\pdfjs\pdf.worker.min.mjs',
     'public\clarity.css', 'public\clarity.js', 'public\deep-course.css', 'public\deep-course.js', 'public\classroom-stage.css', 'public\classroom-stage.js', 'public\study-intent.js',
-    'public\workspace.css', 'public\workspace.js',
+    'public\workspace.css', 'public\workspace.js', 'public\home-goal.js', 'public\http-client.js',
     # 缺失交互引擎时阻止打包，避免安装后只剩静态讲义。
     'public\interactive-learning.js', 'public\interactive-subjects.js', 'public\interactive-vectors.js', 'public\interactive-equations.js', 'public\interactive-statistics.js', 'public\interactive-geometry.js', 'public\interactive-waves.js', 'public\periodic-elements-data.js', 'public\interactive-elements.js', 'public\interactive-elements.css', 'public\interactive-openmaic.css', 'public\interactive-openmaic.js', 'public\interactive-labs.js', 'public\vendor\jsxgraph\jsxgraphcore.js', 'public\vendor\jsxgraph\LICENSE.MIT',
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：'public\my-ai.css', 'public\my-ai.js', 'public\my-ai-study.js', 'public\vendor\echarts\ec…。

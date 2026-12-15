@@ -472,7 +472,7 @@
     // 【逐行批注】 声明前端变量 article，保存本行计算出的数据或对象。
     const article = document.createElement('article');
     // 【逐行批注】 计算右侧结果并更新 article.className，改变页面或请求状态。
-    article.className = 'chat-row chat-row-ai';
+    article.className = 'chat-row chat-row-ai gy-message-in';
     // 【逐行批注】 声明前端变量 bubble，保存本行计算出的数据或对象。
     const bubble = document.createElement('div');
     // 【逐行批注】 计算右侧结果并更新 bubble.className，改变页面或请求状态。
@@ -496,6 +496,8 @@
 
     // 【逐行批注】 声明前端变量 scrollRoot，保存本行计算出的数据或对象。
     const scrollRoot = settings.scrollRoot || window;
+    // 后续回答接管滚动时，移除上一条回答留下的回到底部按钮。
+    container.querySelector?.(':scope > .chat-jump-wrap')?.remove();
     // 【逐行批注】 声明前端变量 jump，保存本行计算出的数据或对象。
     let jump = null;
     // 【逐行批注】 定义函数 jumpHost，封装可复用的前端行为。
@@ -615,8 +617,14 @@
     }
 
     // 【逐行批注】 结束当前函数并返回结果：return {。
+    function closeNotice(stream) {
+      if (!stream) return;
+      const revisions = stream.values().flatMap(record => record.revisions || []);
+      // 最终结果和中断说明由气泡直接展示，不保留过期的进度标签。
+      window.GangyiAgent.streamNotice(bubble, {state:'ended', revisions});
+    }
+
     return {
-      // 【逐行批注】 执行当前前端表达式：element: article,。
       element: article,
       // 【逐行批注】 执行当前前端表达式：bubble,。
       bubble,
@@ -650,6 +658,7 @@
       // 【逐行批注】 调用 complete 执行页面交互或数据处理：complete(handler) {。
       complete(handler) {
         if (finished || terminal) return;
+        closeNotice(this.stream);
         // 【逐行批注】 计算右侧结果并更新 finished，改变页面或请求状态。
         finished = true;
         // 【逐行批注】 计算右侧结果并更新 onDone，改变页面或请求状态。
@@ -663,6 +672,7 @@
       // 【逐行批注】 调用 fail 执行页面交互或数据处理：fail(message) {。
       fail(message) {
         if (terminal) return;
+        closeNotice(this.stream);
         terminal = true;
         if (frame !== null) cancelAnimationFrame(frame);
         frame = null;
@@ -707,6 +717,7 @@
       // 【逐行批注】 计算右侧结果并更新 lock() { cursor.hidden，改变页面或请求状态。
       lock() {
         if (terminal) return;
+        closeNotice(this.stream);
         if (frame !== null) cancelAnimationFrame(frame);
         frame = null; shown = pending; paint(); terminal = true;
         cursor.hidden = true; trackRoot.removeEventListener('scroll', onScroll);

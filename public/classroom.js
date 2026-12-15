@@ -18,18 +18,8 @@
   const context = {courseId, phaseIndex, topicIndex, ...(params.get('lessonTaskId') ? {lessonTaskId: params.get('lessonTaskId')} : {}), ...(params.has('review') ? {day: Number(params.get('review')), reviewId: params.get('reviewId') || ''} : {})};
   // 【逐行批注】 为页面事件绑定处理逻辑：document.addEventListener('gangyi:lesson-context', event => Object.assign(context, e…。
   document.addEventListener('gangyi:lesson-context', event => Object.assign(context, event.detail));
-  // 【逐行批注】 定义函数 api，封装可复用的前端行为。
-  async function api(path, data) {
-    // 【逐行批注】 声明前端变量 response，保存本行计算出的数据或对象。
-    const response = await fetch(path, data ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)} : undefined);
-    // 【逐行批注】 声明前端变量 result，保存本行计算出的数据或对象。
-    const result = await response.json();
-    // 【逐行批注】 判断条件 (!response.ok) throw new Error(result.error || '请求失败，请重试');，成立时执行对应逻辑。
-    if (!response.ok) throw new Error(result.error || '请求失败，请重试');
-    // 【逐行批注】 结束当前函数并返回结果：return result;。
-    return result;
-  // 【逐行批注】 结束当前前端代码块。
-  }
+  const api = (path, data) =>
+    GangyiHttp.request(path, data || undefined, {fallback: '请求失败，请重试'});
 
   // 【逐行批注】 定义函数 setupWeeklyPlan，封装可复用的前端行为。
   async function setupWeeklyPlan() {

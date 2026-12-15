@@ -117,9 +117,9 @@
     if (signature === continuationSignature) return;
     continuationSignature = signature;
 
-    const title = course?.title || course?.goal || lesson?.title || '准备好，开始新的探索。';
+    const title = course?.title || course?.goal || lesson?.title || '从第一门课开始';
     const description = lesson ? (course ? `上次学习 · ${lesson.title}` : '') :
-      (course ? '进入课程目录，选择一个课时开始学习。' : '创建一门课程后，可以在这里接着学习。');
+      (course ? '进入课程目录，选择一个课时开始学习。' : '创建课程后，可以在这里接着学习。');
     content.replaceChildren(node('h3', title));
     if (description) content.append(node('p', description));
 
@@ -349,25 +349,5 @@
     document.addEventListener('visibilitychange', loadRecentCourses);
   // 【逐行批注】 结束当前前端代码块。
   }
-  // 【逐行批注】 为页面事件绑定处理逻辑：document.addEventListener('click', event => {。
-  document.addEventListener('click', event => {
-    // 【逐行批注】 声明前端变量 link，保存本行计算出的数据或对象。
-    const link = event.target.closest('a[href]');
-    // 【逐行批注】 判断条件 (!link || reducedMotion.matches || event.defaultPrevented || eve…，成立时执行对应逻辑。
-    if (!link || reducedMotion.matches || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
-    // 【逐行批注】 声明前端变量 target，保存本行计算出的数据或对象。
-    const target = new URL(link.href, location.href);
-    // 【逐行批注】 判断条件 (target.origin !== location.origin || target.pathname === locati…，成立时执行对应逻辑。
-    if (target.origin !== location.origin || target.pathname === location.pathname && target.search === location.search) return;
-    // 【逐行批注】 执行当前前端表达式：event.preventDefault();。
-    event.preventDefault();
-    // 【逐行批注】 执行当前前端表达式：document.body.classList.add('is-leaving');。
-    document.body.classList.add('is-leaving');
-    // 【逐行批注】 计算右侧结果并更新 setTimeout(()，改变页面或请求状态。
-    setTimeout(() => { location.href = target.href; }, 200);
-  // 【逐行批注】 执行当前前端表达式：});。
-  });
-  // 【逐行批注】 为页面事件绑定处理逻辑：addEventListener('pageshow', () => document.body.classList.remove('is-leaving'));。
-  addEventListener('pageshow', () => document.body.classList.remove('is-leaving'));
 // 【逐行批注】 执行当前前端表达式：})();。
 })();
