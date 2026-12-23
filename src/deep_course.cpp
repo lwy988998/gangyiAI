@@ -293,6 +293,8 @@ Json bindDeepSections(const Json& lesson, Json input) {
             // 【逐行批注】 计算右侧结果并写入 auto kind，更新当前运行状态。
             const auto kind = section.value("kind", "");
             // 【逐行批注】 判断条件 (kind != "explanation" && (lecture || kind != "summary"))，成立时执行对应分支。
+            if (lecture && kind == "summary")
+                throw std::invalid_argument("content.lecture 只能引用 kind 为 explanation 的讲解板块；summary 小结板块请仅放入 content.slides 的 sourceSectionIds，不要放入 lecture");
             if (kind != "explanation" && (lecture || kind != "summary"))
                 // 【逐行批注】 检测到错误情形时抛出异常：throw std::invalid_argument("讲义与课件只能引用本课已保存的公开讲解或小结，不能引用题目私有标准");。
                 throw std::invalid_argument("讲义与课件只能引用本课已保存的公开讲解或小结，不能引用题目私有标准");
@@ -304,6 +306,10 @@ Json bindDeepSections(const Json& lesson, Json input) {
         throw std::invalid_argument("课件引用的讲解板块不属于当前课时，请先append_section保存讲解");
     // 【逐行批注】 执行当前声明或表达式：};。
     };
+    if (!input.contains("lecture") || !input.at("lecture").is_array())
+        throw std::invalid_argument("content.lecture 必须为数组 [{sectionId, mediaIds:[]}]");
+    if (input.contains("slides") && !input.at("slides").is_array())
+        throw std::invalid_argument("content.slides 必须为数组 [{id, title, sourceSectionIds:[], mediaIds:[]}]");
     // 【逐行批注】 按循环规则重复处理：for (auto& block : input["lecture"]) {。
     for (auto& block : input["lecture"]) {
         // 【逐行批注】 计算右侧结果并写入 auto id，更新当前运行状态。
@@ -1118,8 +1124,23 @@ Json deepCourseView(Database& db, const AgentAccess& access, const Json& scope) 
     if (!deepCourseEnabled(db, courseId)) return {{"enabled", false}, {"status", "legacy"}};
     // 【逐行批注】 计算右侧结果并写入 auto course，更新当前运行状态。
     const auto course = db.getCourse(courseId);
-    // 【逐行批注】 计算右侧结果并写入 Json result，更新当前运行状态。
-    Json result = {{"enabled", true}, {"status", lesson.empty() ? "unprepared" : lesson.value("status", "draft")}, {"course", {{"id", courseId}, {"title", course->title}, {"goal", course->goal}, {"pedagogy", "deep-v1"}}}, {"outline", agentOutline(db, access, courseId)}, {"lesson", nullptr}, {"content", nullptr}};
+    const auto outline = agentOutline(db, access, courseId);
+    int totalTopics = 0;
+    for (const auto& stage : outline.value("courseStructure", Json::array())) {
+        if (stage.is_object() && stage.value("topics", Json()).is_array())
+            totalTopics += static_cast<int>(stage.at("topics").size());
+    }
+    int completedTopics = 0;
+    for (const auto& card : db.listLearningCardProgress()) {
+        if (card.courseId.value_or("") == courseId && card.status == "completed") ++completedTopics;
+    }
+    const int totalCount = std::max(completedTopics, totalTopics);
+    const int overallPercent = totalCount == 0 ? 0
+        : std::clamp(static_cast<int>(std::round(completedTopics * 100.0 / totalCount)), 0, 100);
+    Json result = {{"enabled", true}, {"status", lesson.empty() ? "unprepared" : lesson.value("status", "draft")},
+        {"course", {{"id", courseId}, {"title", course->title}, {"goal", course->goal}, {"pedagogy", "deep-v1"}}},
+        {"progress", {{"completedCount", completedTopics}, {"totalCount", totalCount}, {"overallPercent", overallPercent}}},
+        {"outline", outline}, {"lesson", nullptr}, {"content", nullptr}};
     result["courseCast"] = deepCourseClassroomCast(db, access, courseId, lesson.value("id", ""));
     // 【逐行批注】 判断条件 (!lesson.empty()) { result["lesson"] = agentLessonView(db, acces…，成立时执行对应分支。
     if (!lesson.empty()) {

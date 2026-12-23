@@ -1,6 +1,6 @@
 # 钢一定制AI
 
-钢一定制AI 是面向柳州市钢一中学的 Windows 本机 AI 学习平台（当前版本 **v5.7.10**），基于 C++17、Crow、SQLite、WebView2 与原生 HTML/CSS/JavaScript 构建。所有课程、作答记录、资料库、画像、偏好设置与 API 密钥均保存在本机，无需在线账号；更新亮点详见 [v5.7.10 版本说明](docs/releases/v5.7.10.md)。
+钢一定制AI 是面向柳州市钢一中学的 Windows 本机 AI 学习平台（当前版本 **v5.7.11**），基于 C++17、Crow、SQLite、WebView2 与原生 HTML/CSS/JavaScript 构建。所有课程、作答记录、资料库、画像、偏好设置与 API 密钥均保存在本机，无需在线账号；更新亮点详见 [v5.7.11 版本说明](docs/releases/v5.7.11.md)。
 
 ## 核心功能
 
@@ -20,16 +20,16 @@
 
 ## Windows 安装与使用
 
-请在 [v5.7.10 发布页](https://github.com/lwy988998/gangyiAI/releases/tag/v5.7.10) 获取学习增强试用版安装包 `gangyiAI-learning-preview1-v5.7.10-x64.exe` 或同名免安装 ZIP（完整解压后运行 `gangyiAI-launcher.exe`）。
+请在 [v5.7.11 发布页](https://github.com/lwy988998/gangyiAI/releases/tag/v5.7.11) 获取学习增强试用版安装包 `gangyiAI-learning-preview1-v5.7.11-x64.exe` 或同名免安装 ZIP（完整解压后运行 `gangyiAI-launcher.exe`）。
 
 - 同渠道新版本支持原位升级并保留原学习档案与设置；正式版与试用版使用独立档案目录，互不覆盖。
 - 安装包已内置 WebView2 Runtime（程序暂未代码签名），首次启动可先点击「暂不配置，直接使用」，后续在设置中配置 AI 服务地址、模型与 API Key 即可（联网搜索按需填写搜索密钥）。
 - 密钥保存在 Windows 凭据管理器，配置与数据库位于 `%LOCALAPPDATA%/GangyiAI`（或试用版对应目录），卸载默认保留学习数据；托盘提供日志、目录打开、诊断、备份恢复与服务重启。
 
-附件摘要以发布页的 [SHA256SUMS.txt](https://github.com/lwy988998/gangyiAI/releases/download/v5.7.10/SHA256SUMS.txt) 为准，本地校验命令：
+附件摘要以发布页的 [SHA256SUMS.txt](https://github.com/lwy988998/gangyiAI/releases/download/v5.7.11/SHA256SUMS.txt) 为准，本地校验命令：
 
 ```powershell
-Get-FileHash ./gangyiAI-learning-preview1-v5.7.10-x64.exe -Algorithm SHA256
+Get-FileHash ./gangyiAI-learning-preview1-v5.7.11-x64.exe -Algorithm SHA256
 ```
 
 ## 从源码构建

@@ -102,8 +102,14 @@ inline nlohmann::json learningStateProjection(const nlohmann::json& lesson) {
                 diagnosis->value("needsClarification", Json()) != Json(false)) return false;
             const auto quotes = diagnosis->find("evidence");
             if (quotes == diagnosis->end() || !quotes->is_array() || quotes->empty()) return false;
+            const auto& response = evaluation.at("response").get_ref<const std::string&>();
+            const std::string prior = evaluation.contains("priorResponse") && evaluation.at("priorResponse").is_string()
+                ? evaluation.at("priorResponse").get<std::string>() : std::string();
             for (const auto& quote : *quotes) {
-                if (!nonblank(quote) || evaluation.at("response").get_ref<const std::string&>().find(quote.get<std::string>()) == std::string::npos)
+                if (!nonblank(quote)) return false;
+                const auto textQuote = quote.get<std::string>();
+                if (response.find(textQuote) == std::string::npos &&
+                    (prior.empty() || prior.find(textQuote) == std::string::npos))
                     return false;
             }
             return true;

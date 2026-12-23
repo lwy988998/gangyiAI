@@ -105,7 +105,7 @@ body.deep-course-body{overflow:hidden}
 .dc-workspace-bar{position:relative;flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:5px 14px;background:var(--dc-surface,#fff);border-bottom:1px solid var(--dc-line,#dfe6ef);z-index:15}
 .dc-ws-left,.dc-ws-center,.dc-ws-right{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
 .dc-pane-toggle{min-height:28px!important;height:28px;padding:0 9px!important;font-size:12px!important}
-.dc-pane-toggle[aria-expanded=true]{background:#e8efff;border-color:#93b0ef;color:var(--dc-accent,#3d61ce);font-weight:600}
+.dc-pane-toggle[aria-expanded=true]{background:color-mix(in srgb,var(--dc-accent,#3d61ce) 14%,var(--dc-surface,#fff));border-color:color-mix(in srgb,var(--dc-accent,#3d61ce) 45%,var(--dc-line,#dfe6ef));color:var(--dc-accent,#3d61ce);font-weight:600}
 .dc-knowledge-popover-wrap{position:relative}
 .dc-knowledge-popover{position:absolute;right:0;top:calc(100% + 6px);width:min(460px,calc(100vw - 24px));max-height:70dvh;overflow:auto;background:var(--dc-surface,#fff);border:1px solid var(--dc-line,#dfe6ef);border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.16);padding:10px;z-index:80;display:grid;gap:8px}
 .dc-knowledge-popover[hidden]{display:none!important}
@@ -612,17 +612,20 @@ html:not([data-show-ai-revisions="true"]) .gy-stream-notice:not([data-stream-sta
 .dc-callon-focus-btn:hover{background:#fef3c7}
 
 
-/* 桌面课堂按白板、对话、讲义排列。收起对话后讲义自动铺满。 */
+/* 布局菜单使用原生选择器，保留系统键盘和读屏支持。 */
+.dc-layout-picker { position: relative; gap: 8px; }
+.dc-layout-picker::after { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.dc-layout-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
+.dc-layout-picker:focus-within { outline: 2px solid var(--dc-accent,#3d61ce); outline-offset: 2px; }
+@media (max-width:1024px) { .dc-layout-picker { display: none; } }
 @media (min-width:1025px) {
-  .dc-layout .dc-left-pane { flex-shrink: 1; }
+  .dc-layout .dc-left-pane { flex-shrink: 1; border-right: 0; }
   .dc-layout .dc-right-pane {
-    flex: 1 0 0; min-width: 370px; border-left: 0;
+    flex: 0 1 var(--dc-chat-w,35%); min-width: 370px; border-left: 0;
     container-type: inline-size;
     --dc-gutter: max(clamp(16px, 3.6cqi, 32px), (100cqi - 780px) / 2);
   }
-  .deep-course-shell[data-right-open=true] .dc-reader {
-    flex: 0 1 var(--dc-reader-w,34%); min-width: 340px; border-left: 1px solid var(--dc-line);
-  }
+  .dc-layout .dc-reader { flex: 1 0 0; min-width: 340px; }
   .deep-course-shell[data-right-open=true] .dc-reading { padding-inline: clamp(12px,1.15vw,22px); }
   .dc-layout .dc-splitter { width: 8px; }
   .dc-layout .dc-splitter::after { left: 3px; }
@@ -680,4 +683,215 @@ html:not([data-show-ai-revisions="true"]) .gy-stream-notice:not([data-stream-sta
   .dc-right-pane .dc-chat-composer { padding-inline: var(--dc-gutter); }
   .dc-right-pane .dc-chat-input-row textarea { min-height: 62px; font-size: 15px; }
   .dc-right-pane textarea { caret-color: var(--dc-accent); }
+
+  /* 桌面三栏空间主次层次与控件降噪 */
+  .dc-layout { background: var(--dc-bg); }
+  .dc-left-pane { background: color-mix(in srgb, var(--dc-bg) 58%, var(--dc-surface)); }
+  .dc-reader { background: color-mix(in srgb, var(--dc-bg) 35%, var(--dc-surface)); }
+  .dc-right-pane {
+    background: var(--dc-surface);
+    box-shadow: 0 0 0 1px var(--dc-line), 0 4px 20px rgb(15 23 42 / 5%);
+    z-index: 2;
+  }
+  .dc-workspace-bar .dc-stage-chip-toggle,
+  .dc-workspace-bar .dc-pane-toggle:not([aria-expanded=true]) {
+    background: transparent;
+    border-color: color-mix(in srgb, var(--dc-line) 85%, transparent);
+  }
+  .dc-workspace-bar .dc-stage-chip-toggle:hover,
+  .dc-workspace-bar .dc-pane-toggle:hover {
+    background: var(--dc-soft);
+    border-color: color-mix(in srgb, var(--dc-accent) 35%, var(--dc-line));
+  }
+  .dc-right-pane .dc-dialogue-scroll { padding-top: 14px; }
+  .dc-right-pane .dc-opening-card {
+    padding: 4px 0 8px;
+    border-bottom: 1px solid color-mix(in srgb, var(--dc-line) 75%, transparent);
+  }
+  .dc-reader .dc-question {
+    border-top: 0; margin-top: 20px; padding: 18px 20px; border-radius: 12px;
+    background: var(--dc-surface); border: 1px solid var(--dc-line);
+    box-shadow: 0 2px 10px rgb(15 23 42 / 3%);
+  }
+  .dc-reader .dc-question-option {
+    background: color-mix(in srgb, var(--dc-bg) 45%, var(--dc-surface));
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .dc-reader .dc-question-option:hover { border-color: color-mix(in srgb, var(--dc-accent) 45%, var(--dc-line)); }
+  .dc-reader .dc-footer { background: color-mix(in srgb, var(--dc-bg) 42%, var(--dc-surface)); }
+}
+
+/* 居中对话区实时思考与阶段进度卡片（消除首字前白屏等待感） */
+.dc-thinking-card {
+  display: grid; gap: 5px; padding: 12px 15px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--dc-accent) 26%, var(--dc-line));
+  background: color-mix(in srgb, var(--dc-accent) 5%, var(--dc-surface));
+  color: var(--dc-text);
+}
+.dc-thinking-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.dc-thinking-title { font-size: 13.5px; font-weight: 650; color: var(--dc-accent); overflow-wrap: anywhere; }
+.dc-thinking-detail { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--dc-muted); overflow-wrap: anywhere; }
+.dc-thinking-dots { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.dc-thinking-dots i {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--dc-accent);
+  display: block; opacity: .35; animation: dc-thinking-pulse 1.2s ease-in-out infinite;
+}
+.dc-thinking-dots i:nth-child(2) { animation-delay: .2s; }
+.dc-thinking-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes dc-thinking-pulse {
+  0%, 80%, 100% { opacity: .3; transform: scale(.88); }
+  40% { opacity: 1; transform: scale(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-thinking-dots i { animation: none; opacity: .8; }
+}
+
+/* 深色主题微调（根级补齐 --dc-* 变量，覆盖头部跨区按钮与深色界面细节） */
+:root[data-workspace-theme="dark"] {
+  --dc-bg: var(--gy-bg, #131c2b);
+  --dc-surface: var(--gy-surface, #1c283a);
+  --dc-soft: var(--gy-surface-alt, #25354d);
+  --dc-text: var(--gy-text, #edf2fa);
+  --dc-muted: var(--gy-muted, #b3c0d4);
+  --dc-line: var(--gy-border, #3c4e67);
+  --dc-accent: var(--gy-accent, #a6bdff);
+}
+:root[data-workspace-theme="dark"] .dc-stage-cast-bar {
+  background: var(--dc-surface);
+  border-bottom-color: var(--dc-line);
+}
+:root[data-workspace-theme="dark"] .dc-opening-card {
+  border-color: var(--dc-line);
+  background: var(--dc-surface);
+}
+:root[data-workspace-theme="dark"] .dc-question {
+  background: color-mix(in srgb, var(--dc-soft) 55%, var(--dc-surface));
+  border-color: var(--dc-line);
+}
+:root[data-workspace-theme="dark"] .dc-history-round {
+  background: color-mix(in srgb, var(--dc-soft) 65%, var(--dc-surface));
+}
+:root[data-workspace-theme="dark"] .dc-draft-note {
+  background: var(--dc-soft);
+  border-color: var(--dc-line);
+}
+:root[data-workspace-theme="dark"] .dc-callon-banner.is-callon {
+  background: color-mix(in srgb, #f59e0b 14%, var(--dc-surface));
+  border-color: color-mix(in srgb, #f59e0b 45%, var(--dc-line));
+  color: #fde68a;
+}
+
+/* 讲义顶部“本课互动直达”胶囊栏 */
+.dc-media-jumpbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  margin-bottom: 14px; padding: 8px 11px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--dc-accent) 22%, var(--dc-line));
+  background: color-mix(in srgb, var(--dc-accent) 5%, var(--dc-surface));
+}
+.dc-media-jump-label {
+  font-size: 12px; font-weight: 650; color: var(--dc-accent); white-space: nowrap;
+}
+.dc-media-jump-chip {
+  border: 1px solid var(--dc-line); background: var(--dc-surface); color: var(--dc-text);
+  border-radius: 999px; padding: 3px 10px; font-size: 12px; line-height: 1.5;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+.dc-media-jump-chip:hover {
+  border-color: var(--dc-accent); background: var(--dc-soft); color: var(--dc-accent);
+}
+.dc-media-jump-chip[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--dc-accent) 50%, var(--dc-line));
+  background: color-mix(in srgb, var(--dc-accent) 12%, var(--dc-surface));
+  color: var(--dc-accent); font-weight: 600;
+}
+.dc-media.is-jump-highlight {
+  outline: 2.5px solid var(--dc-accent);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--dc-accent) 16%, transparent);
+}
+:root[data-workspace-theme="dark"] .dc-media-jumpbar {
+  background: color-mix(in srgb, var(--dc-accent) 9%, var(--dc-surface));
+}
+:root[data-workspace-theme="dark"] .dc-media-jump-chip {
+  background: var(--dc-surface);
+}
+.dc-lesson-complete-card {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, #10b981 36%, var(--dc-line));
+  background: linear-gradient(135deg, color-mix(in srgb, #10b981 8%, var(--dc-surface)), color-mix(in srgb, var(--dc-accent) 6%, var(--dc-surface)));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dc-lesson-complete-card.is-compact {
+  margin: 18px auto 4px;
+  max-width: 720px;
+}
+.dc-complete-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.dc-complete-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #047857;
+  background: color-mix(in srgb, #10b981 16%, var(--dc-surface));
+  border: 1px solid color-mix(in srgb, #10b981 35%, var(--dc-line));
+}
+.dc-complete-progress {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dc-accent);
+  background: color-mix(in srgb, var(--dc-accent) 10%, var(--dc-surface));
+  border: 1px solid color-mix(in srgb, var(--dc-accent) 24%, var(--dc-line));
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+.dc-complete-reason,
+.dc-complete-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--dc-text);
+}
+.dc-complete-reason {
+  color: var(--dc-muted);
+}
+.dc-complete-next-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+  border: none;
+  border-radius: 10px;
+  padding: 8px 15px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #ffffff;
+  background: linear-gradient(135deg, #059669, var(--dc-accent));
+  cursor: pointer;
+  max-width: 100%;
+  text-align: left;
+  transition: transform .15s ease, filter .15s ease;
+}
+.dc-complete-next-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+:root[data-workspace-theme="dark"] .dc-lesson-complete-card {
+  border-color: color-mix(in srgb, #34d399 42%, var(--dc-line));
+  background: linear-gradient(135deg, color-mix(in srgb, #10b981 14%, var(--dc-surface)), color-mix(in srgb, var(--dc-accent) 10%, var(--dc-surface)));
+}
+:root[data-workspace-theme="dark"] .dc-complete-badge {
+  color: #6ee7b7;
+  background: color-mix(in srgb, #10b981 20%, var(--dc-surface));
+  border-color: color-mix(in srgb, #34d399 42%, var(--dc-line));
 }

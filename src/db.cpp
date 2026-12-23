@@ -256,8 +256,8 @@ void Database::open(const std::string& path) {
     // 【逐行批注】 调用 sqlite3_extended_result_codes 完成本行所需操作：sqlite3_extended_result_codes(db_, 1);。
     sqlite3_extended_result_codes(db_, 1);
     // 【逐行批注】 调用 sqlite3_busy_timeout 完成本行所需操作：sqlite3_busy_timeout(db_, 5000);。
-    sqlite3_busy_timeout(db_, 5000);
-    // 两个工作线程各自持有连接；WAL 让读取不被长事务阻塞，写入仍由 SQLite 串行提交。
+    sqlite3_busy_timeout(db_, 10000);
+    // 多工作线程各自持有连接；WAL 让读取不被长事务阻塞，写入仍由 SQLite 串行提交。
     // 【逐行批注】 计算右侧结果并写入 exec(db_, "PRAGMA journal_mode，更新当前运行状态。
     exec(db_, "PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;PRAGMA foreign_keys=ON;");
 // 【逐行批注】 结束当前代码块。

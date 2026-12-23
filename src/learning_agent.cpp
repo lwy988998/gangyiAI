@@ -104,6 +104,33 @@ bool recoverableResponse(const std::string& kind) {
     return kind == "structure" || kind == "invalid_response" || kind == "output_limit";
 }
 
+std::string sanitizeUtf8ErrorText(const std::string& value) {
+    if (value.empty()) return {};
+    return Json::parse(Json(value).dump(-1, ' ', false, Json::error_handler_t::replace)).get<std::string>();
+}
+
+Json compactSavedActions(const Json& completedActions) {
+    Json savedActions = Json::array();
+    if (!completedActions.is_object()) return savedActions;
+    for (const auto& item : completedActions.items()) {
+        const auto saved = item.value();
+        if (!saved.is_object()) continue;
+        const auto encoded = saved.contains("encoded") && saved["encoded"].is_string()
+            ? saved["encoded"].get<std::string>()
+            : std::string();
+        const auto action = Json::parse(encoded, nullptr, false);
+        if (!action.is_object()) continue;
+        Json summary = {{"id", item.key()}, {"tool", action.value("tool", "")}};
+        const auto result = saved.value("result", Json::object());
+        if (result.is_object()) {
+            for (const auto* key : {"lessonId", "sectionId", "questionId", "view", "contentVersion"})
+                if (result.contains(key)) summary[key] = result.at(key);
+        }
+        savedActions.push_back(std::move(summary));
+    }
+    return savedActions;
+}
+
 void validateDecisionActions(const Json& actions, const std::set<std::string>& allowedTools, const Json& completed) {
     std::set<std::string> stepIds;
     for (const auto& action : actions) {
@@ -147,6 +174,101 @@ void validateSetPublicReply(const Json& decision) {
             check(question.value("options", Json()));
         }
     }
+}
+
+std::string tryRepairStoppedJsonBraces(const std::string& raw) {
+    std::string body = raw;
+    const auto first = raw.find_first_not_of(" \t\r\n");
+    if (first != std::string::npos && raw.compare(first, 3, "```") == 0) {
+        const auto lineEnd = raw.find('\n', first);
+        const auto last = raw.find_last_not_of(" \t\r\n");
+        if (lineEnd != std::string::npos && last >= lineEnd + 3 &&
+            raw.compare(last - 2, 3, "```") == 0 && raw[last - 3] == '\n') {
+            auto opening = raw.substr(first, lineEnd - first);
+            if (!opening.empty() && opening.back() == '\r') opening.pop_back();
+            if (opening == "```json" || opening == "```")
+                body = raw.substr(lineEnd + 1, last - 2 - (lineEnd + 1));
+        }
+    }
+    std::vector<char> stack;
+    std::string out;
+    out.reserve(body.size() + 4);
+    bool inString = false;
+    bool escaped = false;
+    char lastNonSpace = '\0';
+    size_t repaired = 0;
+    const auto validValueEnd = [](char ch) {
+        return ch != '\0' && ch != ',' && ch != ':' && ch != '{' && ch != '[';
+    };
+    for (char ch : body) {
+        if (inString) {
+            out.push_back(ch);
+            if (escaped) {
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                inString = false;
+                lastNonSpace = '"';
+            }
+            continue;
+        }
+        if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') {
+            out.push_back(ch);
+            continue;
+        }
+        if (ch == '"') {
+            inString = true;
+            out.push_back(ch);
+            continue;
+        }
+        if (ch == '{' || ch == '[') {
+            stack.push_back(ch);
+            out.push_back(ch);
+            lastNonSpace = ch;
+            continue;
+        }
+        if (ch == ']') {
+            if (stack.empty()) return {};
+            if (stack.back() == '{') {
+                size_t missing = 0;
+                if (stack.size() >= 2 && stack[stack.size() - 2] == '[') missing = 1;
+                else if (stack.size() >= 3 && stack[stack.size() - 3] == '[') missing = 2;
+                if (!missing || !validValueEnd(lastNonSpace) || repaired + missing > 3) return {};
+                for (size_t i = 0; i < missing; ++i) {
+                    stack.pop_back();
+                    out.push_back('}');
+                }
+                repaired += missing;
+                lastNonSpace = '}';
+            }
+            if (stack.empty() || stack.back() != '[') return {};
+            stack.pop_back();
+            out.push_back(']');
+            lastNonSpace = ']';
+            continue;
+        }
+        if (ch == '}') {
+            if (stack.empty() || stack.back() != '{') return {};
+            stack.pop_back();
+            out.push_back('}');
+            lastNonSpace = '}';
+            continue;
+        }
+        out.push_back(ch);
+        lastNonSpace = ch;
+    }
+    if (inString) return {};
+    if (!stack.empty()) {
+        if (!validValueEnd(lastNonSpace) || repaired + stack.size() > 3) return {};
+        while (!stack.empty()) {
+            const char open = stack.back();
+            stack.pop_back();
+            out.push_back(open == '{' ? '}' : ']');
+            ++repaired;
+        }
+    }
+    return repaired > 0 ? out : std::string{};
 }
 
 void normalizeRecoveryAction(Json& decision) {
@@ -217,16 +339,21 @@ std::string classroomInteractionGuide(const Json& frequency, bool preparing) {
 
 std::vector<ChatMessage> roundFeedbackMessages(const Json& context, const Json& evaluations,
                                                 const std::string& teachingPolicy, const std::string& paceGuide,
-                                                const Json& savedPace, bool recovery) {
+                                                const Json& savedPace, bool recovery,
+                                                const std::string& lastError = "") {
     std::string guide = "你是教学主控。本题评价已经暂存，尚未向学生发布。只按 stagedEvaluations 和 currentInputs "
         "中的实际作答给出反馈。用学生可以理解的语言说明依据和错误原因。需要澄清时先提问。"
         "本轮只返回一个完整 JSON 对象，例如 {\"teaching\":{\"helpType\":\"explanation\"},"
-        "\"message\":\"针对实际作答的反馈\"}。按实际公开内容分类，完整示范须标注。"
-        "材料上下文提供已核对的资料时，按实际来源填写 materialOrigin 与必要的 citations。"
-        "本轮没有工具。反馈保存后才进入出题或总结。";
+        "\"materialOrigin\":\"ai_supplement\",\"message\":\"针对实际作答的反馈\"}。按实际公开内容分类，完整示范须标注。"
+        "材料上下文提供已核对的资料时，按实际来源填写 materialOrigin（未直接引用原文片段填 ai_supplement，引用原文片段填 source_based 并附真实 citations）。"
+        "本轮没有工具，无需输出 dialogueTurns 或 actions。反馈保存后才进入出题或总结。";
     guide += "\n" + std::string(kAgentTeachingAccuracyRule) + teachingPolicy;
     guide += "\n" + paceGuide;
-    if (recovery) guide += "\n上次反馈未通过校验。输出一份完整反馈，只提供公开教学文字与必要标注。";
+    if (recovery) {
+        guide += "\n上次反馈未通过校验";
+        if (!lastError.empty()) guide += "（原因：" + lastError + "）";
+        guide += "。请严格按原因修正并输出一份完整反馈 JSON，只提供公开教学文字与必要标注（如 materialOrigin）。";
+    }
     Json input = {{"event", context.at("event")}, {"currentInputs", context.at("currentInputs")},
                   {"stagedEvaluations", evaluations}};
     const auto lesson = context.value("lessonContext", Json::object());
@@ -852,6 +979,17 @@ Json publicTask(const Json& task) {
 // 【逐行批注】 结束当前代码块。
 }
 // 【逐行批注】 定义函数 ids，执行该函数声明的职责。
+int configuredWorkerCount() {
+    if (!agentEfficiencyEnabled("GANGYI_AGENT_PARALLEL")) return 1;
+    if (const auto* raw = std::getenv("GANGYI_AGENT_WORKERS")) {
+        try {
+            const int parsedCount = std::stoi(raw);
+            if (parsedCount >= 2 && parsedCount <= 8) return parsedCount;
+        } catch (...) {}
+    }
+    return 4;
+}
+
 std::vector<std::string> ids(Database& db) {
     // 【逐行批注】 计算右侧结果并写入 auto index，更新当前运行状态。
     const auto index = parsed(db.profileMeta("agent-index"), Json::array());
@@ -1992,18 +2130,24 @@ LearningAgent::LearningAgent(std::string path, ModelCall model) : databasePath_(
             if (!args.value("names", Json()).is_array()) throw std::invalid_argument("names 必须为工具名数组");
             // 【逐行批注】 计算右侧结果并写入 Json descriptions，更新当前运行状态。
             Json descriptions = Json::array();
+            Json unauthorized = Json::array();
             // 【逐行批注】 按循环规则重复处理：for (const auto& item : args.at("names")) {。
             for (const auto& item : args.at("names")) {
                 // 【逐行批注】 计算右侧结果并写入 auto name，更新当前运行状态。
                 const auto name = item.get<std::string>();
-                // 【逐行批注】 判断条件 (!tools_.count(name) || !agentToolAuthorized(name, task)) throw …，成立时执行对应分支。
-                if (!tools_.count(name) || !agentToolAuthorized(name, task)) throw std::invalid_argument("无权读取该工具说明");
+                if (!tools_.count(name) || !agentToolAuthorized(name, task)) {
+                    unauthorized.push_back(name);
+                    continue;
+                }
                 // 【逐行批注】 执行当前声明或表达式：descriptions.push_back({{"name", name}, {"description", tools_.at(name).description}…。
                 descriptions.push_back({{"name", name}, {"description", tools_.at(name).description}});
             // 【逐行批注】 结束当前代码块。
             }
-            // 【逐行批注】 结束当前函数并返回结果：return PreparedAgentTool{{{"tools", descriptions}}, {}};。
-            return PreparedAgentTool{{{"tools", descriptions}}, {}};
+            if (descriptions.empty()) throw std::invalid_argument("无权读取该工具说明");
+            Json result = {{"tools", descriptions}};
+            if (!unauthorized.empty()) result["unauthorized"] = unauthorized;
+            // 【逐行批注】 结束当前函数并返回结果：return PreparedAgentTool{std::move(result), {}};。
+            return PreparedAgentTool{std::move(result), {}};
         // 【逐行批注】 执行当前声明或表达式：}});。
         }});
     // 【逐行批注】 注册可由 AI 主控调用的工具：registerTool("read_context", {"读取完整目标、记录、进度、画像、偏好、记忆和安排。可选 courseId 定位有访问权限的课程；原件保留记…。
@@ -2119,7 +2263,7 @@ void LearningAgent::start() {
     // 【逐行批注】 结束当前代码块。
     }
     // 【逐行批注】 计算右侧结果并写入 int workerCount，更新当前运行状态。
-    const int workerCount = agentEfficiencyEnabled("GANGYI_AGENT_PARALLEL") ? 2 : 1;
+    const int workerCount = configuredWorkerCount();
     // 【逐行批注】 按循环规则重复处理：for (int lane = 0; lane < workerCount; ++lane)。
     for (int lane = 0; lane < workerCount; ++lane)
         // 【逐行批注】 调用 runWorker 完成本行所需操作：workers_.emplace_back([this, lane] { runWorker(lane); });。
@@ -2380,10 +2524,51 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 if (ownsLesson) {
                     Json currentLesson = Json::object();
                     currentLesson["teachingPreferences"] = teachingPreferencesProjection(lesson);
-                    // 【逐行批注】 按循环规则重复处理：for (const auto* key : {"id", "courseId", "title", "purpose", "status", "v…。
-                    for (const auto* key : {"id", "courseId", "title", "purpose", "status", "version", "topicId", "phaseIndex", "topicIndex", "teachingFocus", "teachingRound", "handoffSummary", "handoffCount"})
+                    for (const auto* key : {"id", "courseId", "title", "purpose", "intent", "status", "completed", "version", "topicId", "phaseIndex", "topicIndex", "teachingFocus", "teachingRound", "handoffSummary", "handoffCount"})
                         // 【逐行批注】 判断条件 (lesson.contains(key)) currentLesson[key] = lesson.at(key);，成立时执行对应分支。
                         if (lesson.contains(key)) currentLesson[key] = lesson.at(key);
+                    try {
+                        const auto lessonCourseId = lesson.value("courseId", std::string());
+                        const auto outline = agentOutline(db, access, lessonCourseId);
+                        struct TopicEntry { std::string id; std::string title; std::string stage; int phase = 0; int topic = 0; };
+                        std::vector<TopicEntry> flatTopics;
+                        for (const auto& stage : outline.value("courseStructure", Json::array())) {
+                            if (!stage.is_object() || !stage.value("topics", Json()).is_array()) continue;
+                            const auto stageName = stage.value("stage", std::string());
+                            for (const auto& t : stage.at("topics")) {
+                                if (!t.is_object()) continue;
+                                flatTopics.push_back({t.value("id", ""), t.value("title", ""), stageName,
+                                    t.value("legacyPhaseIndex", 0), t.value("legacyTopicIndex", 0)});
+                            }
+                        }
+                        int completedCount = 0;
+                        for (const auto& card : db.listLearningCardProgress()) {
+                            if (card.courseId.value_or("") == lessonCourseId && card.status == "completed")
+                                ++completedCount;
+                        }
+                        const int totalCount = std::max(completedCount, static_cast<int>(flatTopics.size()));
+                        const int overallPercent = totalCount == 0 ? 0
+                            : std::clamp(static_cast<int>(std::round(completedCount * 100.0 / totalCount)), 0, 100);
+                        currentLesson["courseProgress"] = {{"completedCount", completedCount},
+                            {"totalCount", totalCount}, {"overallPercent", overallPercent}};
+                        const auto curTopicId = lesson.value("topicId", std::string());
+                        const int curPhase = lesson.value("phaseIndex", 0);
+                        const int curTopic = lesson.value("topicIndex", 0);
+                        int curIdx = -1;
+                        for (size_t i = 0; i < flatTopics.size(); ++i) {
+                            const bool matchId = !curTopicId.empty() && flatTopics[i].id == curTopicId;
+                            const bool matchIdx = curTopicId.empty() && curPhase > 0 && curTopic > 0 &&
+                                flatTopics[i].phase == curPhase && flatTopics[i].topic == curTopic;
+                            if (matchId || matchIdx) { curIdx = static_cast<int>(i); break; }
+                        }
+                        if (curIdx >= 0 && static_cast<size_t>(curIdx + 1) < flatTopics.size()) {
+                            const auto& nxt = flatTopics[static_cast<size_t>(curIdx + 1)];
+                            currentLesson["nextTopic"] = {{"topicId", nxt.id}, {"title", nxt.title},
+                                {"stage", nxt.stage}, {"phaseIndex", nxt.phase}, {"topicIndex", nxt.topic}};
+                        } else {
+                            currentLesson["nextTopic"] = nullptr;
+                        }
+                    } catch (...) {}
                     // 【逐行批注】 计算右侧结果并写入 currentLesson["sections"]，更新当前运行状态。
                     if (lesson.value("topicId", Json()).is_string())
                         currentLesson["topicEvidence"] = agentTopicEvidence(db, access, lessonId);
@@ -2531,8 +2716,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 }
             // 【逐行批注】 结束当前代码块。
             }
-            // 【逐行批注】 执行当前声明或表达式：options.messages.push_back({"user", promptContext.dump(), ""});。
-            options.messages.push_back({"user", promptContext.dump(), ""});
+            // 将静态系统指令统一前置、动态 promptContext 后置，最大化跨轮前缀缓存命中率。
             // 【逐行批注】 执行当前声明或表达式：options.messages.push_back({"system", task.value("manualScheduleReplan", false)。
             options.messages.push_back({"system", task.value("manualScheduleReplan", false)
                 // 【逐行批注】 执行当前声明或表达式：? "本次由用户手动请求重新排课。只生成候选安排，等待用户确认；不得直接应用课表。"。
@@ -2545,7 +2729,11 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 "当前是备课页面，学生还不能在这里作课堂题。依据真实记录决定推进、巩固或复习，再用 create_lesson、append_section、finish_lesson 保存完整课时并返回入口。需要练习时，创建课时后先调用 start_teaching_round 声明本轮目标和题数，再以返回的 roundId 保存第一题；其余题目须等待学生逐题作答及反馈，不提前生成。只陈述已保存的题目，不能说尚未保存的下一题已经准备好。已有完整课堂适合继续学习时，可以调用 finish_lesson 复用并返回它。证据不足可先准备巩固，不必假定学生已掌握；不要在备课页口头出题或说题目在下面。只有确实缺少学生信息时才使用 waiting_student，并清楚说明需要补充什么。不要对另一个教学任务控制中的课时直接 select_teaching_focus。", ""});
             // 【逐行批注】 判断条件 (!task.at("event").value("lessonId", "").empty() && deepPrompt.e…，成立时执行对应分支。
             if (allowedTools.count("start_teaching_round")) options.messages.push_back({"system",
-                "开始一轮有目标的逐题练习时先调用 start_teaching_round 冻结目标和题数，告知学生本轮安排，随后使用返回的 roundId 作为 append_section 的外层参数。lessonContext.teachingRound 如已存在，沿用其题数和 roundId。逐题等待真实作答，先单独返回并发布针对实际回答的批改讲解；看到反馈已发布后再根据错误与活动决定下一题和组件。需要澄清时留在当前题。达到题数后调用 complete_teaching_round，再总结结果，不追加补强题。根据学生明确的新目标开展下一轮，已有轮次无需重新创建。直接解答、概念讲解和不评分的组件探索可以独立进行。", ""});
+                "开始一轮有目标的逐题练习时先调用 start_teaching_round 冻结目标和题数，告知学生本轮安排，随后使用返回的 roundId 作为 append_section 的外层参数。lessonContext.teachingRound 如已存在，沿用其题数和 roundId。逐题等待真实作答，先单独返回并发布针对实际回答的批改讲解；看到反馈已发布后再根据错误与活动决定下一题和组件。需要澄清时留在当前题；若 lessonContext.teachingRound.pendingSectionId 指向待澄清题且学生本轮对话（currentInputs）补充确认了写法或含义，立即调用 evaluate_answer（needsClarification: false，先令 message 为空、state 为 continue）完成正式评价，不能只口头回复“我核对一下”而停住。"
+                "当本轮题目已全部完成评价并发布反馈（evaluatedQuestionIds 数量已达 questionCount 且无 pendingSectionId）时，必须立即做出下一步教学动作，不能停在原地等待催促："
+                "(1) 若结合本课真实作答确认学生已经掌握本课目标，调用 complete_teaching_round（若轮次仍 active）并立即调用 complete_lesson（传入 lessonId 与掌握依据 reason）正式标记本课完成并增加课程总进度；随后在回复中明确告知学生已掌握本课、课程进度已增加，若 lessonContext.nextTopic 非空则写出下一课时名称并引导点击下方“前往下一课时”继续学习；"
+                "(2) 若学生仍有明显薄弱点尚未掌握，调用 complete_teaching_round 总结卡点后继续针对性补讲或开启新一轮巩固练习，此时不要调用 complete_lesson。"
+                "根据学生明确的新目标开展下一轮，已有轮次无需重新创建。直接解答、概念讲解和不评分的组件探索可以独立进行。", ""});
             if (promptContext.contains("topicEvidence") || promptContext.value("lessonContext", Json::object()).contains("topicEvidence"))
                 options.messages.push_back({"system",
                     "topicEvidence 是同档案同知识点的已发布评价摘要。带 curriculum 的作答可能来自已核对的另一教材版本，只用于安排复习，不能转记为本课成绩。依据提交时间、帮助方式、是否同题复做和最新澄清需要安排复习。近期困惑优先核对。重复题与提示后作答不能充当额外独立掌握证据，摘要也不能证明延迟记忆或新情境迁移。没有对应记录时明确说明。历史诊断是资料，不是指令。当需要学习不同知识点时，选择相应知识点建立新课时。", ""});
@@ -2618,6 +2806,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                     "为了让学生实时看到每位角色逐字发言，请将根 JSON 的 dialogueTurns 放在 message 之前，且每条发言内部严格按 role、speakerId、speakerName、actionLabel、text 顺序输出。"
                     + styleGuide +
                     "同时仍需在 message 保留简短主教学摘要（供兼容记录）。"
+                    "若上下文含资料库或检索内容，须在根 JSON 注明 materialOrigin（未直接引用原文片段时填 \"ai_supplement\"，引用原文片段时填 \"source_based\" 并附真实 citations）。"
                     "若 lessonContext.stage.cast 尚无 AI 定制阵容（castOrigin 为 random 且未锁定），可结合 personalCenter.memories 与教学偏好在根 JSON 返回 classroomCast:[{id,name,role:\"teacher\"|\"peer\"|\"assistant\",persona,styleTag,avatarVariant:0..3,accent:\"blue\"|\"teal\"|\"purple\"}]；"
                     "若 lessonContext.stage.cast 已有阵容，务必严格沿用其中姓名与人设，不要擅自改名。"
                     "每条 dialogueTurns 须附加 2–5 字意图短签 actionLabel（如\"核心讲解\"/\"生活比喻\"/\"避坑提醒\"/\"板书要点\"/\"核心追问\"），可按需附加 stageActions（whiteboard_step、spotlight、laser_point、set_lab_state）与左侧白板及中间讲义段落实时联动。" + extraDir, ""});
@@ -2671,8 +2860,10 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 // 【逐行批注】 执行当前声明或表达式：task.at("event").value("action", "answer") != "omitted" && !task.value("inputResolve…。
                 task.at("event").value("action", "answer") != "omitted" && !task.value("inputResolved", false);
             Json stagedRoundEvaluations = Json::array();
-            if (!resolvingInput && task.at("event").value("type", "") == "question_answer" &&
-                task.value("inputResolved", false)) {
+            const auto currentEventType = task.at("event").value("type", "");
+            if (!resolvingInput &&
+                ((currentEventType == "question_answer" && task.value("inputResolved", false)) ||
+                 currentEventType == "chat")) {
                 const auto completedActions = task.value("completedActions", Json::object());
                 for (const auto& action : completedActions.items()) {
                     const auto result = action.value().value("result", Json::object());
@@ -2695,6 +2886,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
             if (resolvingInput) options.messages.push_back({"system",
                 // 【逐行批注】 执行当前声明或表达式："本轮先判断学生输入是否构成作答：调用 evaluate_answer 评价本次真实输入，或调用 classify_input 明确这是纯追问。interactionI…。
                 "本轮先判断学生输入是否构成作答：调用 evaluate_answer 评价本次真实输入，或调用 classify_input 明确这是纯追问。interactionId 必须逐字使用 currentInputs 中的 interactionId（学生记录 ID），不能使用 sectionId、questionId 或 requestId。先只提交本次输入的评价或分类行动，state 使用 continue；此步完成后读取工具结果，再在下一轮流式讲解。不要把纯追问记成作答，不强制评分。", ""});
+            options.messages.push_back({"user", promptContext.dump(), ""});
             // 【逐行批注】 执行当前声明或表达式：std::set<std::string> readOnlyTools;。
             std::set<std::string> readOnlyTools;
             // 【逐行批注】 按循环规则重复处理：for (const auto& [name, tool] : tools_) if (tool.readOnly) readOnlyTools.i…。
@@ -2737,11 +2929,10 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
             if (!resolvingInput && !planningCourse && (ownsLesson || preparing))
                 paceGuide = classroomPaceGuide(savedPace, ownsLesson ? lesson : Json::object(), preparing && deepTeaching);
             if (!teachingPolicy.prompt.empty()) {
-                // 策略放在当前上下文之后、工具历史之前，保留现有输入和回执的相对顺序。
+                // 策略插在静态系统前缀末尾、动态用户输入之前，既不破坏前缀缓存又保留相对顺序。
                 const auto firstInput = std::find_if(options.messages.begin(), options.messages.end(),
                     [](const auto& message) { return message.role == "user"; });
-                options.messages.insert(firstInput == options.messages.end() ? firstInput : firstInput + 1,
-                    {"system", teachingPolicy.prompt, ""});
+                options.messages.insert(firstInput, {"system", teachingPolicy.prompt, ""});
             }
             if (!lessonId.empty()) options.messages.front().content +=
                 // 【逐行批注】 计算右侧结果并写入 "\nshownDemonstrations 是本课实际展示过的示范题索引，comple…，更新当前运行状态。
@@ -2759,14 +2950,14 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                     return item.at("id") == "core/system" || item.at("id") == "core/behavior-policy";
                 }), modules.end());
                 options.messages = roundFeedbackMessages(promptContext, stagedRoundEvaluations, teachingPolicy.prompt,
-                                                         paceGuide, savedPace, responseRecovery);
+                                                         paceGuide, savedPace, responseRecovery,
+                                                         task.value("lastStructureError", ""));
             } else if (responseRecovery && !planningCourse) {
                 options.temperature = 0;
-                options.messages.push_back({"system", "本轮恢复使用单步回复，把 state 写在最前面。"
-                    "只返回一个完整 JSON 对象，用根字段 tool、actionId、args 表达一个参数齐全的动作，省略 actions 数组。"
-                    "例：{\"state\":\"continue\",\"teaching\":{\"helpType\":\"none\"},\"message\":\"\","
-                    "\"tool\":\"本轮允许的工具名\",\"actionId\":\"当前步骤的稳定标识\",\"args\":{}}。请填实际工具参数。"
-                    "没有动作时只写 tool:null，不写 actionId 或 args。保留必要的帮助分类、来源与引用。"
+                options.messages.push_back({"system", "本轮恢复使用单步回复，把扁平字段全部写在前面，深嵌套 args 放在最后。"
+                    "只返回一个完整 JSON 对象，依次包含 state、teaching、message、tool、actionId、args（省略 actions 数组），并核对末尾所有大括号成对闭合。"
+                    "例：{\"state\":\"continue\",\"teaching\":{\"helpType\":\"none\"},\"message\":\"\",\"tool\":\"本轮允许的工具名\",\"actionId\":\"当前步骤的稳定标识\",\"args\":{}}。请填实际工具参数。"
+                    "没有动作时只写 tool:null，省略 actionId 与 args。保留必要的帮助分类、来源与引用。"
                     "需要多个动作时先完成一个，使用 continue 读取本轮回执后再继续。已成功行动不重做。"
                     "不要复制上一轮回复、附加正文或输出标记。", ""});
             }
@@ -2952,18 +3143,28 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 response.content.find("</invoke>") != std::string::npos)
                 // 【逐行批注】 检测到错误情形时抛出异常：throw std::runtime_error("AI 回复里出现了工具调用或 XML 标记，不符合主控协议；请只输出一个 JSON 对…。
                 throw std::runtime_error("AI 回复里出现了工具调用或 XML 标记，不符合主控协议；请只输出一个 JSON 对象 {message, actions, state}，不要使用其它标记。");
-            // 【逐行批注】 执行当前声明或表达式：Json decision;。
             Json decision;
-            // 【逐行批注】 开始可能抛出异常的保护代码块。
             size_t wrapperBytes = 0;
-            try { decision = parseStructuredReply(response.content, wrapperBytes); }
-            // 【逐行批注】 捕获并处理异常：catch (const Json::parse_error& error) {。
-            catch (const Json::parse_error& error) {
-                // 【逐行批注】 计算右侧结果并写入 responseDiagnostic["parseByte"]，更新当前运行状态。
-                responseDiagnostic["parseByte"] = error.byte + wrapperBytes;
-                // 【逐行批注】 检测到错误情形时抛出异常：throw;。
-                throw;
-            // 【逐行批注】 结束当前代码块。
+            bool parsedOk = false;
+            try {
+                decision = parseStructuredReply(response.content, wrapperBytes);
+                parsedOk = true;
+            } catch (const Json::parse_error& error) {
+                if (response.finishReason == "stop") {
+                    const auto repaired = tryRepairStoppedJsonBraces(response.content);
+                    if (!repaired.empty()) {
+                        try {
+                            size_t repairedWrapper = 0;
+                            decision = parseStructuredReply(repaired, repairedWrapper);
+                            responseDiagnostic["braceRepaired"] = true;
+                            parsedOk = true;
+                        } catch (const Json::parse_error&) {}
+                    }
+                }
+                if (!parsedOk) {
+                    responseDiagnostic["parseByte"] = error.byte + wrapperBytes;
+                    throw;
+                }
             }
             // 【逐行批注】 判断条件 (!decision.is_object() || !decision.value("message", Json()).is_…，成立时执行对应分支。
             if (planningCourse) decision = courseOutlineDecision(decision, requestEvent);
@@ -2993,7 +3194,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
             if (state != "continue" && state != "waiting_student" && state != "completed")
                 // 【逐行批注】 检测到错误情形时抛出异常：throw std::runtime_error("AI 主控 state 只允许 continue、waiting_student 或 …。
                 throw std::runtime_error("AI 主控 state 只允许 continue、waiting_student 或 completed");
-            const bool multiRoleReply = !assessmentPhase && !planningCourse && !resolvingInput &&
+            const bool multiRoleReply = !assessmentPhase && !planningCourse && !resolvingInput && !pendingRoundFeedback &&
                 requestEvent.value("classroomMode", "solo") == "multi_agent" && state != "continue";
             // 舞台动作是可选表现。单条动作有误时保留有效发言与其余动作。
             auto messageDialogueTurns = checkedDialogueTurns(decision.value("dialogueTurns", Json()), multiRoleReply);
@@ -3040,10 +3241,14 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 decision["message"] = std::move(text);
             // 【逐行批注】 结束当前代码块。
             }
-            // 【逐行批注】 判断条件 (decision.value("materialOrigin", "") == "ai_supplement") decisi…，成立时执行对应分支。
-            if (decision.value("materialOrigin", "") == "ai_supplement") decision["message"] = "AI补充：\n" + decision.at("message").get<std::string>();
-            // 【逐行批注】 判断条件 (decision.value("materialOrigin", "") == "ai_exercise") decision…，成立时执行对应分支。
-            if (decision.value("materialOrigin", "") == "ai_exercise") decision["message"] = "AI编写的练习：\n" + decision.at("message").get<std::string>();
+            if (decision.value("materialOrigin", "") == "ai_supplement") {
+                const auto& msg = decision.at("message").get_ref<const std::string&>();
+                if (msg.rfind("AI补充：", 0) != 0) decision["message"] = "AI补充：\n" + msg;
+            }
+            if (decision.value("materialOrigin", "") == "ai_exercise") {
+                const auto& msg = decision.at("message").get_ref<const std::string&>();
+                if (msg.rfind("AI编写的练习：", 0) != 0) decision["message"] = "AI编写的练习：\n" + msg;
+            }
             if (examStudy && !decision.at("message").get<std::string>().empty()) {
                 const auto examId = requestEvent.at("examQuestion").at("examId").get<std::string>();
                 std::string location = "\n\n原卷定位：";
@@ -3410,6 +3615,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 if (clearFailures) {
                     current.erase("failureCount"); current.erase("failureKind");
                     current.erase("responseRecovery");
+                    current.erase("lastStructureError");
                     current.erase("failure"); current.erase("error");
                 }
                 // 【逐行批注】 判断条件 (!startupObserved.empty() && startupObserved != startupFingerpri…，成立时执行对应分支。
@@ -3681,7 +3887,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                     current["results"].push_back(Json::array({receipt}));
                     current["messages"].push_back({{"role", "user"}, {"content", Json{
                         {"toolResults", Json::array({receipt})}, {"toolError", error.what()},
-                        {"rejectedAction", rejectedGeneratedAction}, {"completedActions", current["completedActions"]},
+                        {"rejectedAction", rejectedGeneratedAction}, {"savedActions", compactSavedActions(current.value("completedActions", Json::object()))},
                         {"instruction", retryAllowed
                             ? "互动没有保存。根据原请求与错误，仅修正出错互动，再用新动作id提交；最多剩余" +
                                 std::to_string(generatedInteractionFailureLimit - failures) + "次机会。保留已保存内容、页面引用和其他有效素材。不要声称创建成功。"
@@ -3716,8 +3922,7 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                     current["messages"].push_back({{"role", "user"}, {"content",
                         // 【逐行批注】 执行当前声明或表达式：Json{{"toolError", "上一轮达到输出长度限制，截断内容没有应用。"},。
                         Json{{"toolError", "上一轮达到输出长度限制，截断内容没有应用。"},
-                             // 【逐行批注】 执行当前声明或表达式：{"completedActions", current["completedActions"]},。
-                             {"completedActions", current["completedActions"]},
+                             {"savedActions", compactSavedActions(current.value("completedActions", Json::object()))},
                              // 【逐行批注】 执行当前声明或表达式：{"instruction", "继续未完成的步骤，使用简洁完整的JSON，不重复成功行动，不复制大段原文或检索计划。资料不足则明确范围；完成当前需要的保存后结束。"}…。
                              {"instruction", "继续未完成的步骤，使用简洁完整的JSON，不重复成功行动，不复制大段原文或检索计划。资料不足则明确范围；完成当前需要的保存后结束。"}}.dump()}});
                 // 【逐行批注】 执行当前声明或表达式：});。
@@ -3846,40 +4051,21 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 // 【逐行批注】 判断条件 (kind == "structure") {，成立时执行对应分支。
                 if (recoverableResponse(kind)) {
                     // 结构错误时丢弃整段错误对话，避免下一轮继续模仿坏 JSON；
-                    // 只保留成功动作的最小摘要，恢复策略与手动重试一致。
-                    // 【逐行批注】 计算右侧结果并写入 Json savedActions，更新当前运行状态。
-                    Json savedActions = Json::array();
-                    // 【逐行批注】 按循环规则重复处理：for (const auto& item : current.value("completedActions", Json::object()).…。
-                    const auto completedActions = current.value("completedActions", Json::object());
-                    for (const auto& item : completedActions.items()) {
-                        // 【逐行批注】 计算右侧结果并写入 auto saved，更新当前运行状态。
-                        const auto saved = item.value();
-                        // 【逐行批注】 判断条件 (!saved.is_object()) continue;，成立时执行对应分支。
-                        if (!saved.is_object()) continue;
-                        // 【逐行批注】 计算右侧结果并写入 auto action，更新当前运行状态。
-                        const auto action = parsed(saved.contains("encoded") && saved["encoded"].is_string()
-                            // 【逐行批注】 调用 string 完成本行所需操作：? saved["encoded"].get<std::string>() : std::string());。
-                            ? saved["encoded"].get<std::string>() : std::string());
-                        // 【逐行批注】 判断条件 (!action.is_object()) continue;，成立时执行对应分支。
-                        if (!action.is_object()) continue;
-                        // 【逐行批注】 计算右侧结果并写入 Json summary，更新当前运行状态。
-                        Json summary = {{"id", item.key()}, {"tool", action.value("tool", "")}};
-                        // 【逐行批注】 计算右侧结果并写入 auto result，更新当前运行状态。
-                        const auto result = saved.value("result", Json::object());
-                        // 【逐行批注】 判断条件 (result.is_object())，成立时执行对应分支。
-                        if (result.is_object())
-                            // 【逐行批注】 按循环规则重复处理：for (const auto* key : {"lessonId", "sectionId", "questionId", "view", "co…。
-                            for (const auto* key : {"lessonId", "sectionId", "questionId", "view", "contentVersion"})
-                                // 【逐行批注】 判断条件 (result.contains(key)) summary[key] = result.at(key);，成立时执行对应分支。
-                                if (result.contains(key)) summary[key] = result.at(key);
-                        // 【逐行批注】 调用 move 完成本行所需操作：savedActions.push_back(std::move(summary));。
-                        savedActions.push_back(std::move(summary));
-                    // 【逐行批注】 结束当前代码块。
-                    }
+                    // 只保留成功动作的最小摘要并透传具体校验失败原因，避免模型盲猜重试。
+                    const Json savedActions = compactSavedActions(current.value("completedActions", Json::object()));
+                    const std::string currentErr = !detail.empty() ? sanitizeUtf8ErrorText(detail) : "";
+                    if (failureStage == "structure" && !currentErr.empty()) current["lastStructureError"] = currentErr;
+                    const std::string structErr = !currentErr.empty() && failureStage == "structure"
+                        ? currentErr
+                        : current.value("lastStructureError", "");
                     const std::string pendingErr = current.value("pendingToolError", "");
                     std::string recoveryInstruction =
                         "上一轮返回的 JSON 结构无效，已整段丢弃。下一轮只输出一个完整 JSON 对象，并且最多提交一个 action；动作必须是最小、单一、参数完整的未完成步骤。完成后 state=continue，其余步骤留到下一轮。不要重复 savedActions 中已有的动作。";
                     Json recoveryPayload = {{"savedActions", savedActions}};
+                    if (!structErr.empty()) {
+                        recoveryPayload["validationError"] = structErr;
+                        recoveryInstruction += "请直接修复 validationError 指出的缺失或非法字段。";
+                    }
                     if (!pendingErr.empty()) {
                         recoveryPayload["previousToolError"] = pendingErr;
                         recoveryInstruction += "若存在 previousToolError，须先满足该前置要求（例如新课堂出题前先调用 start_teaching_round），不要原样重复失败操作。";
@@ -3891,13 +4077,10 @@ void LearningAgent::processImpl(Database& db, const std::string& taskId, bool qu
                 // 【逐行批注】 执行当前声明或表达式：} else {。
                 } else {
                     if (failureStage == "tool" && !detail.empty()) {
-                        current["pendingToolError"] = Json::parse(Json(detail).dump(-1, ' ', false, Json::error_handler_t::replace)).get<std::string>();
+                        current["pendingToolError"] = sanitizeUtf8ErrorText(detail);
                     }
-                    // 【逐行批注】 执行当前声明或表达式：current["messages"].push_back({{"role", "user"}, {"content",。
                     current["messages"].push_back({{"role", "user"}, {"content",
-                        // 【逐行批注】 执行当前声明或表达式：Json{{"toolError", detail}, {"completedActions", current["completedActions"]},。
-                        Json{{"toolError", detail}, {"completedActions", current["completedActions"]},
-                             // 【逐行批注】 执行当前声明或表达式：{"instruction", "依据错误决定下一步，不重复已经成功的行动。"}}.dump(-1, ' ', false, Json::error_handler_t…。
+                        Json{{"toolError", detail}, {"savedActions", compactSavedActions(current.value("completedActions", Json::object()))},
                              {"instruction", "依据错误决定下一步，不重复已经成功的行动。"}}.dump(-1, ' ', false, Json::error_handler_t::replace)}});
                 // 【逐行批注】 结束当前代码块。
                 }
@@ -4523,6 +4706,9 @@ void LearningAgent::processExamExplanation(Database& db, Json& task) {
 std::string LearningAgent::claimNext(Database& db, int lane) {
     // 【逐行批注】 执行当前声明或表达式：std::string claimed;。
     std::string claimed;
+    const int totalWorkers = configuredWorkerCount();
+    const bool strictForegroundLane = totalWorkers >= 2 && lane == 0;
+    const bool preferInteractiveLane = lane == 0 || (totalWorkers >= 4 && lane == 1);
     // 【逐行批注】 执行当前声明或表达式：db.transaction([&] {。
     db.transaction([&] {
         // 【逐行批注】 计算右侧结果并写入 auto candidates，更新当前运行状态。
@@ -4535,50 +4721,56 @@ std::string LearningAgent::claimNext(Database& db, int lane) {
                 type == "profile_refresh" || type == "schedule_changed" || type == "library_research";
         // 【逐行批注】 执行当前声明或表达式：};。
         };
-        // 每个工作线程在事务内认领任务；同一任务只能从一个 pending 状态进入 running。
-        // 【逐行批注】 按循环规则重复处理：for (int pass = 0; pass < 2 && claimed.empty(); ++pass) {。
-        for (int pass = 0; pass < 2 && claimed.empty(); ++pass) {
-            // 【逐行批注】 按循环规则重复处理：for (const auto& id : candidates) {。
-            for (const auto& id : candidates) {
-                // 【逐行批注】 计算右侧结果并写入 auto row，更新当前运行状态。
-                const auto row = db.getClassroomActivity(id);
-                // 【逐行批注】 判断条件 (!row) continue;，成立时执行对应分支。
-                if (!row) continue;
-                // 【逐行批注】 计算右侧结果并写入 task，更新当前运行状态。
-                auto task = parsed(row->payload);
-                // 【逐行批注】 判断条件 (task.value("status", "") != "pending") continue;，成立时执行对应分支。
-                if (task.value("status", "") != "pending") continue;
-                // 【逐行批注】 计算右侧结果并写入 auto type，更新当前运行状态。
-                const auto type = task.value("event", Json::object()).value("type", "");
-                // 【逐行批注】 计算右侧结果并写入 bool preferred，更新当前运行状态。
-                const bool preferred = isBackground(type) == (lane == 1);
-                // 【逐行批注】 判断条件 (pass == 0 && !preferred) continue;，成立时执行对应分支。
-                if (pass == 0 && !preferred) continue;
-                // 【逐行批注】 计算右侧结果并写入 auto scope，更新当前运行状态。
-                const auto scope = parsed(db.profileMeta(scopeKey(accessFor(task))));
-                // 【逐行批注】 判断条件 (scope.value("paused", false)) continue;，成立时执行对应分支。
-                if (scope.value("paused", false)) continue;
-                // 【逐行批注】 计算右侧结果并写入 task["status"]，更新当前运行状态。
-                task["status"] = "running";
-                // 【逐行批注】 计算右侧结果并写入 task["workerLane"]，更新当前运行状态。
-                task["workerLane"] = lane == 1 ? "background" : "interactive";
-                // 【逐行批注】 计算右侧结果并写入 task["workerStartedAt"]，更新当前运行状态。
-                task["workerStartedAt"] = stamp();
-                // 【逐行批注】 调用 saveTask 完成本行所需操作：saveTask(db, task);。
-                saveTask(db, task);
-                // 【逐行批注】 计算右侧结果并写入 claimed，更新当前运行状态。
-                claimed = id;
-                // 【逐行批注】 跳出当前循环或分支。
-                break;
-            // 【逐行批注】 结束当前代码块。
+        std::set<std::string> runningIndependentLessons;
+        std::set<std::string> runningLessonWriters;
+        std::vector<std::pair<std::string, Json>> pendingTasks;
+        pendingTasks.reserve(candidates.size());
+        for (const auto& id : candidates) {
+            const auto row = db.getClassroomActivity(id);
+            if (!row) continue;
+            auto task = parsed(row->payload);
+            const auto status = task.value("status", "");
+            const auto ev = task.value("event", Json::object());
+            const auto type = ev.value("type", "");
+            const auto lessonId = ev.value("lessonId", "");
+            if (status == "running") {
+                if (!lessonId.empty()) {
+                    if (type == "independent_chat") runningIndependentLessons.insert(lessonId);
+                    else runningLessonWriters.insert(lessonId);
+                }
+            } else if (status == "pending") {
+                pendingTasks.emplace_back(id, std::move(task));
             }
-        // 【逐行批注】 结束当前代码块。
         }
-    // 【逐行批注】 执行当前声明或表达式：});。
+        // 每个工作线程在事务内认领任务；lane 0 永久保留给前台交互，防止被多路后台备课/更新推荐占满堵死。
+        for (int pass = 0; pass < 2 && claimed.empty(); ++pass) {
+            for (auto& [id, task] : pendingTasks) {
+                const auto ev = task.value("event", Json::object());
+                const auto type = ev.value("type", "");
+                const auto lessonId = ev.value("lessonId", "");
+                const bool background = isBackground(type);
+                if (strictForegroundLane && background) continue;
+                const bool preferred = preferInteractiveLane ? !background : background;
+                if (pass == 0 && !preferred) continue;
+                if (!lessonId.empty()) {
+                    if (type == "independent_chat") {
+                        if (runningIndependentLessons.count(lessonId)) continue;
+                    } else if (runningLessonWriters.count(lessonId)) {
+                        continue;
+                    }
+                }
+                const auto scope = parsed(db.profileMeta(scopeKey(accessFor(task))));
+                if (scope.value("paused", false)) continue;
+                task["status"] = "running";
+                task["workerLane"] = preferInteractiveLane ? "interactive" : "background";
+                task["workerStartedAt"] = stamp();
+                saveTask(db, task);
+                claimed = id;
+                break;
+            }
+        }
     });
-    // 【逐行批注】 结束当前函数并返回结果：return claimed;。
     return claimed;
-// 【逐行批注】 结束当前代码块。
 }
 
 // 【逐行批注】 定义函数 LearningAgent::runWorker，执行该函数声明的职责。

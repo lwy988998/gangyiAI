@@ -39,7 +39,7 @@ inline bool agentToolAuthorized(const std::string& name, const AgentJson& task) 
     if (name == "start_teaching_round" || name == "complete_teaching_round") {
         const auto& event = task.at("event");
         return !event.value("lessonId", "").empty() &&
-            (type == "lesson_start" || type == "chat" || type == "question_answer" || type == "teaching_request");
+            (type == "lesson_start" || type == "chat" || type == "question_answer" || type == "teaching_request" || type == "lesson_finish_request");
     }
     if (name == "save_learning_state" && task.at("event").value("lessonId", "").empty()) return false;
     // 【逐行批注】 判断条件 (type == "plan_course" && task.at("event").value("mode", "") == …，成立时执行对应分支。
@@ -118,7 +118,7 @@ inline AgentJson agentToolCatalog(const std::map<std::string, AgentTool>& tools,
         // 【逐行批注】 执行当前声明或表达式：{"assessment", {"evaluate_answer", "classify_input"}},。
         {"assessment", {"evaluate_answer", "classify_input", "calculate_exact"}},
         // 【逐行批注】 执行当前声明或表达式：{"teaching", {"read_lesson", "append_section", "set_deep_content", "search_lesson_im…。
-        {"teaching", {"read_lesson", "start_teaching_round", "complete_teaching_round", "append_section", "set_deep_content", "direct_classroom", "create_generated_interaction", "search_lesson_images", "select_teaching_focus", "complete_lesson", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference", "schedule_review", "save_learning_state"}},
+        {"teaching", {"read_lesson", "start_teaching_round", "complete_teaching_round", "evaluate_answer", "append_section", "set_deep_content", "direct_classroom", "create_generated_interaction", "search_lesson_images", "select_teaching_focus", "complete_lesson", "read_library", "search_resources", "read_resource", "select_resources", "remember_preference", "schedule_review", "save_learning_state"}},
         // 【逐行批注】 执行当前声明或表达式：{"research", {"read_library", "search_resources", "read_resource", "select_resources…。
         {"research", {"read_library", "search_resources", "read_resource", "select_resources"}},
         {"material", {"read_resource", "calculate_exact"}},

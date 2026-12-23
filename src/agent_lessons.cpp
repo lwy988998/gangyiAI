@@ -156,6 +156,50 @@ void requireRoundQuestion(const Json& lesson, const Json& section) {
     if (!activeTeachingRound(lesson) || lesson.at("teachingRound").value("pendingSectionId", "") != section.at("id"))
         throw std::invalid_argument("只能作答或激活本轮当前题，历史题仍可回看和追问");
 }
+
+struct FocusedQuestionMatch {
+    std::string sectionId;
+    const Json* section = nullptr;
+    std::string roundId;
+};
+
+// 将课堂中发出的澄清消息绑定到当前活跃轮次待评题或教学焦点题目。
+FocusedQuestionMatch findFocusedQuestionForChat(const Json& lesson, const std::string& eventSectionId) {
+    FocusedQuestionMatch match;
+    if (!lesson.is_object() || lesson.value("status", "") != "ready") return match;
+    bool fromRound = false;
+    std::string targetId;
+    if (activeTeachingRound(lesson) && lesson.at("teachingRound").contains("pendingSectionId") &&
+        lesson.at("teachingRound").at("pendingSectionId").is_string()) {
+        targetId = lesson.at("teachingRound").at("pendingSectionId").get<std::string>();
+        fromRound = !targetId.empty();
+    } else if (lesson.contains("teachingFocus") && lesson.at("teachingFocus").is_object()) {
+        const auto& focus = lesson.at("teachingFocus");
+        for (const auto* key : {"practiceSectionId", "responseSectionId"}) {
+            if (focus.contains(key) && focus.at(key).is_string() && !focus.at(key).get_ref<const std::string&>().empty()) {
+                targetId = focus.at(key).get<std::string>();
+                break;
+            }
+        }
+    }
+    if (targetId.empty() || (!eventSectionId.empty() && eventSectionId != targetId)) return match;
+    if (!lesson.contains("sections") || !lesson.at("sections").is_array()) return match;
+    for (const auto& item : lesson.at("sections")) {
+        if (item.is_object() && item.value("id", "") == targetId && item.value("kind", "") == "question" &&
+            item.contains("question") && item.contains("questionId")) {
+            match.sectionId = targetId;
+            match.section = &item;
+            if (item.contains("roundId") && item.at("roundId").is_string()) {
+                match.roundId = item.at("roundId").get<std::string>();
+            } else if (fromRound && lesson.at("teachingRound").contains("roundId") &&
+                       lesson.at("teachingRound").at("roundId").is_string()) {
+                match.roundId = lesson.at("teachingRound").at("roundId").get<std::string>();
+            }
+            return match;
+        }
+    }
+    return match;
+}
 // 课堂交流及显式草稿恢复绑定实际课时；普通旧备课保留原有范围。
 // 【逐行批注】 定义函数 requireTeachingTarget，执行该函数声明的职责。
 void requireTeachingTarget(const Json& task, const Json& lesson) {
@@ -355,8 +399,17 @@ Json publicLesson(const Json& lesson) {
 }
 Json publishedEvaluation(const LearningInteraction& row, const Json& value,
                          const LearningInteraction& inputRow, const Json& input) {
-    Json result = {{"id", row.id}, {"sectionId", input.value("sectionId", "")},
+    std::string sectionId = input.value("sectionId", "");
+    if (sectionId.empty()) sectionId = value.value("sectionId", "");
+    Json result = {{"id", row.id}, {"sectionId", std::move(sectionId)},
         {"interactionId", inputRow.id}, {"requestId", input.value("requestId", "")}};
+    std::string priorResponse;
+    if (value.contains("priorResponse") && value.at("priorResponse").is_string()) {
+        priorResponse = value.at("priorResponse").get<std::string>();
+    } else if (input.contains("priorResponse") && input.at("priorResponse").is_string()) {
+        priorResponse = input.at("priorResponse").get<std::string>();
+    }
+    if (!priorResponse.empty()) result["priorResponse"] = std::move(priorResponse);
     for (const auto* field : {"questionId", "response", "score", "credible", "status", "feedback", "feedbackHelpType",
                              "reason", "uncertainty", "assisted", "at", "diagnosis", "helpHistory", "helpMode", "rePracticeOf",
                              "selectedOption", "choiceCorrect"})
@@ -459,7 +512,8 @@ Json topicEvidence(Database& db, const AgentAccess& access, const Json& lesson,
         const auto input = Json::parse(inputRow.payload, nullptr, false);
         if (!input.is_object() || input.value("scopeId", "") != access.scopeId ||
             (input.contains("topicId") && input.at("topicId") != originTopic->second.topicId) ||
-            input.value("type", "") != "question_answer") continue;
+            (input.value("type", "") != "question_answer" &&
+             !(input.value("type", "") == "chat" && input.contains("questionId") && input.contains("questionSnapshot")))) continue;
         const auto action = input.value("action", "answer");
         if (action != "answer" && action != "unknown") continue;
         const auto origin = relatedLessons.find(input.value("lessonId", ""));
@@ -1252,6 +1306,27 @@ void registerAgentLessonTools(LearningAgent& agent) {
             if (answer.empty()) throw std::invalid_argument("学生输入标识不存在：interactionId 必须使用 currentInputs 中的学生记录 ID，不能使用板块或题目 ID");
             // 【逐行批注】 调用 requireCourse 完成本行所需操作：requireCourse(db, access, courseId);。
             requireCourse(db, access, courseId);
+            if (!answer.empty() && answer.value("type", "") == "chat" &&
+                (!answer.value("questionId", Json()).is_string() || !answer.value("questionSnapshot", Json()).is_object())) {
+                std::string lessonId = answer.value("lessonId", "");
+                if (lessonId.empty() && task.contains("event") && task.at("event").is_object()) {
+                    lessonId = task.at("event").value("lessonId", "");
+                }
+                if (!lessonId.empty()) {
+                    if (const auto lRow = db.getClassroomActivity(lessonId); lRow && lRow->kind == "agent-lesson") {
+                        const auto lDoc = Json::parse(lRow->payload, nullptr, false);
+                        const auto eventSectionId = answer.contains("sectionId") && answer.at("sectionId").is_string()
+                            ? answer.at("sectionId").get<std::string>() : std::string();
+                        if (const auto match = findFocusedQuestionForChat(lDoc, eventSectionId); match.section) {
+                            answer["lessonId"] = lessonId;
+                            answer["sectionId"] = match.sectionId;
+                            answer["questionId"] = match.section->at("questionId");
+                            answer["questionSnapshot"] = match.section->at("question");
+                            if (!match.roundId.empty() && !answer.contains("roundId")) answer["roundId"] = match.roundId;
+                        }
+                    }
+                }
+            }
             // 【逐行批注】 判断条件 (answer.empty() || !answer.value("questionId", Json()).is_string…，成立时执行对应分支。
             if (answer.empty() || !answer.value("questionId", Json()).is_string() || !answer.value("questionSnapshot", Json()).is_object())
                 // 【逐行批注】 检测到错误情形时抛出异常：throw std::invalid_argument("缺少可靠原题与实际作答，不能建立正式评价");。
@@ -1288,16 +1363,30 @@ void registerAgentLessonTools(LearningAgent& agent) {
                     checkedChoice = {{"selectedOption", index}, {"choiceCorrect", correct}};
                 }
             }
+            // 允许 diagnosis.summary 自动补齐缺省 reason；若一次缺少多个字段则在单次异常中一并提示，避免逐字段耗尽重试。
+            auto readNonEmpty = [](const Json& obj, const char* key) -> std::string {
+                if (!obj.is_object() || !obj.contains(key) || !obj.at(key).is_string()) return {};
+                const auto s = obj.at(key).get<std::string>();
+                return s.find_first_not_of(" \t\r\n") == std::string::npos ? std::string() : s;
+            };
+            const std::string evalFeedback = readNonEmpty(args, "feedback");
+            std::string evalReason = readNonEmpty(args, "reason");
+            const auto& diagObj = args.contains("diagnosis") && args.at("diagnosis").is_object() ? args.at("diagnosis") : Json::object();
+            if (evalReason.empty()) evalReason = readNonEmpty(diagObj, "summary");
+            const std::string evalUncertainty = readNonEmpty(args, "uncertainty");
+            std::string missingFields;
+            if (evalFeedback.empty()) missingFields += (missingFields.empty() ? "" : "；") + std::string("feedback 不能为空");
+            if (evalReason.empty()) missingFields += (missingFields.empty() ? "" : "；") + std::string("reason 不能为空");
+            if (evalUncertainty.empty()) missingFields += (missingFields.empty() ? "" : "；") + std::string("uncertainty 不能为空");
+            if (!missingFields.empty()) throw std::invalid_argument(missingFields);
             // 【逐行批注】 计算右侧结果并写入 Json value，更新当前运行状态。
             Json value = {{"interactionId", interactionId}, {"questionId", answer["questionId"]},
                 // 【逐行批注】 执行当前声明或表达式：{"questionSnapshot", answer["questionSnapshot"]}, {"response", answer["text"]},。
                 {"questionSnapshot", answer["questionSnapshot"]}, {"response", answer["text"]},
                 // 【逐行批注】 调用 array 完成本行所需操作：{"assisted", answer.value("assisted", false)}, {"hintHistory", answer…。
                 {"assisted", answer.value("assisted", false)}, {"hintHistory", answer.value("hintHistory", Json::array())},
-                // 【逐行批注】 调用 text 完成本行所需操作：{"score", args["score"]}, {"credible", args["credible"]}, {"feedback"…。
-                {"score", args["score"]}, {"credible", args["credible"]}, {"feedback", text(args, "feedback")},
-                // 【逐行批注】 调用 text 完成本行所需操作：{"reason", text(args, "reason")}, {"uncertainty", text(args, "uncerta…。
-                {"reason", text(args, "reason")}, {"uncertainty", text(args, "uncertainty")},
+                {"score", args["score"]}, {"credible", args["credible"]}, {"feedback", evalFeedback},
+                {"reason", evalReason}, {"uncertainty", evalUncertainty},
                 // 【逐行批注】 调用 now 完成本行所需操作：{"source", "ai"}, {"model", source.model}, {"status", "valid"}, {"at"…。
                 {"source", "ai"}, {"model", source.model}, {"status", "valid"}, {"at", now()}};
             // 【逐行批注】 判断条件 (task.value("teachingProtocolVersion", 1) >= 2 && !args.contains…，成立时执行对应分支。
@@ -1316,13 +1405,27 @@ void registerAgentLessonTools(LearningAgent& agent) {
             const auto demonstrations = checkedDemonstrations(args);
             // 【逐行批注】 判断条件 (!demonstrations.empty()) value["demonstratedQuestions"] = demon…，成立时执行对应分支。
             if (!demonstrations.empty()) value["demonstratedQuestions"] = demonstrations;
-            // 【逐行批注】 计算右侧结果并写入 value["diagnosis"]，更新当前运行状态。
-            value["diagnosis"] = checkedDiagnosis(args, answer.at("text"));
+            std::string extraEvidence = answer.value("priorResponse", "");
+            const auto currentChatText = task.at("event").value("text", "");
+            if (!currentChatText.empty()) {
+                if (!extraEvidence.empty()) extraEvidence += "\n";
+                extraEvidence += currentChatText;
+            }
+            value["diagnosis"] = checkedDiagnosis(args, answer.at("text"), extraEvidence);
             if (checkedChoice.is_object()) value.update(checkedChoice);
             // 【逐行批注】 按循环规则重复处理：for (const auto* field : {"lessonId", "sectionId", "view", "helpHistory", …。
             for (const auto* field : {"lessonId", "sectionId", "roundId", "view", "helpHistory", "relatedLearning", "helpMode", "rePracticeOf"})
                 // 【逐行批注】 判断条件 (answer.contains(field)) value[field] = answer.at(field);，成立时执行对应分支。
                 if (answer.contains(field)) value[field] = answer.at(field);
+            if (!value.contains("roundId") && value.contains("lessonId") && value.contains("sectionId") && value.contains("questionId")) {
+                if (const auto lRow = db.getClassroomActivity(value.at("lessonId").get<std::string>()); lRow && lRow->kind == "agent-lesson") {
+                    const auto lDoc = Json::parse(lRow->payload, nullptr, false);
+                    if (lDoc.is_object() && activeTeachingRound(lDoc) &&
+                        lDoc.at("teachingRound").value("pendingSectionId", "") == value.at("sectionId") &&
+                        roundContainsQuestion(lDoc.at("teachingRound"), value.at("questionId")))
+                        value["roundId"] = lDoc.at("teachingRound").at("roundId");
+                }
+            }
             // 【逐行批注】 计算右侧结果并写入 auto id，更新当前运行状态。
             const auto id = newId("evaluation");
             // 【逐行批注】 计算右侧结果并写入 bool currentInput，更新当前运行状态。
@@ -1351,6 +1454,22 @@ void registerAgentLessonTools(LearningAgent& agent) {
             if (task.at("event").value("lessonId", "") != id)
                 throw std::invalid_argument("理解状态只能保存到当前教学事件的实际课时");
             const auto shown = agentLessonView(db, access, id);
+            const auto& publishedEvals = shown.at("evaluations");
+            for (const auto& evId : args.value("evidenceIds", Json::array())) {
+                if (!evId.is_string()) continue;
+                const auto& eid = evId.get_ref<const std::string&>();
+                const bool alreadyPublished = std::any_of(publishedEvals.begin(), publishedEvals.end(),
+                    [&](const Json& item) { return item.is_object() && item.value("id", "") == eid; });
+                if (!alreadyPublished) {
+                    if (const auto evRow = db.getClassroomActivity(eid); evRow && evRow->kind == "agent-evaluation") {
+                        const auto evDoc = Json::parse(evRow->payload, nullptr, false);
+                        if (evDoc.is_object() && !evDoc.value("published", false)) {
+                            throw std::invalid_argument("掌握状态只能引用已正式发布的评价；" + eid +
+                                " 是本轮刚暂存的评价，请先结束本轮发布后再引用，或本轮先仅引用已发布评价/不调用 save_learning_state");
+                        }
+                    }
+                }
+            }
             auto assessment = checkedLearningMastery(shown, args);
             assessment["scopeId"] = access.scopeId;
             assessment["courseId"] = rawLesson.at("courseId");
@@ -1585,7 +1704,6 @@ void agentRecordLearnerEvent(Database& db, const AgentAccess& access, const Json
         value["lessonId"] = lesson.at("id");
         if (lesson.contains("topicId")) value["topicId"] = lesson.at("topicId");
         if (event.contains("componentActivities")) value["componentActivities"] = checkedComponentActivities(lesson, event);
-        // 【逐行批注】 判断条件 (type != "question_answer" && type != "teaching_request" && even…，成立时执行对应分支。
         if (type != "question_answer" && type != "teaching_request" && event.contains("sectionId")) {
             // 【逐行批注】 计算右侧结果并写入 auto sectionId，更新当前运行状态。
             const auto sectionId = text(event, "sectionId"); bool found = false;
@@ -1596,6 +1714,31 @@ void agentRecordLearnerEvent(Database& db, const AgentAccess& access, const Json
             // 【逐行批注】 计算右侧结果并写入 value["sectionId"]，更新当前运行状态。
             value["sectionId"] = sectionId;
         // 【逐行批注】 结束当前代码块。
+        }
+        if (type == "chat") {
+            const auto eventSectionId = event.contains("sectionId") && event.at("sectionId").is_string()
+                ? event.at("sectionId").get<std::string>() : std::string();
+            if (const auto match = findFocusedQuestionForChat(lesson, eventSectionId); match.section) {
+                value["lessonId"] = lesson.at("id");
+                value["sectionId"] = match.sectionId;
+                value["questionId"] = match.section->at("questionId");
+                value["questionSnapshot"] = match.section->at("question");
+                if (!match.roundId.empty()) value["roundId"] = match.roundId;
+                value["view"] = responseView(lesson, Json{{"event", event}});
+                const auto interactions = db.listInteractions();
+                for (auto it = interactions.rbegin(); it != interactions.rend(); ++it) {
+                    if (it->kind != "chat-user") continue;
+                    const auto prev = Json::parse(it->payload, nullptr, false);
+                    if (!prev.is_object() || prev.value("scopeId", "") != access.scopeId) continue;
+                    if (prev.value("lessonId", "") == lesson.at("id") &&
+                        prev.value("sectionId", "") == match.sectionId &&
+                        prev.value("questionId", "") == match.section->at("questionId") &&
+                        prev.value("text", Json()).is_string()) {
+                        value["priorResponse"] = prev.at("text");
+                        break;
+                    }
+                }
+            }
         }
         // 【逐行批注】 判断条件 (type == "question_answer" || (type == "teaching_request" && eve…，成立时执行对应分支。
         if (type == "question_answer" || (type == "teaching_request" && event.contains("sectionId"))) {

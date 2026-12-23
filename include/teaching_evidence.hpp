@@ -180,7 +180,8 @@ inline std::string answerHelpMode(const nlohmann::json& history) {
 // 【逐行批注】 结束当前代码块。
 }
 // 【逐行批注】 定义函数 checkedDiagnosis，执行该函数声明的职责。
-inline nlohmann::json checkedDiagnosis(const nlohmann::json& args, const std::string& response) {
+inline nlohmann::json checkedDiagnosis(const nlohmann::json& args, const std::string& response,
+                                       const std::string& extraResponse = "") {
     // 【逐行批注】 计算右侧结果并写入 using Json，更新当前运行状态。
     using Json = nlohmann::json;
     // 【逐行批注】 判断条件 (!args.contains("diagnosis")) return {{"status", "unavailable"}};，成立时执行对应分支。
@@ -201,12 +202,15 @@ inline nlohmann::json checkedDiagnosis(const nlohmann::json& args, const std::st
         value.at("teachingDirection").get<std::string>().find_first_not_of(" \t\r\n") == std::string::npos)
         // 【逐行批注】 检测到错误情形时抛出异常：throw std::invalid_argument("diagnosis 的卡点说明和补讲方向不能为空，请提供具体诊断或先澄清");。
         throw std::invalid_argument("diagnosis 的卡点说明和补讲方向不能为空，请提供具体诊断或先澄清");
-    // 【逐行批注】 按循环规则重复处理：for (const auto& quote : value.at("evidence"))。
-    for (const auto& quote : value.at("evidence"))
-        // 【逐行批注】 判断条件 (!quote.is_string() || quote.get<std::string>().empty() || respo…，成立时执行对应分支。
-        if (!quote.is_string() || quote.get<std::string>().empty() || response.find(quote.get<std::string>()) == std::string::npos)
-            // 【逐行批注】 检测到错误情形时抛出异常：throw std::invalid_argument("diagnosis.evidence 必须逐字引用本次实际回答，不能编造依据");。
+    for (const auto& quote : value.at("evidence")) {
+        if (!quote.is_string() || quote.get<std::string>().empty())
             throw std::invalid_argument("diagnosis.evidence 必须逐字引用本次实际回答，不能编造依据");
+        const auto text = quote.get<std::string>();
+        const bool inMain = response.find(text) != std::string::npos;
+        const bool inExtra = !extraResponse.empty() && extraResponse.find(text) != std::string::npos;
+        if (!inMain && !inExtra)
+            throw std::invalid_argument("diagnosis.evidence 必须逐字引用本次实际回答，不能编造依据");
+    }
     // 【逐行批注】 判断条件 (value.at("needsClarification").get<bool>() && (args.value("cred…，成立时执行对应分支。
     if (value.at("needsClarification").get<bool>() && (args.value("credible", false) || !args.at("score").is_null()))
         // 【逐行批注】 检测到错误情形时抛出异常：throw std::invalid_argument("需要澄清时不能形成可信评价或正式分数");。

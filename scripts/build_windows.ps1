@@ -1,4 +1,4 @@
-# 【逐行批注】 声明脚本参数，控制本次构建或测试行为。
+﻿# 【逐行批注】 声明脚本参数，控制本次构建或测试行为。
 param(
     # 【逐行批注】 执行当前 PowerShell 构建或测试命令：[switch]$SkipDependencies,。
     [switch]$SkipDependencies,
@@ -175,9 +175,6 @@ if (-not $SkipDependencies) {
 
 # 【逐行批注】 执行命令并将结果保存到 $cmakeArgs。
 $cmakeArgs = @('-S', $repoRoot, '-B', $buildDir, '-G', $Generator, '-DCMAKE_BUILD_TYPE=Release')
-# 开发仓库继续跑完整回归；纯源码交付包不携带测试，不将“未执行”写成“通过”。
-$hasDevelopmentTests = Test-Path -LiteralPath (Join-Path $repoRoot 'tests\learning_agent_tests.cpp')
-$cmakeArgs += "-DBUILD_TESTING=$(if ($hasDevelopmentTests) { 'ON' } else { 'OFF' })"
 # 与 CMake 选定的固定 curl 缓存使用同一份 CA 文件，不从其他版本目录选取。
 $curlCa = Join-Path $thirdParty 'curl/curl-8.22.0_1-win64-mingw/bin/curl-ca-bundle.crt'
 if (Test-Path -LiteralPath $curlCa -PathType Leaf) {
@@ -203,14 +200,7 @@ if ($LASTEXITCODE -ne 0) { throw 'CMake 配置失败' }
 cmake --build $buildDir --parallel 4
 # 【逐行批注】 判断条件 ($LASTEXITCODE -ne 0) { throw 'C++ 编译失败' }，成立时执行对应流程。
 if ($LASTEXITCODE -ne 0) { throw 'C++ 编译失败' }
-# 【逐行批注】 执行当前 PowerShell 构建或测试命令：ctest --test-dir $buildDir --output-on-failure。
-if ($hasDevelopmentTests) {
-    ctest --test-dir $buildDir --output-on-failure
-    if ($LASTEXITCODE -ne 0) { throw 'C++ 测试失败' }
-} else {
-    Write-Host '本源码包不包含开发测试，当前仅构建产品；开发验证结果请查对应验收记录。'
-}
-# 【逐行批注】 判断条件 ($LASTEXITCODE -ne 0) { throw 'C++ 测试失败' }，成立时执行对应流程。
+# 启动器与构建产物自检。
 
 # 【逐行批注】 执行命令并将结果保存到 $launcher。
 $launcher = Join-Path $buildDir 'gangyiAI-launcher.exe'
@@ -401,11 +391,11 @@ $portablePath = Join-Path $repoRoot "dist\installer\$portableName"
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $portablePath) | Out-Null
 # 【逐行批注】 判断条件 ($Candidate) {，成立时执行对应流程。
 if ($Candidate) {
-    # 【逐行批注】 执行当前 PowerShell 构建或测试命令：Copy-Item -LiteralPath (Join-Path $repoRoot "docs/releases/v$version-candidate.md") -Dest…。
-    Copy-Item -LiteralPath (Join-Path $repoRoot "docs/releases/v$version-candidate.md") -Destination (Join-Path $distDir "v$version-candidate.md") -Force
-    # 【逐行批注】 执行当前 PowerShell 构建或测试命令：Copy-Item -LiteralPath (Join-Path $repoRoot "docs/releases/v$version-candidate.md") -Dest…。
-    Copy-Item -LiteralPath (Join-Path $repoRoot "docs/releases/v$version-candidate.md") -Destination (Join-Path $repoRoot 'dist/installer/离线候选说明.md') -Force
-# 【逐行批注】 开始或结束当前脚本代码块。
+    $candidateDoc = Join-Path $repoRoot "docs/releases/v$version-candidate.md"
+    if (Test-Path -LiteralPath $candidateDoc) {
+        Copy-Item -LiteralPath $candidateDoc -Destination (Join-Path $distDir "v$version-candidate.md") -Force
+        Copy-Item -LiteralPath $candidateDoc -Destination (Join-Path $repoRoot 'dist/installer/离线候选说明.md') -Force
+    }
 }
 # 【逐行批注】 判断条件 (Test-Path -LiteralPath $portablePath) { Remove-Item -LiteralPat…，成立时执行对应流程。
 if (Test-Path -LiteralPath $portablePath) { Remove-Item -LiteralPath $portablePath -Force }

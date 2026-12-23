@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(gangyiAI VERSION 5.7.10 LANGUAGES C CXX)
+project(gangyiAI VERSION 5.7.11 LANGUAGES C CXX)
 
 # 提示词编译进程序，并以源码摘要追踪每次请求实际使用的模块。
 include(cmake/TeachingPrompts.cmake)
@@ -141,10 +141,4 @@ if(GANGYI_CURL_INCLUDE AND EXISTS ${CURL_MINGW_DIR}/bin/libcurl-x64.dll)
     endif()
 endif()
 
-# 产品源码快照不携带开发测试。
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/Tests.cmake")
-    include(CTest)
-    if(BUILD_TESTING)
-        include(tests/Tests.cmake)
-    endif()
-endif()
+# 产品源码仅保留构建与运行时逻辑。

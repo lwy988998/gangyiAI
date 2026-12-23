@@ -398,8 +398,7 @@ json transportDiagnostic(CURL* curl, CURLcode code) {
 }
 
 // 以短间隔驱动传输，暂停在连接、等待首字和接收期间均能生效。
-// 【逐行批注】 定义函数 perform，执行该函数声明的职责。
-CURLcode perform(CURL* curl, const std::function<bool()>& cancelled) {
+CURLcode performOnce(CURL* curl, const std::function<bool()>& cancelled) {
     // 【逐行批注】 计算右侧结果并写入 CURLM* multi，更新当前运行状态。
     CURLM* multi = curl_multi_init();
     // 【逐行批注】 判断条件 (!multi) return CURLE_FAILED_INIT;，成立时执行对应分支。
@@ -435,6 +434,52 @@ CURLcode perform(CURL* curl, const std::function<bool()>& cancelled) {
     // 【逐行批注】 调用 curl_multi_remove_handle、curl_multi_cleanup 完成本行所需操作：curl_multi_remove_handle(multi, curl); curl_multi_cleanup(multi); ret…。
     curl_multi_remove_handle(multi, curl); curl_multi_cleanup(multi); return result;
 // 【逐行批注】 结束当前代码块。
+}
+
+#if defined(_WIN32) && LIBCURL_VERSION_NUM >= 0x080700
+// 桌面端会继承本机代理环境变量。代理软件未启动时，只允许官方地址在发送前改走直连。
+bool offlineLocalProxy(CURL* curl) {
+    long used = 0, sent = 0;
+    curl_off_t connected = 0;
+    char* url = nullptr;
+    if (curl_easy_getinfo(curl, CURLINFO_USED_PROXY, &used) != CURLE_OK || !used ||
+        curl_easy_getinfo(curl, CURLINFO_REQUEST_SIZE, &sent) != CURLE_OK || sent != 0 ||
+        curl_easy_getinfo(curl, CURLINFO_CONNECT_TIME_T, &connected) != CURLE_OK || connected != 0 ||
+        curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &url) != CURLE_OK || !url ||
+        std::string(url).rfind("https://api.deepseek.com/", 0) != 0 ||
+        env("GANGYI_AI_REQUIRE_PROXY") == "1") return false;
+
+    auto proxy = env("https_proxy");
+    if (proxy.empty()) proxy = env("all_proxy");
+    if (proxy.rfind("http://", 0) == 0) proxy.erase(0, 7);
+    if (!proxy.empty() && proxy.back() == '/') proxy.pop_back();
+    const auto colon = proxy.rfind(':');
+    if (colon == std::string::npos) return false;
+    const auto host = proxy.substr(0, colon), port = proxy.substr(colon + 1);
+    return (host == "127.0.0.1" || host == "localhost" || host == "[::1]") &&
+        !port.empty() && port.find_first_not_of("0123456789") == std::string::npos;
+}
+#endif
+
+CURLcode perform(CURL* curl, const std::function<bool()>& cancelled, int timeoutMs) {
+    const auto result = performOnce(curl, cancelled);
+#if defined(_WIN32) && LIBCURL_VERSION_NUM >= 0x080700
+    if (result == CURLE_COULDNT_CONNECT && offlineLocalProxy(curl)) {
+        // 两次建连共用原请求时限。已发送请求、证书错误和服务端响应均不触发此分支。
+        curl_off_t elapsed = 0;
+        if (timeoutMs > 0) {
+            if (curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME_T, &elapsed) != CURLE_OK) return result;
+            const auto remaining = timeoutMs - (elapsed + 999) / 1000;
+            if (remaining <= 0 || curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, static_cast<long>(remaining)) != CURLE_OK)
+                return result;
+        }
+        if (curl_easy_setopt(curl, CURLOPT_PROXY, "") == CURLE_OK)
+            return performOnce(curl, cancelled);
+    }
+#else
+    (void)timeoutMs;
+#endif
+    return result;
 }
 
 // 【逐行批注】 执行当前声明或表达式：template<class Call>。
@@ -663,7 +708,7 @@ AIResult request(const Endpoint& endpoint, const ChatOptions& options, int timeo
         if (!(options.cancelled && options.cancelled())) {
             money.reserve(chatEndpoint(endpoint.url), selectedModel, options, postBody);
             if ((started = AIActivity::requestStarted(activityId, &receipt))) {
-                sent = true; code = perform(curl, options.cancelled);
+                sent = true; code = perform(curl, options.cancelled, timeoutMs);
             }
         }
     // 【逐行批注】 计算右侧结果并写入 } catch (...) { transferError，更新当前运行状态。
@@ -1018,7 +1063,7 @@ AIResult streamRequest(const Endpoint& endpoint, const ChatOptions& options, int
             money.reserve(url, model, options, postBody);
             if ((started = AIActivity::requestStarted(activityId, &receipt))) {
                 state.cadence.start();
-                sent = true; code = perform(curl, options.cancelled);
+                sent = true; code = perform(curl, options.cancelled, timeoutMs);
             }
         }
     // 【逐行批注】 计算右侧结果并写入 } catch (...) { transferError，更新当前运行状态。
@@ -1298,7 +1343,7 @@ std::vector<std::string> requestModels(const Endpoint& endpoint, int timeoutMs) 
     // 【逐行批注】 调用 curl_easy_setopt 完成本行所需操作：curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);。
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     // 【逐行批注】 计算右侧结果并写入 CURLcode code，更新当前运行状态。
-    CURLcode code = curl_easy_perform(curl);
+    CURLcode code = perform(curl, {}, timeoutMs);
     // 【逐行批注】 计算右侧结果并写入 long status，更新当前运行状态。
     long status = 0;
     // 【逐行批注】 调用 curl_easy_getinfo 完成本行所需操作：curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);。

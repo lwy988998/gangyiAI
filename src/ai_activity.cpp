@@ -287,7 +287,7 @@ void saveUsage(const Json& row,const std::string& status,const Json& tokens=null
     // 【逐行批注】 调用 sqlite3_open、close、runtime_error 完成本行所需操作：if(sqlite3_open(usageDatabase.c_str(),&connection)!=SQLITE_OK){close(…。
     if(sqlite3_open(usageDatabase.c_str(),&connection)!=SQLITE_OK){close();throw std::runtime_error("无法保存调用统计");}
     // 【逐行批注】 调用 sqlite3_busy_timeout 完成本行所需操作：sqlite3_busy_timeout(connection,5000);。
-    sqlite3_busy_timeout(connection,5000);
+    sqlite3_busy_timeout(connection,10000);
     // 【逐行批注】 计算右侧结果并写入 auto payload，更新当前运行状态。
     const auto payload=value.dump(),at=stamp();
     // 【逐行批注】 计算右侧结果并写入 char* sql，更新当前运行状态。

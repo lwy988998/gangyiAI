@@ -1,7 +1,7 @@
 ; 【逐行批注】 执行安装器预处理定义或条件：#ifndef MyAppVersion。
 #ifndef MyAppVersion
-  ; 【逐行批注】 执行安装器预处理定义或条件：#define MyAppVersion "5.7.10"。
-  #define MyAppVersion "5.7.10"
+  ; 【逐行批注】 执行安装器预处理定义或条件：#define MyAppVersion "5.7.11"。
+  #define MyAppVersion "5.7.11"
 ; 【逐行批注】 执行安装器预处理定义或条件：#endif。
 #endif
 ; 【逐行批注】 执行安装器预处理定义或条件：#ifndef PayloadDir。

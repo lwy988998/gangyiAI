@@ -14,9 +14,8 @@
 #include "review_interval.hpp"
 // 【逐行批注】 引入头文件 <algorithm>，为后续实现提供类型或接口声明。
 #include <algorithm>
-// 【逐行批注】 引入头文件 <chrono>，为后续实现提供类型或接口声明。
 #include <chrono>
-// 【逐行批注】 引入头文件 <iomanip>，为后续实现提供类型或接口声明。
+#include <cmath>
 #include <iomanip>
 // 【逐行批注】 引入头文件 <map>，为后续实现提供类型或接口声明。
 #include <map>
@@ -806,8 +805,7 @@ void registerAgentCurriculumTools(LearningAgent& agent) {
             }};
         // 【逐行批注】 执行当前声明或表达式：}});。
         }});
-    // 【逐行批注】 注册可由 AI 主控调用的工具：agent.registerTool("complete_lesson", {"AI 根据真实互动决定本课完成，不使用固定通过率。参数 lessonId,reason；…。
-    agent.registerTool("complete_lesson", {"AI 根据真实互动决定本课完成，不使用固定通过率。参数 lessonId,reason；只有实际进入的课时可完成。到期复习课须先发布本轮每题的有效评价，再保存对应复习任务的完成状态。独立巩固课不增加原大纲的完成数。", false,
+    agent.registerTool("complete_lesson", {"当教师根据真实作答与互动确认学生已掌握本课核心目标后调用，保存本课完成状态并增加课程进度（不使用固定通过率），随后可引导学生前往下一课时。参数 lessonId,reason；只有实际进入的课时可完成。到期复习课须先发布本轮每题的有效评价，再保存对应复习任务的完成状态。独立巩固课不增加原大纲的完成数。", false,
         // 【逐行批注】 执行当前声明或表达式：[](Database& db, const Json& args, const Json& task, const AIResult& source) {。
         [](Database& db, const Json& args, const Json& task, const AIResult& source) {
             // 【逐行批注】 计算右侧结果并写入 auto lessonId，更新当前运行状态。
@@ -818,12 +816,71 @@ void registerAgentCurriculumTools(LearningAgent& agent) {
             auto lesson = parse(row->payload); courseFor(db, accessFor(task), row->courseId);
             // 【逐行批注】 判断条件 (lesson.at("scopeId") != task.at("scopeId") || !lesson.value("en…，成立时执行对应分支。
             if (lesson.at("scopeId") != task.at("scopeId") || !lesson.value("entered", false)) throw std::invalid_argument("课时尚未实际进入");
-            if (lesson.value("teachingRound", Json::object()).value("status", "") == "active")
-                throw std::invalid_argument("先完成当前教学轮次，再保存课时完成状态");
+            if (lesson.value("teachingRound", Json::object()).value("status", "") == "active") {
+                auto round = lesson.at("teachingRound");
+                const auto questions = round.value("questionIds", Json::array());
+                const auto evaluated = round.value("evaluatedQuestionIds", Json::array());
+                const int qCount = round.value("questionCount", 0);
+                bool allEvaluated = !round.contains("pendingSectionId") && qCount > 0 &&
+                    questions.is_array() && evaluated.is_array() &&
+                    questions.size() == static_cast<std::size_t>(qCount);
+                if (allEvaluated) {
+                    for (const auto& q : questions) {
+                        if (std::find(evaluated.begin(), evaluated.end(), q) == evaluated.end()) {
+                            allEvaluated = false;
+                            break;
+                        }
+                    }
+                }
+                if (!allEvaluated)
+                    throw std::invalid_argument("先完成当前教学轮次，再保存课时完成状态");
+                round["status"] = "completed";
+                round["completedAt"] = now();
+                lesson["teachingRound"] = std::move(round);
+                lesson["version"] = lesson.value("version", 1) + 1;
+                lesson["updatedAt"] = now();
+            }
             const auto access = accessFor(task);
+            const bool isAdvance = lesson.contains("legacySessionId") || lesson.value("intent", "") == "advance";
+            const auto outline = agentOutline(db, access, row->courseId);
+            int totalCards = 0;
+            for (const auto& stage : outline.value("courseStructure", Json::array())) {
+                if (stage.is_object() && stage.value("topics", Json()).is_array())
+                    totalCards += static_cast<int>(stage.at("topics").size());
+            }
+            if (isAdvance && (lesson.value("phaseIndex", 0) < 1 || lesson.value("topicIndex", 0) < 1) &&
+                lesson.value("topicId", Json()).is_string()) {
+                const auto topicId = lesson.at("topicId").get<std::string>();
+                for (const auto& stage : outline.value("courseStructure", Json::array())) {
+                    if (!stage.is_object() || !stage.value("topics", Json()).is_array()) continue;
+                    for (const auto& item : stage.at("topics")) {
+                        if (item.is_object() && item.value("id", "") == topicId) {
+                            lesson["phaseIndex"] = item.value("legacyPhaseIndex", 0);
+                            lesson["topicIndex"] = item.value("legacyTopicIndex", 0);
+                            break;
+                        }
+                    }
+                }
+            }
+            const int phase = lesson.value("phaseIndex", 0);
+            const int topic = lesson.value("topicIndex", 0);
+            int completedCards = 0;
+            bool alreadyCompleted = false;
+            for (const auto& card : db.listLearningCardProgress()) {
+                if (card.courseId.value_or("") == row->courseId && card.status == "completed") {
+                    ++completedCards;
+                    if (isAdvance && card.phaseIndex == phase && card.topicIndex == topic)
+                        alreadyCompleted = true;
+                }
+            }
+            if (isAdvance && phase >= 1 && topic >= 1 && !alreadyCompleted) ++completedCards;
+            const int totalCount = std::max(completedCards, totalCards);
+            const int overallPercent = totalCount == 0 ? 0
+                : std::clamp(static_cast<int>(std::round(completedCards * 100.0 / totalCount)), 0, 100);
             std::optional<ClassroomActivity> reviewRow;
             Json review;
-            Json result = {{"completed", true}, {"lessonId", lessonId}};
+            Json result = {{"completed", true}, {"lessonId", lessonId},
+                {"courseProgress", {{"completedCount", completedCards}, {"totalCount", totalCount}, {"overallPercent", overallPercent}}}};
             const auto reviewId = lesson.value("scheduledReviewId", "");
             if (!reviewId.empty()) {
                 if (task.at("event").value("lessonId", "") != lessonId)
@@ -865,8 +922,9 @@ void registerAgentCurriculumTools(LearningAgent& agent) {
                     if (!connection.upsert(completed)) throw std::runtime_error("复习完成状态保存失败");
                     connection.markLearningDirty();
                 }
-                // 【逐行批注】 判断条件 (!connection.upsert(ClassroomActivity{row->id, row->courseId, ro…，成立时执行对应分支。
-                if (!connection.upsert(ClassroomActivity{row->id, row->courseId, row->kind, lesson.dump(), now(), row->phaseIndex, row->topicIndex})) throw std::runtime_error("课时完成保存失败");
+                const int savedPhase = lesson.value("phaseIndex", row->phaseIndex);
+                const int savedTopic = lesson.value("topicIndex", row->topicIndex);
+                if (!connection.upsert(ClassroomActivity{row->id, row->courseId, row->kind, lesson.dump(), now(), savedPhase, savedTopic})) throw std::runtime_error("课时完成保存失败");
                 // 【逐行批注】 判断条件 (lesson.contains("legacySessionId") || lesson.value("intent", ""…，成立时执行对应分支。
                 if (lesson.contains("legacySessionId") || lesson.value("intent", "") == "advance") {
                     // 【逐行批注】 计算右侧结果并写入 auto course，更新当前运行状态。

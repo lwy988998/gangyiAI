@@ -31,8 +31,10 @@
   const MODE_STORAGE_KEY = 'gy-deep-classroom-mode';
   const RESPONSE_STYLE_KEY = 'gy-deep-response-style';
   const WORKBENCH_STORAGE_KEY = 'gy-deep-workbench-v1';
-  // 旧工作台把对话放在右边。保留开关和选项，讲义宽度单独记忆。
-  const defaultLeftWidth = 20, defaultReaderWidth = 34;
+  // 位置独立于面板开关，旧配置沿用白板宽度和选项。
+  const defaultLeftWidth = 20, defaultChatWidth = 35;
+  const paneOrders = ['BRC', 'BCR', 'RBC', 'RCB', 'CBR', 'CRB'];
+  const paneNames = {B: '白板', R: '教学', C: '群聊'};
   const loadWorkbenchState = () => {
     try {
       const raw = JSON.parse(localStorage.getItem(WORKBENCH_STORAGE_KEY) || 'null');
@@ -41,12 +43,13 @@
         rightOpen: raw?.rightOpen !== false,
         leftTab: raw?.leftTab === 'directory' ? 'directory' : 'whiteboard',
         rightTab: raw?.rightTab === 'chat' ? 'chat' : 'dialogue',
-        leftWidthPct: raw?.readerWidthPct == null && raw?.leftWidthPct === 28
+        leftWidthPct: !raw?.paneOrder && raw?.readerWidthPct == null && raw?.leftWidthPct === 28
           ? defaultLeftWidth : Math.min(48, Math.max(18, Number(raw?.leftWidthPct) || defaultLeftWidth)),
-        readerWidthPct: Math.min(50, Math.max(20, Number(raw?.readerWidthPct) || defaultReaderWidth))
+        chatWidthPct: Math.min(65, Math.max(15, Number(raw?.chatWidthPct) || defaultChatWidth)),
+        paneOrder: paneOrders.includes(raw?.paneOrder) ? raw.paneOrder : paneOrders[0]
       };
     } catch (_) {
-      return {leftOpen: true, rightOpen: true, leftTab: 'whiteboard', rightTab: 'dialogue', leftWidthPct: defaultLeftWidth, readerWidthPct: defaultReaderWidth};
+      return {leftOpen: true, rightOpen: true, leftTab: 'whiteboard', rightTab: 'dialogue', leftWidthPct: defaultLeftWidth, chatWidthPct: defaultChatWidth, paneOrder: paneOrders[0]};
     }
   };
   const workbench = loadWorkbenchState();
@@ -1002,7 +1005,7 @@
     mount.dataset.directoryOpen = String(workbench.leftOpen && workbench.leftTab === 'directory');
     mount.dataset.chatOpen = String(workbench.rightOpen && workbench.rightTab === 'chat');
     mount.style.setProperty('--dc-left-w', `${workbench.leftWidthPct}%`);
-    mount.style.setProperty('--dc-reader-w', `${workbench.readerWidthPct}%`);
+    mount.style.setProperty('--dc-chat-w', `${workbench.chatWidthPct}%`);
     document.body.classList.add('deep-course-body');
 
     const head = element('header', '', 'dc-head');
@@ -1073,7 +1076,17 @@
       if (view === 'pbl') tab.hidden = true;
       tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(view === currentView)); tab.setAttribute('aria-controls', 'dc-reading'); tab.tabIndex = view === currentView ? 0 : -1; tabs.append(tab);
     }
-    wsLeft.append(leftToggle, tabs);
+    const picker = element('label', '布局', 'dc-button dc-layout-picker');
+    const orderSelect = element('select');
+    orderSelect.id = 'dc-pane-order';
+    orderSelect.setAttribute('aria-label', '课堂布局，从左到右');
+    for (const order of paneOrders) {
+      const label = [...order].map(key => paneNames[key]).join('  ·  ');
+      orderSelect.add(new Option(label + (order === paneOrders[0] ? '（默认）' : ''), order));
+    }
+    orderSelect.add(new Option('恢复默认布局和宽度', 'reset'));
+    picker.append(orderSelect);
+    wsLeft.append(leftToggle, tabs, picker);
 
     const wsCenter = element('div', '', 'dc-ws-center');
     const modeSwitch = element('div', '', 'dc-mode-switch');
@@ -1216,7 +1229,7 @@
     splitterRight.setAttribute('aria-orientation', 'vertical');
     splitterRight.setAttribute('aria-label', '拖动调整讲义宽度，双击复原');
 
-    /* 中栏保留原面板 ID，兼容窄屏抽屉与已有开关。 */
+    /* 群聊保留原面板 ID，兼容窄屏抽屉与已有开关。 */
     const rightPane = element('aside', '', 'dc-right-pane');
     rightPane.id = 'dc-right-pane';
     rightPane.setAttribute('aria-label', '课堂多角色互动与侧边 AI');
@@ -1419,7 +1432,37 @@
     const courseContextPanel = element('aside');
     courseContextPanel.id = 'dc-course-context';
     courseContextPanel.hidden = true;
-    layout.append(leftPane, splitterLeft, rightPane, splitterRight, reader, courseContextPanel);
+    layout.append(reader, courseContextPanel);
+    // 每个可收起的面板自带一条朝向教学区的分隔线，收起后两者一起隐藏。
+    const panes = {B: leftPane, C: rightPane, R: reader};
+    const splitters = {B: splitterLeft, C: splitterRight};
+    function arrangePanes() {
+      const order = workbench.paneOrder;
+      orderSelect.value = order;
+      picker.title = '从左到右为' + orderSelect.selectedOptions[0].text;
+      // 教学区保持挂载，避免讲义中的互动实验重新加载。
+      for (const key of order) {
+        if (key === 'R') continue;
+        const before = order.indexOf(key) < order.indexOf('R');
+        const anchor = before ? reader : courseContextPanel;
+        const pair = before ? [panes[key], splitters[key]] : [splitters[key], panes[key]];
+        for (const child of pair) {
+          if (child.parentNode && layout.moveBefore) layout.moveBefore(child, anchor);
+          else layout.insertBefore(child, anchor);
+        }
+      }
+    }
+    arrangePanes();
+    orderSelect.addEventListener('change', () => {
+      if (orderSelect.value === 'reset') {
+        Object.assign(workbench, {paneOrder: paneOrders[0], leftWidthPct: defaultLeftWidth,
+          chatWidthPct: defaultChatWidth, leftOpen: true, rightOpen: true});
+      } else workbench.paneOrder = orderSelect.value;
+      arrangePanes();
+      updatePanels();
+      saveWorkbenchState();
+      exposeVisible();
+    });
     workspaceContext = window.GangyiWorkspace?.contextPanel(courseContextToggle, courseContextPanel,
       [mastery, topicEvidence, teachingPreferences, traceHost], open => {
         if (open && matchMedia('(max-width:1024px)').matches && mobileDrawer) { mobileDrawer = ''; updatePanels(); }
@@ -1452,50 +1495,49 @@
       });
     }
 
-    const bindSplitter = (node, side) => {
+    function bindSplitter(node, field, initial) {
+      node.setAttribute('aria-label', '拖动调整相邻区域宽度，双击复原');
+      node.title = '拖动调整宽度，双击复原';
       node.addEventListener('pointerdown', e => {
-        if (matchMedia('(max-width:1024px)').matches) return;
+        if (e.button !== 0 || !e.isPrimary || matchMedia('(max-width:1024px)').matches) return;
+        const visible = [...layout.children].filter(item => item.offsetWidth);
+        const index = visible.indexOf(node);
+        const first = visible[index - 1], second = visible[index + 1];
+        if (!first || !second) return;
         e.preventDefault();
-        node.setPointerCapture?.(e.pointerId);
+        node.setPointerCapture(e.pointerId);
         node.classList.add('is-dragging');
-        const startX = e.clientX;
-        const totalWidth = Math.max(400, layout.getBoundingClientRect().width);
-        const startPct = (side === 'left' ? leftPane : reader).getBoundingClientRect().width * 100 / totalWidth;
-        const otherWidth = side === 'left' && !rightPane.offsetWidth ? 0 : (side === 'left' ? reader : leftPane).getBoundingClientRect().width;
-        const available = 100 - (otherWidth + splitterLeft.offsetWidth + splitterRight.offsetWidth +
-          (rightPane.offsetWidth ? parseFloat(getComputedStyle(rightPane).minWidth) : 0)) * 100 / totalWidth;
+        const total = layout.clientWidth;
+        const widths = new Map(Object.values(panes).map(item => [item, item.getBoundingClientRect().width]));
+        const capacity = item => widths.get(item) - parseFloat(getComputedStyle(item).minWidth);
+        const limit = item => (item === leftPane ? .48 : item === rightPane ? .65 : 1) * total - widths.get(item);
+        const lower = -Math.max(0, Math.min(capacity(first), limit(second)));
+        const upper = Math.max(0, Math.min(capacity(second), limit(first)));
         const onMove = ev => {
-          const deltaPct = ((ev.clientX - startX) / totalWidth) * 100;
-          if (side === 'left') {
-            const maxLeft = Math.min(48, available);
-            workbench.leftWidthPct = Math.round(Math.min(Math.max(18, startPct + deltaPct), Math.max(18, maxLeft)));
-            mount.style.setProperty('--dc-left-w', `${workbench.leftWidthPct}%`);
-          } else {
-            const maxRight = Math.min(50, available);
-            workbench.readerWidthPct = Math.round(Math.min(Math.max(20, startPct - deltaPct), Math.max(20, maxRight)));
-            mount.style.setProperty('--dc-reader-w', `${workbench.readerWidthPct}%`);
+          const delta = Math.max(lower, Math.min(upper, ev.clientX - e.clientX));
+          for (const [item, key, variable] of [[leftPane, 'leftWidthPct', '--dc-left-w'], [rightPane, 'chatWidthPct', '--dc-chat-w']]) {
+            if (!widths.get(item)) continue;
+            const width = widths.get(item) + (item === first ? delta : item === second ? -delta : 0);
+            workbench[key] = Math.round(width * 10000 / total) / 100;
+            mount.style.setProperty(variable, workbench[key] + '%');
           }
         };
-        const onUp = () => {
+        node.addEventListener('pointermove', onMove);
+        node.addEventListener('lostpointercapture', () => {
           node.classList.remove('is-dragging');
-          window.removeEventListener('pointermove', onMove);
-          window.removeEventListener('pointerup', onUp);
+          node.removeEventListener('pointermove', onMove);
           saveWorkbenchState();
           exposeVisible();
-        };
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
+        }, {once: true});
       });
       node.addEventListener('dblclick', () => {
-        if (side === 'left') workbench.leftWidthPct = defaultLeftWidth;
-        else workbench.readerWidthPct = defaultReaderWidth;
-        mount.style.setProperty('--dc-left-w', `${workbench.leftWidthPct}%`);
-        mount.style.setProperty('--dc-reader-w', `${workbench.readerWidthPct}%`);
+        workbench[field] = initial;
+        updatePanels();
         saveWorkbenchState();
       });
-    };
-    bindSplitter(splitterLeft, 'left');
-    bindSplitter(splitterRight, 'right');
+    }
+    bindSplitter(splitterLeft, 'leftWidthPct', defaultLeftWidth);
+    bindSplitter(splitterRight, 'chatWidthPct', defaultChatWidth);
 
     readingStreamHost = element('div', '', 'dc-lecture dc-stream-lecture');
     readingStreamHost.id = 'dc-stream-content';
@@ -1595,7 +1637,7 @@
     const effectiveLeftOpen = compact ? mobileDrawer === 'left' : (!fullscreenMode && workbench.leftOpen);
     const effectiveRightOpen = compact ? mobileDrawer === 'right' : workbench.rightOpen;
     mount.style.setProperty('--dc-left-w', `${workbench.leftWidthPct}%`);
-    mount.style.setProperty('--dc-reader-w', `${workbench.readerWidthPct}%`);
+    mount.style.setProperty('--dc-chat-w', `${workbench.chatWidthPct}%`);
     mount.dataset.leftOpen = String(effectiveLeftOpen);
     mount.dataset.rightOpen = String(effectiveRightOpen);
     mount.dataset.leftTab = workbench.leftTab;
@@ -2135,6 +2177,39 @@
     // 【逐行批注】 计算右侧结果并更新 location.href，改变页面或请求状态。
     location.href = location.pathname + '?' + params;
   // 【逐行批注】 结束当前前端代码块。
+  }
+  function buildLessonCompleteCard(compact = false) {
+    if (!lesson?.completed) return null;
+    const next = nextCourseTopic();
+    const prog = saved?.progress;
+    const card = element('section', '', compact ? 'dc-lesson-complete-card is-compact' : 'dc-lesson-complete-card');
+    card.setAttribute('aria-label', '本课已完成');
+    const head = element('div', '', 'dc-complete-head');
+    head.append(element('span', '本课已掌握', 'dc-complete-badge'));
+    if (prog && Number(prog.totalCount) > 0) {
+      const done = Number(prog.completedCount) || 0;
+      const total = Number(prog.totalCount) || 0;
+      const pct = Number.isFinite(Number(prog.overallPercent))
+        ? Number(prog.overallPercent)
+        : Math.round((done * 100) / Math.max(1, total));
+      head.append(element('span', `课程进度：已完成 ${done} / ${total}（${pct}%）`, 'dc-complete-progress'));
+    }
+    card.append(head);
+    if (!compact && lesson.completionReason) {
+      card.append(element('p', String(lesson.completionReason), 'dc-complete-reason'));
+    }
+    const nextName = next ? (next.title || next.name || '下一课时') : '';
+    card.append(element('p', next
+      ? `已确认掌握本课内容并计入课程进度，可以继续下一课时：${nextName}`
+      : '已完成本课程最后一个知识点，可随时回到课程目录查看整体进度。', 'dc-complete-desc'));
+    const actionBtn = element('button', next ? `前往下一课时：${nextName}` : '查看课程目录与总进度', 'dc-complete-next-btn');
+    actionBtn.type = 'button';
+    actionBtn.addEventListener('click', () => {
+      if (next) openTopic(next);
+      else showDirectory();
+    });
+    card.append(actionBtn);
+    return card;
   }
   // 【逐行批注】 定义函数 showDirectory，封装可复用的前端行为。
   function showDirectory() {
@@ -2803,10 +2878,30 @@
       return !savedTurns.some(turn => turn.text?.trim() === record.text?.trim() &&
         (!record.speakerName || !turn.speakerName || turn.speakerName === record.speakerName));
     });
+    const prevThinking = streamHost.querySelector(':scope > .dc-thinking-card');
+    if (prevThinking) prevThinking.remove();
     const shown = window.GangyiClassroomStage.renderStreamingDialogueTurns(streamHost, records, effectiveCast(), {
       castHost: document.getElementById('dc-stage-cast-bar'),
       streamNotice: api?.streamNotice
     });
+    if (!shown && (busy || sending) && watchingTask && !complete) {
+      const actTitle = String(lastTask?.activity?.title || '').trim() ||
+        (classroomMode === 'multi_agent' ? '课堂角色正在组织本轮回应…' : 'AI 导师正在思考…');
+      const actDetail = String(lastTask?.activity?.detail || '').trim() ||
+        '正在结合本节讲义与上下文生成回答，首字抵达后将实时逐字呈现。';
+      const thinking = element('section', '', 'dc-thinking-card');
+      thinking.setAttribute('aria-live', 'polite');
+      const head = element('div', '', 'dc-thinking-head');
+      const dots = element('span', '', 'dc-thinking-dots');
+      dots.setAttribute('aria-hidden', 'true');
+      dots.append(element('i'), element('i'), element('i'));
+      head.append(dots, element('strong', actTitle, 'dc-thinking-title'));
+      thinking.append(head, element('p', actDetail, 'dc-thinking-detail'));
+      streamHost.append(thinking);
+      streamHost.hidden = false;
+      dialogueFollow?.syncPosition?.();
+      return;
+    }
     streamHost.hidden = !shown;
     if (shown) dialogueFollow?.syncPosition?.();
   }
@@ -2829,7 +2924,7 @@
 
     const recs = [...teachingRecords().values()];
     const opening = saved?.content?.stage?.openingDialogue;
-    const nextSig = JSON.stringify([lesson?.id || '', classroomMode, effectiveCast().map(c => c.name), opening || null, recs, lesson?.entered]);
+    const nextSig = JSON.stringify([lesson?.id || '', classroomMode, effectiveCast().map(c => c.name), opening || null, recs, lesson?.entered, Boolean(lesson?.completed), lesson?.completionReason || '', saved?.progress || null]);
     if (dialogueSignature === nextSig && (openingHost.firstChild || threadHost.firstChild)) {
       renderQuickActions();
       updateDialogueStream();
@@ -2880,6 +2975,8 @@
     threadHost.replaceChildren();
     const thread = renderTeachingThread(recs);
     if (thread) threadHost.append(thread);
+    const completeCard = buildLessonCompleteCard(false);
+    if (completeCard) threadHost.append(completeCard);
 
     // 只在问题滚出视野时显示提醒。长回复按末段判断，避免正文与输入区重复。
     questionObserver?.disconnect();
@@ -2918,7 +3015,7 @@
     if (currentView === 'whiteboard') currentView = 'lecture';
     if (currentView === 'pbl' && !saved?.content?.pbl) currentView = 'lecture';
     for (const tab of document.querySelectorAll('[data-view-mode="pbl"]')) tab.hidden = !saved?.content?.pbl;
-    const signature = JSON.stringify([lesson?.id, lesson?.title, lesson?.status, lesson?.entered, saved?.draftReview,
+    const signature = JSON.stringify([lesson?.id, lesson?.title, lesson?.status, lesson?.entered, Boolean(lesson?.completed), saved?.progress || null, saved?.draftReview,
       saved?.content?.version, saved?.content?.lecture, saved?.content?.slides, saved?.content?.media, saved?.content?.pbl, saved?.content?.guidedLecture, saved?.content?.preparedSectionIds,
       lesson?.sections, lesson?.evaluations, currentView, currentSlide, lectureStep,
       showDraftNotice || (!lecture.length && !slides.length) ? [busy, sending] : null]);
@@ -2976,7 +3073,7 @@
     // 【逐行批注】 执行当前前端表达式：} else if(currentView==='slides') {。
     } else if(currentView==='slides') {
       // 【逐行批注】 调用 element、button 执行页面交互或数据处理：if(!slides.length){const empty=element('div','','dc-empty');empty.app…。
-      if(!slides.length){const empty=element('div','','dc-empty');empty.append(element('h2','本节暂未生成课件'),element('p','可以先阅读已保存的讲义，或在右侧独立聊天中询问。'),button('打开 AI 聊天','chat'));reading.append(empty);}
+      if(!slides.length){const empty=element('div','','dc-empty');empty.append(element('h2','本节暂未生成课件'),element('p','可以先阅读已保存的讲义，或在独立聊天中询问。'),button('打开 AI 聊天','chat'));reading.append(empty);}
       // 【逐行批注】 执行前一条件不成立时的分支。
       else {
         // 【逐行批注】 计算右侧结果并更新 currentSlide，改变页面或请求状态。
@@ -2998,6 +3095,51 @@
     } else {
       // 【逐行批注】 声明前端变量 article，保存本行计算出的数据或对象。
       const article = element('article', '', 'dc-lecture');
+      // 讲义顶部“本课互动直达”条（若无挂载小节且非最后一步，仍支持跳转到课件）。
+      const interactiveItems = items(saved?.content?.media)
+        .filter(media => media && media.id && media.type !== 'image' && (!media.status || media.status === 'ready'))
+        .map(media => ({
+          id: media.id,
+          title: media.title || '互动探索组件',
+          stepIndex: lecture.findIndex(sec => items(sec.mediaIds).includes(media.id)),
+          slideIndex: slides.findIndex(sl => items(sl.mediaIds).includes(media.id))
+        }))
+        .filter(item => item.stepIndex >= 0 || !hasNextStep || item.slideIndex >= 0);
+      if (interactiveItems.length) {
+        const jumpBar = element('nav', '', 'dc-media-jumpbar');
+        jumpBar.setAttribute('aria-label', '本课互动小组件');
+        jumpBar.append(element('span', `本课互动（${interactiveItems.length}）`, 'dc-media-jump-label'));
+        for (const item of interactiveItems) {
+          const prefix = item.stepIndex >= 0 ? `第 ${item.stepIndex + 1} 节 · `
+            : item.slideIndex >= 0 ? `课件 ${item.slideIndex + 1} · ` : '';
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'dc-media-jump-chip';
+          chip.textContent = prefix + item.title;
+          if ((lectureStep >= 0 && item.stepIndex === lectureStep) || (lectureStep < 0 && item.stepIndex >= 0)) {
+            chip.setAttribute('aria-current', 'true');
+          }
+          chip.addEventListener('click', () => {
+            if (item.stepIndex >= 0 && lectureStep >= 0 && item.stepIndex !== lectureStep) {
+              moveLectureStep(item.stepIndex - lectureStep);
+            } else if (item.stepIndex < 0 && hasNextStep && item.slideIndex >= 0) {
+              currentSlide = item.slideIndex;
+              switchReadingView('slides');
+            }
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              const target = [...document.querySelectorAll('#dc-reading figure.dc-media')].find(node => node.dataset.mediaId === item.id);
+              if (!target) return;
+              target.scrollIntoView({behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center'});
+              target.classList.remove('is-jump-highlight');
+              void target.offsetWidth;
+              target.classList.add('is-jump-highlight');
+              setTimeout(() => target.classList.remove('is-jump-highlight'), 1600);
+            }));
+          });
+          jumpBar.append(chip);
+        }
+        article.append(jumpBar);
+      }
       const attached = new Set(lectureStep >= 0 ? [...lecture, ...slides].flatMap(section => items(section.mediaIds)) : []);
       // 【逐行批注】 按循环规则遍历或重复处理：for(const section of lecture){const block=element('section','','dc-lecture…。
       for (const section of lectureStep >= 0 ? [lecture[lectureStep]] : lecture) {
@@ -3049,6 +3191,10 @@
       note.append(element('strong', '本节备课尚未完成'), description);
       if (!scopeError && !busy && !sending) note.append(button('继续备课', 'start', true, 'arrow'));
       reading.prepend(note);
+    }
+    if (!showDraftNotice && lesson?.completed) {
+      const readingCompleteCard = buildLessonCompleteCard(true);
+      if (readingCompleteCard) reading.append(readingCompleteCard);
     }
     updateReadingStream();
     placeReadingJump(reading);
@@ -3211,7 +3357,7 @@
     // 【逐行批注】 声明前端变量 next，保存本行计算出的数据或对象。
     const next=document.getElementById('dc-continue'),topic=lesson?.completed?nextCourseTopic():null;
     // 【逐行批注】 声明前端变量 label，保存本行计算出的数据或对象。
-    const label=locked?'查看生成进度':!lesson?'准备本节内容':lesson.completed?(topic?'下一知识点':'查看课程目录'):lesson.entered!==true?'查看生成进度':'继续学习';
+    const label=locked?'查看生成进度':!lesson?'准备本节内容':lesson.completed?(topic?'前往下一课时':'查看课程目录'):lesson.entered!==true?'查看生成进度':'继续学习';
     // 【逐行批注】 计算右侧结果并更新 next.querySelector('span').textContent，改变页面或请求状态。
     next.querySelector('span').textContent=label;next.setAttribute('aria-label',topic?`下一知识点：${topic.title||topic.name||'继续课程'}`:label);
     // 【逐行批注】 计算右侧结果并更新 next.disabled，改变页面或请求状态。
@@ -3602,6 +3748,7 @@
     tracePanel?.update(task);
     updateLiveResearchBanner(task);
     if(previousBusy!==busy){renderReading(true);renderDialoguePane(true);}
+    else if(busy||sending){updateDialogueStream();}
   }
   function observe(taskId) {
     if(!taskId||watchingTask===taskId)return;stopWatching?.();watchingTask=taskId;const epoch=activeEpoch;
@@ -3971,7 +4118,7 @@
     }
     if(action==='quick-whiteboard'){
       const asst = effectiveCast().find(m => m.role === 'assistant');
-      sendEvent({type:'chat',text:'请助教把刚才讲解的核心概念、公式与步骤精炼写到左侧互动白板上。',classroomMode:'multi_agent',targetRole:'assistant',...(asst?.name?{targetSpeakerName:asst.name}:{})});
+      sendEvent({type:'chat',text:'请助教把刚才讲解的核心概念、公式与步骤精炼写到互动白板上。',classroomMode:'multi_agent',targetRole:'assistant',...(asst?.name?{targetSpeakerName:asst.name}:{})});
       return;
     }
     if(action==='toggle-sequence-pause'){
